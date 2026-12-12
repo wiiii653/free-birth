@@ -1,0 +1,15 @@
+# Standalone signal path
+
+JUCE device manager → Device callback → portable Engine → host output planes. No input, scratch buffer or block length assumption. Lifecycle starts a fresh stopped session. The callback reads controls once per block (ADR 002), advances the clock per frame and publishes a step and the maximum peak since the last meter read. The message thread polls independently of audio. No GUI, I/O, allocation, locks or logging in the application render path.
+
+## Clock
+
+Frame zero triggers step 1. Each rendered frame adds integer BPM to a phase numerator with denominator 15 × integer sample rate (four sixteenths per quarter). At the next frame, crossing the threshold emits one edge and subtracts the threshold, retaining the remainder. Edge n at constant tempo falls on ceil(n × 15 × rate / BPM). Tempo changes apply from the next rendered block, retaining fractional progress. Play, Stop, gain and mute also apply at the next block boundary. A request can wait up to one buffer before the ramp starts. The transport label shows the requested state. Stop rewinds and freezes musical time, mute leaves time running.
+
+## Monitor oscillator
+
+A continuous 440 Hz sine uses double phase wrapped every cycle. A 5 ms linear amplitude ramp on play, stop, mute and gain changes ends at an exact target to avoid long decays and clicks. Stop finishes the short release outside musical time. Restart from silence starts at zero phase. Identical sample on all active channels, peak capped at 10^(−12/20) (about 0.2512), no normalization. JUCE suppresses denormals in the callback.
+
+## Boundary of the real-time contract
+
+The project callback writes directly to the host's preallocated output planes. JUCE 8.0.6 AudioDeviceManager itself takes an internal callback lock and calls tempBuffer.setSize before dispatch. It may allocate on first use or growth. No guarantee of lock-free operation across the entire backend. The selector's separate Test tone is mixed by JUCE after dispatch and bypasses the engine's mute and gain.
