@@ -49,3 +49,7 @@ The [Sound design decision](ADR/010-sound.md) defines the voice layers, master c
 [ADR 011](ADR/011-recording.md) details the two input queues, conversion from callback times to frames, click generator and recording handoff. The audio writer publishes tagged note cells. The message thread polls and commits them to the normal bank. Keys history spans every row in the take. File import builds a temporary bank before changing any live steps. MIDI export reads a project snapshot and writes through AtomicFile.
 
 Project replacement removes the application callback under JUCE's audio callback lock before applying the project. Offline rendering constructs a separate Engine for each pass. Device stop and error paths can cancel note input and disarm the transport through atomic writes. Neither callback edits the message-thread bank history.
+
+## Drum samples
+
+[ADR 012](ADR/012-sampler.md) covers the WAV decoder, sample readers, three-slot handoff, preview bus and collected files. Browser operations decode off the audio and message threads. Each drum hit uses the same sequencer and voice slot as the built-in source. A project snapshot keeps its immutable samples alive for offline renders, including when a new kit is loaded during export.

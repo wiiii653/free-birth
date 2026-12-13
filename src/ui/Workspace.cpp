@@ -323,6 +323,12 @@ void Panel::requestClose() {
         inputAttemptWhenModal();
         return;
     }
+    sampler->poll();
+    if (sampler->busy()) {
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Sampler busy",
+                                         "Wait for the current file operation before closing.");
+        return;
+    }
     if (worker.joinable()) {
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Export running",
                                          "Wait for the render or cancel it before closing.");
@@ -402,6 +408,7 @@ void Panel::processFile(Action action, const File& file) {
 void Panel::install(Project state, File file) {
     showPlaying(false);
     playingView->reset();
+    sampler->reset();
     device.replace(state);
     if (!recovered) discardRecovery();
     timelineView->reset();
@@ -430,6 +437,17 @@ void Panel::install(Project state, File file) {
     selections = {};
     selected = 0;
     selectTrack(0);
+    if (saved.missing()) {
+        for (int k = 0; k < 2; ++k)
+            for (int row = 0; row < device.engine.kits[k].size(); ++row)
+                if (saved.samples[k][row].missing()) {
+                    selectTrack(2 + k);
+                    grid().selectRow(row);
+                    showSampler(true);
+                    showError("Missing or damaged samples are silent. Select each marked pad and choose Relink, or restore its built-in sound.");
+                    return;
+                }
+    }
 }
 
 void Panel::startExport(File file, bool stems) {

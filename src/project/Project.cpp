@@ -30,6 +30,52 @@ void setPatch(acid::Controls& controls, const acid::Patch& patch) {
         controls.set(acid::Param(j), int(patch[j]));
 }
 
+void references(Json& refs, int index, const drums::Samples& samples) {
+    for (int row = 0; row < drums::rows; ++row) {
+        const auto& s = samples[row];
+        if (!s.assigned()) continue;
+        refs.push_back({{"kit", index}, {"row", row}, {"id", s.id}, {"name", s.name},
+                        {"start", s.start}, {"end", s.end}, {"attack", s.attack}, {"fade", s.fade},
+                        {"gain", s.gain}, {"normalize", s.normalize}});
+    }
+}
+
+void readReferences(const Json& refs, drums::Samples* sets, int count, int rows = 0) {
+    check(refs.is_array() && refs.size() <= size_t(count * drums::rows), "Invalid sample list.");
+    for (const auto& entry : refs) {
+        const int kit = number(entry.at("kit"), 0, count - 1);
+        auto& s = sets[kit][number(entry.at("row"), 0, (rows ? rows : laneCounts[kit + 2]) - 1)];
+        const auto& id = entry.at("id");
+        check(!s.assigned() && (id.is_number_unsigned() || (id.is_number_integer() && id > 0)),
+              "Invalid or duplicate sample.");
+        s.id = id.get<std::uint64_t>();
+        s.name = entry.at("name").get<std::string>();
+        check(s.id && !s.name.empty() && s.name.size() <= 255 && s.name.find_first_of("\r\n\0", 0, 3) == s.name.npos,
+              "Invalid sample name or key.");
+        s.start = number(entry.at("start"), 0, 9999);
+        s.end = number(entry.at("end"), s.start + 1, 10000);
+        s.attack = number(entry.at("attack"), 1, 500);
+        s.fade = number(entry.at("fade"), 1, 1000);
+        s.gain = number(entry.at("gain"), -36, 12);
+        s.normalize = entry.at("normalize").get<bool>();
+    }
+}
+
+// Neither the display name nor a path from the document is used for file access.
+void resolve(const std::filesystem::path& file, drums::Samples& samples) {
+    namespace fs = std::filesystem;
+    const auto dir = file.parent_path() / "FreeBirth Samples";
+    for (auto& s : samples) {
+        if (!s.assigned()) continue;
+        const auto path = dir / drums::Sample::filename(s.id);
+        try {
+            if (!fs::is_directory(fs::symlink_status(dir)) || !fs::is_regular_file(fs::symlink_status(path))) continue;
+            const auto wav = drums::Sample::load(path);
+            if (wav.id == s.id) s.audio = wav.audio;
+        } catch (const std::runtime_error&) {} // Missing or damaged. Keep assignment for relink.
+    }
+}
+
 Json encode(const Project& p) {
     Json j = {{"schemaVersion", 5}, {"appVersion", FREEBIRTH_VERSION},
               {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
@@ -37,6 +83,8 @@ Json encode(const Project& p) {
                            {"bypass", p.effects.bypass}}},
               {"automation", p.effects.lanes}, {"assetReferences", Json::array()},
               {"mixer", {{"masterDb", p.master}, {"mute", p.mute}}}};
+    for (int i = 0; i < 2; ++i) references(j["assetReferences"], i, p.samples[i]);
+    if (!j["assetReferences"].empty()) j["schemaVersion"] = 6;
     j["song"] = {{"enabled", p.song.enabled}, {"length", p.song.length}};
     for (auto& scene : p.song.scenes)
         j["song"]["scenes"].push_back({{"clips", scene.clips}, {"bars", scene.bars},
@@ -77,7 +125,8 @@ Json encode(const Project& p) {
 }
 
 Project decode(const Json& j) {
-    const bool sound = j.at("schemaVersion") == 5;
+    const bool sampler = j.at("schemaVersion") == 6;
+    const bool sound = sampler || j.at("schemaVersion") == 5;
     const bool live = sound || j.at("schemaVersion") == 4;
     const bool legacy = j.at("schemaVersion") == 1;
     check(j.at("schemaVersion").is_number_integer() && (live || legacy || j.at("schemaVersion") == 2 || j.at("schemaVersion") == 3),
@@ -86,8 +135,12 @@ Project decode(const Json& j) {
     check(version.is_string() && !version.get_ref<const std::string&>().empty()
           && version.get_ref<const std::string&>().size() <= 64, "Invalid application version.");
     check(j.at("routing") == "stereo", "Unsupported routing.");
-    check(j.at("assetReferences") == Json::array(), "External assets are unsupported.");
     Project p;
+    const auto& refs = j.at("assetReferences");
+    if (sampler) {
+        check(!refs.empty(), "Sample project needs assignments.");
+        readReferences(refs, p.samples.data(), 2);
+    } else check(refs == Json::array(), "Unexpected assets in legacy project.");
     for (auto& patch : p.synths)
         for (int i = acid::sub; i < acid::count; ++i) patch[i] = acid::ranges[i].initial;
     if (sound) {
@@ -236,6 +289,7 @@ Project Project::capture(const Engine& e) {
     p.master = e.gainDb();
     p.mute = e.isMuted();
     for (int i = 0; i < 2; ++i) {
+        p.samples[i] = e.kits[i].custom();
         p.synths[i] = e.bass[i].synth.read();
         check(e.kits[i].size() == laneCounts[i + 2], "Kit layout differs from the project schema.");
         for (int k = 0; k < e.kits[i].size(); ++k)
@@ -285,6 +339,7 @@ void Project::apply(Engine& e) const {
     e.setGain(master);
     e.mute(mute);
     for (int i = 0; i < 2; ++i) {
+        e.kits[i].assign(samples[i]);
         setPatch(e.bass[i].synth, synths[i]);
         for (int k = 0; k < e.kits[i].size(); ++k)
             e.kits[i].lanes[k].setTone(kits[i][k]);
@@ -309,7 +364,7 @@ void Project::apply(Engine& e) const {
     }
 }
 
-Project Project::load(const std::filesystem::path& file) {
+static Json readDocument(const std::filesystem::path& file) {
     std::ifstream input(file, std::ios::binary | std::ios::ate);
     const auto size = input.tellg();
     check(size > 0, "Cannot read project or file is empty.");
@@ -320,26 +375,94 @@ Project Project::load(const std::filesystem::path& file) {
     check(data.find('\0') == std::string::npos, "Unexpected null byte in project.");
     try {
         std::vector<std::set<std::string>> keys;
-        return decode(Json::parse(data, [&](int depth, Json::parse_event_t event, Json& value) {
+        return Json::parse(data, [&](int depth, Json::parse_event_t event, Json& value) {
             check(depth <= 16, "Excessive project nesting.");
             if (event == Json::parse_event_t::object_start) keys.emplace_back();
             if (event == Json::parse_event_t::object_end) keys.pop_back();
             if (event == Json::parse_event_t::key)
                 check(keys.back().insert(value.get<std::string>()).second, "Duplicate project field.");
             return true;
-        }));
+        });
     } catch (const Json::exception& error) {
         throw std::runtime_error(std::string("Invalid FreeBirth project. ") + error.what());
     }
 }
 
-void Project::save(const std::filesystem::path& file) const {
-    const auto document = encode(*this);
-    decode(document); // Never replace a good file with a snapshot that cannot reopen.
+static void saveDocument(const Json& document, const std::filesystem::path& file) {
     const auto data = document.dump();
+    check(data.size() <= 1024 * 1024, "Project exceeds 1 MiB.");
     AtomicFile output(file);
     output.write(data.data(), data.size());
     output.commit(true);
+}
+
+Project Project::load(const std::filesystem::path& file) {
+    try {
+        auto state = decode(readDocument(file));
+        for (auto& kit : state.samples) resolve(file, kit);
+        return state;
+    } catch (const Json::exception& error) {
+        throw std::runtime_error(std::string("Invalid FreeBirth project. ") + error.what());
+    }
+}
+
+bool Project::missing() const {
+    for (const auto& kit : samples)
+        for (const auto& s : kit) if (s.missing()) return true;
+    return false;
+}
+
+void Project::save(const std::filesystem::path& file) const {
+    const auto document = encode(*this);
+    decode(document);
+    for (const auto& kit : samples)
+        for (const auto& s : kit) s.collect(file.parent_path() / "FreeBirth Samples");
+    saveDocument(document, file);
+}
+
+DrumPreset DrumPreset::capture(const drums::Machine& kit) {
+    DrumPreset preset;
+    preset.samples = kit.custom();
+    for (int i = 0; i < kit.size(); ++i) preset.tones.push_back(kit.lanes[i].tone());
+    return preset;
+}
+
+void DrumPreset::apply(drums::Machine& kit) const {
+    check(tones.size() == size_t(kit.size()), "Select the matching kit first.");
+    kit.assign(samples);
+    for (int i = 0; i < kit.size(); ++i) kit.lanes[i].setTone(tones[i]);
+}
+
+static DrumPreset readPreset(const Json& doc, int rows) {
+    check((rows == 11 || rows == 13) && number(doc.at("freeBirthKit"), 1, 1) == 1, "Invalid kit version.");
+    const auto& tones = doc.at("tones");
+    check(tones.is_array() && tones.size() == size_t(rows), "Kit layout differs. Select the matching 808 or 909 track.");
+    DrumPreset preset;
+    for (const auto& t : tones) {
+        arraySize(t, 5);
+        preset.tones.push_back({number(t[0], -12, 12), number(t[1], 20, 200),
+            number(t[2], 0, 100), number(t[3], 0, 90), t[4].get<bool>()});
+    }
+    readReferences(doc.at("assetReferences"), &preset.samples, 1, rows);
+    return preset;
+}
+
+DrumPreset DrumPreset::load(const std::filesystem::path& file, int rows) {
+    auto result = readPreset(readDocument(file), rows);
+    resolve(file, result.samples);
+    return result;
+}
+
+void DrumPreset::save(const std::filesystem::path& file) const {
+    Json doc = {{"freeBirthKit", 1}, {"assetReferences", Json::array()}};
+    for (auto t : tones) doc["tones"].push_back(Json::array({t.pitch, t.decay, t.level, t.trim, t.reverse}));
+    references(doc["assetReferences"], 0, samples);
+    readPreset(doc, int(tones.size()));
+    for (const auto& s : samples) {
+        check(!s.missing(), "Relink missing samples before saving a kit.");
+        s.collect(file.parent_path() / "FreeBirth Samples");
+    }
+    saveDocument(doc, file);
 }
 
 // Populate only the startup performance. File loads and New remain independent.

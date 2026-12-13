@@ -138,7 +138,7 @@ Panel::Panel(Device& d) : device(d),
     mute.setClickingTogglesState(true);
     monitor.setClickingTogglesState(true);
     play.onClick = [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); };
-    stop.onClick = [this] { device.engine.stop(); live->finish(); };
+    stop.onClick = [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); };
     mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
     monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); repaint(); };
     settings.onClick = [this] { showSettings(); };
@@ -166,6 +166,10 @@ Panel::Panel(Device& d) : device(d),
     };
     setupVoice();
     setupPattern();
+    addButton(sampleButton, {163, 168, 139, 33}, mint);
+    sampleButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    sampleButton.setTooltip("Browse, edit and save one-shot samples (B)");
+    sampleButton.onClick = [this] { showSampler(true); };
     setupTracks();
     setupWorkspace();
     setupStepTools();
@@ -210,10 +214,11 @@ void Panel::setupTracks() {
 }
 
 void Panel::selectTrack(int i, bool stay) {
+    const bool sampling = sampler && sampler->isVisible() && i >= 2;
     const bool editingSound = sound && sound->isVisible() && i < 2;
     const bool playing = playingView && playingView->isVisible();
     if (playing) playingView->finish();
-    if (!stay && !editingSound && !playing) showEffects(false);
+    if (!stay && !sampling && !editingSound && !playing) showEffects(false);
     editor().endDrag();
     if (!isKit())
         selections[track] = selected;
@@ -230,6 +235,7 @@ void Panel::selectTrack(int i, bool stay) {
             b->setVisible(!isKit());
     for (auto* s : {&note, &gate, &velocity})
         s->setVisible(!isKit());
+    sampleButton.setVisible(isKit());
     saw.setVisible(!isKit());
     square.setVisible(!isKit());
     for (auto* b : {&undo, &redo, &clear, &restore})
@@ -243,6 +249,7 @@ void Panel::selectTrack(int i, bool stay) {
     }
     syncWorkspace();
     refreshEditor();
+    if (sampling) sampler->sync(grid().selectedRow());
     if (editingSound) sound->sync();
     if (playing) playingView->sync();
 }
@@ -401,6 +408,7 @@ void Panel::editStep(Step step) {
 Panel::~Panel() {
     Desktop::getInstance().removeFocusChangeListener(this);
     stopTimer();
+    sampler.reset();
     playingView.reset();
     sound.reset();
     live.reset();
@@ -416,6 +424,7 @@ Panel::~Panel() {
 }
 
 void Panel::togglePlayback() {
+    sampler->cancelPreview();
     if (device.engine.playing() || device.engine.midiIn.external()) {
         device.engine.stop();
         live->finish();
@@ -454,6 +463,10 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
         return false;
     if (key.getModifiers().isCommandDown() && letter == 'Z') {
+        if (sampler->isVisible() && !key.getModifiers().isAltDown()) {
+            sampler->history(key.getModifiers().isShiftDown());
+            return true;
+        }
         if (playingView->inTake()) playingView->finish();
         if (playingView->isVisible() && !key.getModifiers().isAltDown()) {
             playingView->history(key.getModifiers().isShiftDown());
@@ -487,6 +500,8 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (playingView->isVisible() && playingView->shortcut(int(letter))) return true;
     if (key == KeyPress::spaceKey)
         togglePlayback();
+    else if ((letter == 'B' && !live->isVisible() && !playingView->isVisible())
+             || (key == KeyPress::escapeKey && sampler->isVisible())) showSampler(!sampler->isVisible());
     else if (letter == 'R' || (key == KeyPress::escapeKey && playingView->isVisible()))
         showPlaying(!playingView->isVisible());
     else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
@@ -502,7 +517,7 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (live->isVisible()) return live->shortcut(key);
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
-    else if (playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+    else if (sampler->isVisible() || playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key == KeyPress::upKey || key == KeyPress::downKey) {
@@ -555,6 +570,7 @@ void Panel::timerCallback() {
     playingView->poll();
     live->poll();
     timelineView->poll();
+    sampler->poll();
     if (sound->isVisible()) sound->poll();
     pollWorkspace();
     if (performance->isVisible()) performance->poll();
@@ -592,7 +608,9 @@ void Panel::paint(Graphics& g) {
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
-    if (playingView->isVisible()) {
+    if (sampler->isVisible()) {
+        label(g, "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps.", 24, 653, 676, 32, 15, dim);
+    } else if (playingView->isVisible()) {
         label(g, "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps.", 24, 653, 676, 32, 15, dim);
     } else if (sound->isVisible()) {
         label(g, "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps.", 24, 653, 676, 32, 15, dim);
@@ -619,8 +637,6 @@ void Panel::paint(Graphics& g) {
     label(g, "Length", 683, 169, 70, 32, 15, dim);
     if (isKit()) {
         label(g, track == 2 ? "KIT   /   808" : "KIT   /   909", 40, 169, 120, 32, 18, mint);
-        label(g, monitor.getToggleState() ? "440 Hz active" : "Selected row", 171, 169, 136, 32,
-              15, monitor.getToggleState() ? amber : dim);
         return;
     }
     label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);

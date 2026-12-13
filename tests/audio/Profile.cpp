@@ -103,6 +103,9 @@ bool profile(std::ostream& out, int rate, int frames) {
         synth.synth.set(fb::acid::sub, 55);
         synth.synth.set(fb::acid::lfoDepth, 92);
     }
+    auto samples = fb::drums::factory(0);
+    samples[0].normalize = true;
+    e.kits[0].assign(samples);
     if (!e.record()) return false;
     e.gestures.store(15);
     std::array<double, blocks> times{};
@@ -113,6 +116,11 @@ bool profile(std::ostream& out, int rate, int frames) {
     const double budget = frames * 1.0e6 / rate;
     int late = 0;
     for (int i = 0; i < blocks; ++i) {
+        if (i % 64 == 0) {
+            samples[0].start = i;
+            e.kits[0].assign(samples);
+            e.listen.play(samples[1]);
+        }
         if (i == 256) {
             e.stop();
             e.player.select(1);

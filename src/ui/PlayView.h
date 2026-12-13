@@ -22,7 +22,10 @@ public:
     void importFile(const std::filesystem::path&);
     void exportFile(const std::filesystem::path&);
 private:
-    struct Key final : juce::Button {
+    struct Key final : juce::Button, juce::FileDragAndDropTarget {
+        bool isInterestedInFileDrag(const juce::StringArray&) override;
+        void filesDropped(const juce::StringArray&, int, int) override;
+        int row = 0;
         Key() : Button("Note") {}
         void paintButton(juce::Graphics&, bool, bool) override;
         void mouseDown(const juce::MouseEvent&) override;

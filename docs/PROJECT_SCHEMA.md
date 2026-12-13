@@ -1,10 +1,10 @@
-# FreeBirth projects · schema 5
+# FreeBirth projects · schemas 5 and 6
 
 A `.rbnext` file is a UTF-8 JSON object, at most 1 MiB. All fields below are required. The producer version is informational. Unknown schema versions fail before the live project changes. All numeric controls are integers. Flags are JSON booleans. Track order is Acid A, Acid B, Kit 808, Kit 909.
 
 | Key | Contents |
 | --- | --- |
-| schemaVersion, appVersion | Integer 5 and a nonempty version string up to 64 bytes |
+| schemaVersion, appVersion | Integer 5 or 6 and a nonempty version string up to 64 bytes |
 | transport | `bpm` from 40 to 300, `swing` from 50 to 75 and `seed` from 1 to 99999 |
 | instruments | `acid` contains two patches. `kits` contains arrays of 13 and 11 drum tones. |
 | sound | Two six-value patches in `voices` and 13 master controls in `bus`, detailed below |
@@ -15,7 +15,7 @@ A `.rbnext` file is a UTF-8 JSON object, at most 1 MiB. All fields below are req
 | routing | String `stereo` |
 | effects | `division` from 1 to 4, `bypass` flag and eight `values` in the order below |
 | automation | Eight arrays of 16 integers. −99 follows the corresponding manual value. |
-| assetReferences | Empty array. The app reads no external sound files. |
+| assetReferences | Empty for schema 5. Schema 6 has one entry per assigned pad. |
 
 Each acid patch is an array of cutoff Hz, resonance %, depth %, decay ms, accent %, slide ms, tuning cents, drive %, level % and square (0/1). See [control limits](../src/instruments/acid/Acid.h). Each drum tone stores pitch (−12 to 12 semitones), decay (20–200%), level (0–100%), trim (0–90%) and reverse. Drum order follows [Row](../src/instruments/drums/Drums.h). Trim and reverse only affect sampled voices.
 
@@ -27,7 +27,15 @@ Synth banks have one lane. Kit banks have one per drum. Each lane contains 64 ar
 
 The eight effect controls and lane values are drive (0–100), low, mid and high (−12 to +12 dB), delay (0–100), feedback (0–85), reverb and decay (0–100). Delay division counts straight sixteenths. The [sequencer spec](SEQUENCER_SPEC.md) defines lock mappings and precedence.
 
-Schema 1 files have six fields per step through slide, empty effects and automation arrays and only BPM under transport. They load with 50% swing, seed 338, 100% chance, one hit, no locks, neutral effects and empty automation. Schema 2 includes M4 fields. Both earlier formats open with Song off, four one-bar scenes referencing A and no MIDI mappings. Schema 3 adds Song and MIDI. Schemas 1–3 default to sixteenths, zero shift, unprotected steps and whole-bar scenes with no carry. Schema 4 adds launch timing and groove. Schemas 1–4 use `[0,0,8,50,20,0]` for both layers and `[9,65,0,6,45,0,-18,4,10,140,0,0,0]` for the bus. All writes use schema 5. Use Save as for a separate copy. Older versions cannot open the new format.
+Schema 1 files have six fields per step through slide, empty effects and automation arrays and only BPM under transport. They load with 50% swing, seed 338, 100% chance, one hit, no locks, neutral effects and empty automation. Schema 2 includes M4 fields. Both earlier formats open with Song off, four one-bar scenes referencing A and no MIDI mappings. Schema 3 adds Song and MIDI. Schemas 1–3 default to sixteenths, zero shift, unprotected steps and whole-bar scenes with no carry. Schema 4 adds launch timing and groove. Schemas 1–4 use `[0,0,8,50,20,0]` for both layers and `[9,65,0,6,45,0,-18,4,10,140,0,0,0]` for the bus. Use schema 5 without samples and 6 with samples. Use Save as for a separate copy. Older versions cannot open the new format.
+
+## Sample assignments
+
+Each entry includes kit (0 or 1), row (zero-based), name (1–255 UTF-8 bytes), id (positive unsigned 64-bit integer), start and end (hundredths of one percent, 0 ≤ start < end ≤ 10000), attack (1–500 ms), fade (1–1000 ms), gain (−36 to +12 dB) and normalize (boolean). Pitch, decay, level and reverse remain in the row tone. The built-in 909 trim control is independent of these markers. Reject duplicate assignments. A version 1 `.fbkit` has `freeBirthKit` set to 1, an array of 11 or 13 `tones`, and `assetReferences` using kit 0.
+
+WAVs live beside the document under `FreeBirth Samples/<id>.wav`. Only the numeric key determines the filename. The name is for display. A rolling 64-bit fingerprint uses the source rate and the mono float words. It serves as a lookup key, without authenticating content. Saving checks existing samples against the actual audio. A conflicting or damaged file blocks overwrite. Use a new folder in this case. Missing audio opens silently on the affected pad, keeps its reference and prevents WAV, stem and kit exports until resolved. Save the project after relinking to restore the sidecar.
+
+Samples are collected before the JSON commit. A failed save can leave unused WAVs. Projects, backups and recovery copies can share collected files, so they are retained after edits and after discarding recovery. Only remove them when no documents in that directory need them. Favorites are local paths or factory names in the application data directory. They are never copied into projects.
 
 ## Saving and recovery
 

@@ -6,6 +6,7 @@
 #include "LiveView.h"
 #include "SoundView.h"
 #include "PlayView.h"
+#include "Sampler.h"
 #include <optional>
 #include "sequencer/PatternEditor.h"
 #include <array>
@@ -29,6 +30,10 @@ private:
     friend class LiveView;
     friend class SoundView;
     friend class PlayView;
+    friend class Sampler;
+    void showSampler(bool);
+    juce::TextButton sampleButton{"Sampler   B"};
+    std::unique_ptr<Sampler> sampler;
     void showPlaying(bool);
     bool keyStateChanged(bool) override;
     juce::TextButton keysButton{"Keys   R"};

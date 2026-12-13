@@ -176,10 +176,12 @@ void Engine::playNote(midi::Player::Event event, Groove::Time now, bool capture)
         std::array<Step, drums::rows> hits{};
         hits[row] = {36, event.velocity, 100, true};
         kits[t - 2].playHits(hits, 1u << row);
+        player.preview = std::max(player.preview, kits[t - 2].sampleFrames(row));
     }
 }
 
 void Engine::stop() noexcept {
+    listen.stop();
     player.disarm();
     player.cancel();
     take.end();
@@ -205,6 +207,7 @@ void Engine::prepare(int sampleRate) noexcept {
     rate = std::clamp(sampleRate, 8000, 768000);
     clock.prepare(rate);
     player.prepare(rate);
+    listen.reset();
     audition = false;
     preroll = 0;
     rack.prepare(rate);
@@ -280,6 +283,8 @@ bool Engine::follow(midi::Input::State s, int frames) noexcept {
 
 void Engine::render(float* const* outputs, int channels, int frames, int stem, std::uint64_t micros) noexcept {
     if (frames <= 0) return;
+    for (auto& kit : kits) kit.block();
+    listen.block(rate);
     const auto request = command.load();
     const int oldTrack = player.track;
     const bool wasHeld = player.held >= 0;
@@ -351,6 +356,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
         delta = (target - amplitude) / rampLength;
     }
 
+    const float previewGain = muted.load() || monitorMix ? 0.f : level.load();
     float peakValue = 0;
     for (int i = 0; i < frames; ++i) {
         int units = -1;
@@ -426,6 +432,10 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             }
         } else {
             tailFrames = 0;
+        }
+        if (stem < 0) {
+            const float sample = listen.next(previewGain);
+            for (float& side : value) side += sample;
         }
         lastSample = value;
         peakValue = std::max({peakValue, std::abs(value[0]), std::abs(value[1])});

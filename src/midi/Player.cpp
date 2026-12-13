@@ -75,7 +75,7 @@ void Player::process(Event e, int cursor, int length, int period, Groove::Time n
     }
     sustain(now, true);
     activity.store((e.source << 16) | (e.velocity << 8) | e.note);
-    preview = rate * 3;
+    preview = std::max(preview, rate * 3);
     if (track < 2) {
         held = e.note;
         source = e.source;

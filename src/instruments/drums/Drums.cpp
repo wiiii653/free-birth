@@ -88,6 +88,14 @@ Machine::Machine(Kit type) : kit(type) {
     }
 }
 
+void Machine::block() noexcept {
+    if (!inbox.receive()) return;
+    for (int i = 0; i < size(); ++i) {
+        const auto& s = inbox.read()[i];
+        if (voices[i].left && (voices[i].id != s.id || s.missing())) choke(i);
+    }
+}
+
 void Machine::prepare(int sampleRate) noexcept {
     rate = std::clamp(sampleRate, 8000, 768000);
     fadeLength = rate / 1000;
@@ -113,6 +121,14 @@ void Machine::hit(int row, Step step) noexcept {
     v.left = std::max(1, int(rate * 0.001 * spec.decay * (t.decay * 0.01)));
     v.fall = std::exp(std::log(0.001) / v.left);
     v.envelope = (step.velocity / 127.0) * t.level * 0.01 * (step.accent ? 1.25 : 1);
+    const auto& s = inbox.read()[row];
+    if (s.assigned()) {
+        v.id = s.id;
+        v.reader.start(s, t, rate);
+        v.left = v.reader.length;
+        v.fall = 1;
+        return;
+    }
     v.seed = 3187 + row * 173 + (kit == Kit::punch ? 313 : 0);
     v.increment = tau * std::min(0.2, spec.pitch * pitch / rate);
     v.sweep = row == kick ? (kit == Kit::round ? 2.4 : 3.8)
@@ -150,6 +166,7 @@ void Machine::playHits(const std::array<Step, rows>& steps, unsigned mask) noexc
 }
 
 double Machine::synth(int row, Voice& v) noexcept {
+    if (v.id) return v.reader.next(*inbox.read()[row].audio);
     if (sampled(row)) {
         const auto& data = samples[row];
         if (v.cursor < 0 || v.cursor > double(data.size() - 1)) {
@@ -210,5 +227,39 @@ float Machine::next() noexcept {
         sum += x;
     }
     return sum;
+}
+
+// Two original banks of baked percussion. Synthesis never runs in the callback.
+Samples factory(int style) {
+    Samples result;
+    const bool glass = style != 0;
+    for (int r = 0; r < rows; ++r) {
+        const auto& sound = roundSounds[r];
+        const double seconds = std::max(0.09, sound.decay * (glass ? 0.0014 : 0.00094));
+        std::vector<float> pcm(size_t(seconds * pcmRate));
+        std::uint32_t seed = 46371 + 79 * r + glass;
+        double previous = 0, low = 0;
+        const double hz = sound.pitch * (glass ? 1.21 : 0.89);
+        for (size_t i = 0; i < pcm.size(); ++i) {
+            const double t = double(i) / pcmRate, n = noise(seed);
+            low += 0.29 * (n - low);
+            const double air = 0.62 * (n - previous);
+            previous = n;
+            const double bend = r == kick ? 0.065 : 0.008;
+            const double phase = tau * hz * (t + bend * (1 - std::exp(-t * 52)));
+            const double body = std::sin(phase + (glass ? 1.5 : 0.4) * std::sin(phase * 2.71) * std::exp(-t * 24));
+            double x = body + n * 0.25 * std::exp(-t * 600);
+            if (r == snare) x = 0.51 * body * std::exp(-t * 36) + (glass ? air : low * 1.9);
+            else if (r == clap) x = (n - low) * (t < 0.04 ? 1.4 * std::exp(-std::fmod(t, 0.011) * 195) : 0.54);
+            else if (r == open || r == closed || r == cymbal || r == maracas)
+                x = (glass ? 0.47 : 0.18) * partials(phase) + air * (0.66 + 0.27 * std::sin(814 * t));
+            else if (r == metal || r == rim || r == claves)
+                x = body * 0.51 + 0.47 * std::sin(1.63 * phase);
+            const double env = std::exp(-6.8 * t / seconds);
+            pcm[i] = float(0.93 * std::tanh(x * env * (glass ? 1.25 : 2.15)));
+        }
+        result[r] = Sample::create(std::string(glass ? "Prism " : "Ember ") + sound.name + ".wav", pcmRate, std::move(pcm));
+    }
+    return result;
 }
 }

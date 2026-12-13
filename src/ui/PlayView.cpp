@@ -164,6 +164,13 @@ void PlayView::Key::buttonStateChanged() {
     owner->send(note, pressed ? v : 0);
 }
 
+bool PlayView::Key::isInterestedInFileDrag(const StringArray& paths) {
+    return pad && owner && owner->panel.sampler->isInterestedInFileDrag(paths);
+}
+void PlayView::Key::filesDropped(const StringArray& paths, int, int) {
+    if (isInterestedInFileDrag(paths)) owner->panel.sampler->drop(File(paths[0]), row);
+}
+
 void PlayView::sync() {
     if (!isVisible()) return;
     releaseKeys();
@@ -176,12 +183,17 @@ void PlayView::sync() {
     for (int i = 0; i < int(keys.size()); ++i) {
         auto& k = keys[i];
         k.pad = kit;
+        k.row = i;
         k.black = !kit && MidiMessage::isMidiNoteBlack(i);
         k.letter = i < 13 ? String::charToString(letters[i]) : "";
         k.setVisible(!kit || i < engine.kits[panel.track - 2].size());
         if (!k.isVisible()) continue;
         k.note = kit ? midi::notes[i] : base + i;
         k.name = kit ? String(engine.kits[panel.track - 2].sound(i).name) : pitch(k.note);
+        if (kit) {
+            const auto& s = engine.kits[panel.track - 2].custom()[i];
+            if (s.assigned()) k.name = (s.missing() ? "! " : "") + String::fromUTF8(s.name.c_str()).upToLastOccurrenceOf(".", false, false);
+        }
         k.setName(k.name + "   " + k.letter);
         k.setButtonText(k.getName());
         k.setTitle(k.getName());
