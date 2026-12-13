@@ -12,6 +12,7 @@ public:
     explicit DrumGrid(drums::Machine&);
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
+    const char* rowName() const { return kit.sound(row).name; }
     int selectedStep() const { return step; }
     Step selectedHit() const { return kit.lanes[row].pattern.get(step); }
     void setPosition(int position, int length);

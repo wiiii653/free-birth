@@ -22,7 +22,8 @@ void Panel::setupWorkspace() {
     addButton(saveAs, {1147, 42, 80, 30}, mint);
     blank = saved;
     for (auto& t : blank.tracks)
-        for (auto& lane : t.banks[0].lanes) lane = {};
+        for (auto& bank : t.banks)
+            for (auto& lane : bank.lanes) lane = {};
     empty.onClick = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
     open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
     save.onClick = [this] {
@@ -194,9 +195,9 @@ void Panel::paintWorkspace(Graphics& g) {
     label(message, 1138, 15, 91, mint);
     label(tabs[track].getButtonText(), 968, 174, 72, mint);
     const int sounding = device.engine.tracks[track].sounding.load();
-    const bool live = device.engine.playing() && device.engine.timeline.position.load() >= 0;
-    label(!live ? String("Bank") : sounding == Scene::rest ? String("Rest")
-          : "Live " + String::charToString('A' + sounding), 968, 212, 50, live ? amber : dim);
+    const bool inSong = device.engine.playing() && device.engine.timeline.position.load() >= 0;
+    label(!inSong ? String("Bank") : sounding == Scene::rest ? String("Rest")
+          : "Live " + String::charToString('A' + sounding), 968, 212, 50, inSong ? amber : dim);
     label("MIXER", 968, 360, 77, bright);
     label("Gain", 1053, 360, 57, dim);
     label("Pan", 1119, 360, 52, dim);
@@ -301,6 +302,7 @@ void Panel::pollWorkspace() {
 }
 
 void Panel::confirmDiscard(std::function<void()> action) {
+    live->finish();
     if (!recovered && saved == Project::capture(device.engine)) {
         action();
         return;
@@ -330,6 +332,7 @@ void Panel::showError(const String& error) {
 }
 
 void Panel::choose(Action action) {
+    live->finish();
     const bool reading = action == Action::open, audio = action == Action::wave, stems = action == Action::stems;
     auto file = currentFile == File{} ? File::getSpecialLocation(File::userDocumentsDirectory)
                                           .getChildFile("Untitled.rbnext") : currentFile;
@@ -363,6 +366,7 @@ void Panel::choose(Action action) {
 }
 
 void Panel::processFile(Action action, const File& file) {
+    live->finish();
     try {
         if (action == Action::wave || action == Action::stems) startExport(file, action == Action::stems);
         else if (action == Action::open) {

@@ -23,7 +23,7 @@ Engine::Engine() {
     lead.pattern.loadStarter(notes);
 }
 
-void Engine::selectSlot(int track, int slot) noexcept {
+void Engine::selectSlot(int track, int slot, int quantum) noexcept {
     if (track < 0 || track >= 4 || slot < 0 || slot >= Pattern::slots)
         return;
     if (track < 2)
@@ -31,7 +31,8 @@ void Engine::selectSlot(int track, int slot) noexcept {
     else
         for (auto& lane : kits[track - 2].lanes)
             lane.pattern.editing = slot;
-    tracks[track].slot.store(slot);
+    if (quantum != 4 && quantum != 16 && quantum != 64) quantum = 1;
+    tracks[track].slot.store((quantum << 2) | slot);
 }
 
 void Engine::resetTracks() noexcept {
@@ -46,8 +47,8 @@ void Engine::resetTracks() noexcept {
         kits[i].reset();
     }
     active = {};
-    gated = {};
-    edge = 0;
+    seq = {};
+    edge = origin = 0;
 }
 
 void Engine::updatePatch(size_t index) noexcept {
@@ -60,45 +61,103 @@ void Engine::updatePatch(size_t index) noexcept {
     voices[index].setPatch(patch);
 }
 
-void Engine::triggerBass(size_t index, int slice) noexcept {
-    auto note = active[index];
-    if (slice != 0 && !note.fires(slice)) return;
-    repeat[index] = slice * note.ratchets / 12;
-    note.slide &= repeat[index] == note.ratchets - 1;
-    gated[index] = note.enabled && !note.slide;
-    voices[index].trigger(note);
-}
-
 void Engine::advanceTracks() noexcept {
-    if (clock.step() == 0 && timeline.advance(edge == 0)) cursor.fill(-1);
+    const bool sceneStart = timeline.advance(edge == 0, clock.step() == 0);
+    const bool starting = take.begin(clock.step() == 0);
+    const bool reset = sceneStart || starting;
+    if (starting) origin = edge;
+    const bool song = timeline.position.load() >= 0;
+    const auto elapsed = edge - origin;
+    cycle.store(int(elapsed % 64));
+    const auto now = Groove::Time(edge) * Clock::ticks;
     for (size_t i = 0; i < tracks.size(); ++i) {
-        const int slot = timeline.clip(int(i), tracks[i].selected());
-        tracks[i].sounding.store(slot);
-        if (slot == Scene::rest) {
-            playingSlot[i] = slot;
-            tracks[i].position.store(-1);
-            continue;
-        }
-        if (slot != playingSlot[i])
+        const int request = tracks[i].slot.load();
+        const int quantum = request >> 2;
+        const int slot = song ? timeline.clip(int(i), 0)
+                              : reset || elapsed % quantum == 0 ? request & 3 : playingSlot[i];
+        const int span = Groove::period(tracks[i].resolution.load());
+        auto& s = seq[i];
+        if (edge == 0 || reset || slot != playingSlot[i] || span != s.span) {
             cursor[i] = -1;
-        playingSlot[i] = slot;
-        if (++cursor[i] >= tracks[i].lengths[slot].load())
-            cursor[i] = 0;
-        tracks[i].position.store(cursor[i]);
+            playingSlot[i] = slot;
+            tracks[i].sounding.store(slot);
+            s = {};
+            s.span = span;
+            s.ordinal = elapsed;
+            s.nominal = s.preview = s.next = now;
+            if (slot == Scene::rest) {
+                s.next = Groove::never;
+                tracks[i].position.store(-1);
+                if (i < 2) {
+                    active[i] = {};
+                    updatePatch(i);
+                    voices[i].release();
+                }
+            }
+        }
     }
-    const unsigned key = unsigned(seed.load());
-    for (size_t i = 0; i < voices.size(); ++i) {
-        active[i] = playingSlot[i] == Scene::rest ? Step{} : bass[i].pattern.get(cursor[i], playingSlot[i]).decide(key, edge, int(i), 0);
-        updatePatch(i);
-        triggerBass(i, 0);
-        if (playingSlot[i + 2] == Scene::rest) kits[i].rest();
-        else kits[i].trigger(cursor[i + 2], playingSlot[i + 2], key, edge);
-    }
+    take.capture(playingSlot);
     rack.edge(effects, clock.step(), edge == 0);
     ++edge;
 }
 
+unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
+    auto& s = seq[i];
+    const int slot = playingSlot[i];
+    const bool acidTrack = i < 2;
+    const int count = acidTrack ? 1 : kits[i - 2].size();
+    if (now >= s.preview) {
+        const bool first = cursor[i] < 0;
+        s.pending = cursor[i] + 1;
+        if (s.pending >= tracks[i].lengths[slot].load()) s.pending = 0;
+        const unsigned key = unsigned(seed.load());
+        for (int row = 0; row < count; ++row) {
+            const auto& pattern = acidTrack ? bass[i].pattern : kits[i - 2].lanes[row].pattern;
+            const auto step = pattern.get(s.pending, slot).decide(key, s.ordinal, int(i), row);
+            s.lanes[row].schedule(step, s.nominal, s.span, first);
+            if (first && acidTrack && s.lanes[row].onset > now) voices[i].release();
+        }
+        ++s.ordinal;
+        s.preview = s.nominal + s.span - s.span * 12 / 100;
+    }
+    if (now >= s.nominal) {
+        cursor[i] = s.pending;
+        tracks[i].position.store(s.pending);
+        s.nominal += s.span;
+    }
+    s.next = std::min(s.nominal, s.preview);
+    if (acidTrack) {
+        auto& lane = s.lanes[0];
+        if (lane.fire(now, s.span, true)) {
+            auto step = lane.active;
+            active[i] = step;
+            if (lane.hits == 1) updatePatch(i);
+            step.slide &= lane.hits == step.ratchets;
+            voices[i].trigger(step);
+        } else if (now >= lane.release) {
+            voices[i].release();
+            lane.release = Groove::never;
+        }
+        s.next = std::min(s.next, lane.next());
+        return 0;
+    }
+    unsigned mask = 0;
+    std::array<Step, drums::rows> hits;
+    for (int r = 0; r < count; ++r) {
+        auto& lane = s.lanes[r];
+        if (lane.fire(now, s.span, false) && lane.active.enabled) {
+            hits[r] = lane.active;
+            mask |= 1u << r;
+        }
+        s.next = std::min(s.next, lane.next());
+    }
+    if (mask) kits[i - 2].playHits(hits, mask);
+    return mask;
+}
+
 void Engine::stop() noexcept {
+    take.end();
+    gestures.store(0);
     midiIn.arm(false);
     // Writers only. Invalidate the previous run even if Play follows immediately.
     auto old = command.load();
@@ -234,7 +293,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
     const int bpm = sync.enabled ? (speed + 25) / 50 : tempo.load();
     clock.setTempo(bpm);
     clock.setSwing(swing.load());
-    rack.block(effects, bpm);
+    const int held = gestures.load();
+    rack.block(effects, bpm, held & echo, held & space);
     const float next = running && !muted.load() ? level.load() : 0.f;
     if (next != target) {
         target = next;
@@ -251,17 +311,22 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
             units = int(std::min<std::uint64_t>(budget, speed + catchup));
             budget -= units;
         }
-        if (running && clock.tick(units)) advanceTracks();
-        for (size_t j = 0; j < voices.size(); ++j) {
-            if (running && clock.slice() > 0) {
-                triggerBass(j, clock.slice());
-                kits[j].repeat(clock.slice());
-            }
-            const auto& step = active[j];
-            const bool onset = clock.slice() >= 0 && step.fires(clock.slice());
-            if (running && gated[j] && !onset && clock.pastGate(step.gate, repeat[j], step.ratchets)) {
-                voices[j].release();
-                gated[j] = false;
+        if (running) {
+            if (clock.tick(units)) advanceTracks();
+            const auto now = Groove::Time(edge - 1) * Clock::ticks + clock.offset();
+            std::array<unsigned, 4> fired{};
+            for (size_t j = 0; j < tracks.size(); ++j)
+                if (now >= seq[j].next) fired[j] = dispatch(j, now);
+            if (held && clock.slice() >= 0 && clock.slice() % 3 == 0) {
+                std::array<Step, drums::rows> hits{};
+                hits[drums::snare] = {36, 76, 60, true, clock.slice() == 0};
+                if ((held & roll) && !(fired[2] & (1u << drums::snare)))
+                    kits[0].playHits(hits, 1u << drums::snare);
+                if ((held & fill) && clock.slice() % 6 == 0) {
+                    const int tom = drums::highTom - (clock.step() / 2) % 3;
+                    hits[tom] = {36, 90, 60, true};
+                    if (!(fired[3] & (1u << tom))) kits[1].playHits(hits, 1u << tom);
+                }
             }
         }
         if (remaining > 0)

@@ -1,12 +1,12 @@
-# FreeBirth 0.6.0 • Desktop release checks
+# FreeBirth 0.7.0 • Desktop release checks
 
 The three supported download targets are Windows x64 (Windows Server 2022 runner), Ubuntu 24.04 x64 and macOS 15 Apple Silicon. Extract the entire archive before launching. The Windows application is FreeBirth.exe, the macOS bundle is FreeBirth.app and the Linux executable is FreeBirth. These portable community builds have detached SSH signatures. They lack Windows Authenticode and Apple Developer ID notarization. Operating systems may warn or block startup.
 
 ## Evidence shipped with each build
 
-- **BUILD.txt** identifies the exact revision and gives offline rebuild commands. In the repository, see the [build workflow](https://github.com/wiiii653/free-birth/blob/0.6.0/.github/workflows/build.yml) and [verification instructions](https://github.com/wiiii653/free-birth/blob/0.6.0/packaging/README.md).
+- **BUILD.txt** identifies the exact revision and gives offline rebuild commands. In the repository, see the [build workflow](https://github.com/wiiii653/free-birth/blob/0.7.0/.github/workflows/build.yml) and [verification instructions](https://github.com/wiiii653/free-birth/blob/0.7.0/packaging/README.md).
 - **MANIFEST.json** records the target, host, revision, completed test programs and SHA-256 file inventory. CI requires the engine suite and render probe on each platform before packaging. The build host is a CI machine. A green build establishes compilation and automated test results only.
-- **profile.csv** gives per-target measurements from the packaged revision. Each row measures 512 calls to the in-memory stereo engine. Both synths, all drum lanes, four hits per step, swing and all master effects are active. A restart occurs halfway through. Rates are 44.1, 48 and 96 kHz at 128, 256 and 512 frames. There is no audio device or driver in this measurement.
+- **profile.csv** gives per-target measurements from the packaged revision. Each row measures 512 calls to the in-memory stereo engine. Both synths, all drum lanes, four hits per step, swing and all master effects are active. Each track uses a different resolution. Take recording and four hold gestures run until a restart halfway through. Rates are 44.1, 48 and 96 kHz at 128, 256 and 512 frames. There is no audio device or driver in this measurement.
 - Times are microseconds of wall time for one block. Compare the median, p99 and maximum with the time budget. A late block exceeded that interval. Shared CI scheduling can affect these results. The probe checks C++ heap calls on the rendering thread. Linux also checks linked calls to malloc, calloc, realloc, free and pthread mutex lock and trylock. A mutex count of `unmeasured` means that probe is unavailable. The instrumentation does not cover every library, system call, allocator or driver.
 - **LICENSE**, **NOTICE.md**, **AGPL-3.0.txt**, **notices/** and **source/** cover the original code, combined desktop terms, upstream notices and sources. Keep them together.
 
@@ -20,7 +20,7 @@ On Linux, the virtual-output regression exercises keyboard navigation, numeric e
 
 - Windows and macOS interactive behavior, assistive technology compatibility, physical audio and MIDI devices, long hardware runs, hot unplug and end-to-end latency still need hands-on testing. No claims of universal dropout-free playback or screen reader certification.
 - JUCE may lock or grow buffers before entering the application callback. The device selector's test signal bypasses the app's mute and master gain. Check output routing and speaker level before playback.
-- Recovery is periodic and belongs to the first instance. Edits since the previous checkpoint can be lost. Save explicitly. Version 0.6 keeps schema 3 and the 0.5 song, mixer and MIDI limitations.
+- Recovery is periodic and belongs to the first instance. Edits since the previous checkpoint can be lost. Save explicitly. Version 0.7 saves schema 4. Older versions cannot open upgraded files. Recording uses the internal clock and captures bank launches for up to 16 scenes. Live hold gestures and mix movements do not create automation.
 - The FreeBirth name is provisional. No publisher certificates or trademark clearance are included.
 
 ## Maintainer checklist

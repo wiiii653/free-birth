@@ -43,7 +43,7 @@ using Stereo = std::array<float, 2>;
 class Rack {
 public:
     void prepare(int sampleRate) noexcept;
-    void block(const Controls&, int bpm) noexcept;
+    void block(const Controls&, int bpm, bool echo = false, bool space = false) noexcept;
     void edge(const Controls&, int step, bool first) noexcept;
     Stereo process(Stereo) noexcept;
 private:
@@ -64,6 +64,7 @@ private:
             if (valid < size) ++valid;
         }
     };
+    bool echoHeld = false, spaceHeld = false;
     void update() noexcept;
     History<2, 1152002> echoes;
     History<4, 38401> room;

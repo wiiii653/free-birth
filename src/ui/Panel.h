@@ -3,6 +3,7 @@
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
+#include "LiveView.h"
 #include <optional>
 #include "sequencer/PatternEditor.h"
 #include <array>
@@ -23,6 +24,10 @@ private:
     void timerCallback() override;
     friend class Performance;
     friend class TimelineView;
+    friend class LiveView;
+    void showLive(bool);
+    juce::TextButton liveButton{"Live"};
+    std::unique_ptr<LiveView> live;
     void showTimeline(bool);
     void setupRecovery();
     void checkpoint(const Project&);
@@ -99,7 +104,7 @@ private:
     int track = 0;
     juce::Slider length;
     void setupTracks();
-    void selectTrack(int);
+    void selectTrack(int, bool stay = false);
     void refreshEditor();
     bool isKit() const { return track >= 2; }
     DrumGrid& grid() { return *grids[track - 2]; }

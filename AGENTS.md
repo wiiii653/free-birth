@@ -19,6 +19,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M4 advanced sequencing and effects | Fixed-seed sequencing, automation and effect stability tests |
 | M5 arrangement and MIDI | Song workflow, clock sync, recovery, undo and stems pass regressions |
 | M6 release | Platform results, packaging, licensing, accessibility and profiling evidence |
+| M7 live performance and groove | Quantized launches, mixed track rates, microtiming, protected mutation and live gestures. A recorded take reopens and exports with its original timing. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 

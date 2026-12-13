@@ -1,0 +1,283 @@
+#include "Panel.h"
+
+namespace fb {
+using namespace juce;
+namespace {
+const Colour mint{0xff63ebc1}, amber{0xffffb24f}, violet{0xffb7a4ff}, graphite{0xff202328},
+             dim{0xffbac4cd}, bright{0xfff0f3f5}, rim{0xff414853}, ink{0xff101316}, red{0xffff8279};
+const char* tracks[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+String bank(int i) { return String::charToString('A' + i); }
+}
+
+void Panel::showLive(bool visible) {
+    if (!live || visible == live->isVisible()) return;
+    if (visible) showEffects(false);
+    group = -1;
+    editor().endDrag();
+    for (auto* child : getChildren())
+        if (child != live.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
+            child->setEnabled(!visible);
+    for (auto& s : tools) s.setVisible(!visible);
+    liveButton.setToggleState(visible, dontSendNotification);
+    liveButton.setButtonText(visible ? "Back" : "Live");
+    live->setVisible(visible);
+    if (visible) live->toFront(false);
+    else refreshEditor();
+    repaint();
+}
+
+LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+    setOpaque(true);
+    auto button = [&](TextButton& b, Rectangle<int> rect, Colour c, String text, String hint) {
+        panel.addButton(b, rect, c);
+        addAndMakeVisible(b);
+        b.setButtonText(text);
+        b.setTitle(hint);
+        b.setTooltip(hint);
+    };
+    auto combo = [&](ComboBox& b, Rectangle<int> rect, String title, StringArray items, int initial) {
+        addAndMakeVisible(b);
+        b.setBounds(rect);
+        b.setTitle(title);
+        b.setTooltip(title);
+        b.setColour(ComboBox::backgroundColourId, ink);
+        b.setColour(ComboBox::outlineColourId, rim);
+        b.addItemList(items, 1);
+        b.setSelectedId(initial, dontSendNotification);
+    };
+    addAndMakeVisible(report);
+    report.setBounds(280, 13, 332, 34);
+    report.setFont(FontOptions(15.f, Font::bold));
+    report.setTitle("Live transport and recording status");
+    combo(grid, {150, 13, 118, 34}, "Launch boundary", {"Step", "Beat", "Bar", "4 bars"}, 3);
+    button(mode, {619, 12, 118, 36}, mint, "Pattern", "Return to pattern playback at the next bar.");
+    mode.onClick = [this] {
+        auto song = engine.timeline.read();
+        song.enabled = !song.enabled;
+        engine.timeline.apply(song);
+        status.clear();
+        panel.timelineView->refresh();
+        poll();
+    };
+    button(record, {744, 12, 158, 36}, red, "Record song",
+           "Record launches from the next bar. Finish replaces the song. Undo in Song restores it.");
+    record.onClick = [this] { recordTake(); };
+    for (int i = 0; i < 4; ++i) {
+        const int y = 68 + 55 * i;
+        const auto color = i < 2 ? mint : violet;
+        button(names[i], {17, y, 100, 46}, color, tracks[i], String("Edit groove for ") + tracks[i]);
+        names[i].onClick = [this, i] { panel.selectTrack(i, true); sync(); };
+        for (int j = 0; j < 4; ++j) {
+            auto& pad = pads[i][j];
+            button(pad, {126 + j * 153, y, 146, 46}, color, bank(j), String(tracks[i]) + " launch bank " + bank(j));
+            pad.onClick = [this, i, j] { launch(i, j); };
+        }
+        combo(rates[i], {746, y + 4, 154, 38}, String(tracks[i]) + " step resolution",
+              {"1/16", "1/8", "1/16 triplet", "1/32"}, 1);
+        rates[i].onChange = [this, i] { engine.tracks[i].resolution.store(rates[i].getSelectedId() - 1); };
+    }
+    const char* gestures[]{"Tom fill", "Snare roll", "Echo", "Reverb"};
+    for (int i = 0; i < 4; ++i) {
+        auto& b = holds[i];
+        button(b, {126 + i * 195, 297, 189, 39}, i < 2 ? amber : violet, gestures[i],
+               String("Hold for ") + gestures[i] + ". Release to return. Not recorded.");
+        b.onStateChange = [this, i] {
+            auto& pad = holds[i];
+            const bool down = pad.isDown() && isVisible() && engine.playing();
+            if (down) engine.gestures.fetch_or(1 << i);
+            else engine.gestures.fetch_and(~(1 << i));
+            if (pad.getToggleState() != down) pad.setToggleState(down, dontSendNotification);
+        };
+    }
+    auto slider = [&](Slider& control, int x, String title, int lo, int hi, int value) {
+        panel.addSlider(control, {x, 367, 142, 35}, title, lo, hi, value, "%");
+        addAndMakeVisible(control);
+    };
+    slider(nudge, 260, "Timing offset, negative plays early", -12, 12, 0);
+    nudge.onDragStart = [this] { panel.editor().beginDrag(); };
+    nudge.onDragEnd = [this] { panel.editor().endDrag(); };
+    nudge.onValueChange = [this] { change(false); };
+    button(protect, {411, 366, 94, 37}, amber, "Protect", "Protect this step from mutation");
+    protect.onClick = [this] { change(true); };
+    slider(amount, 565, "Mutation probability", 1, 100, 25);
+    button(mutate, {712, 366, 105, 37}, violet, "Mutate", "Vary this bassline or drum row. Protected steps stay unchanged.");
+    mutate.onClick = [this] {
+        panel.editor().mutate(engine.tracks[panel.track].steps(), unsigned(engine.seed.load()) + variation++,
+                              roundToInt(amount.getValue()), panel.isKit());
+        panel.refreshEditor();
+        sync();
+    };
+    button(undo, {822, 366, 79, 37}, mint, "Undo", "Undo one pattern or drum row edit");
+    undo.onClick = [this] { panel.editor().undo(); panel.refreshEditor(); sync(); };
+    for (int i = 0; i < 16; ++i) {
+        button(steps[i], {63 + 50 * i, 425, 47, 42}, mint, "", "Select step");
+        steps[i].onClick = [this, i] { move(i - selected() % 16); };
+    }
+    button(prev, {16, 425, 42, 42}, mint, "<", "Previous page");
+    button(next, {866, 425, 38, 42}, mint, ">", "Next page");
+    prev.onClick = [this] { move(-16); };
+    next.onClick = [this] { move(16); };
+}
+
+int LiveView::selected() const {
+    return panel.isKit() ? panel.grid().selectedStep() : panel.selected;
+}
+
+void LiveView::move(int delta) {
+    if (panel.isKit()) panel.grid().moveStep(delta);
+    else panel.selectStep((selected() + 64 + delta) % 64);
+    sync();
+}
+
+void LiveView::change(bool pin) {
+    auto step = panel.isKit() ? panel.grid().selectedHit() : panel.bass().pattern.get(selected());
+    if (pin) step.protect = !step.protect;
+    else step.shift = roundToInt(nudge.getValue());
+    panel.editor().edit(selected(), step);
+    panel.refreshEditor();
+    sync();
+}
+
+void LiveView::sync() {
+    const auto row = panel.editor().copy();
+    const int pos = selected();
+    nudge.setValue(row[pos].shift, dontSendNotification);
+    protect.setToggleState(row[pos].protect, dontSendNotification);
+    protect.setButtonText(row[pos].protect ? "Protected" : "Protect");
+    undo.setEnabled(panel.editor().canUndo());
+    for (int i = 0; i < 4; ++i) {
+        rates[i].setSelectedId(engine.tracks[i].resolution.load() + 1, dontSendNotification);
+        names[i].setToggleState(i == panel.track, dontSendNotification);
+    }
+    for (int i = 0; i < 16; ++i) {
+        const int col = i + pos / 16 * 16;
+        const auto& hit = row[col];
+        auto& b = steps[i];
+        b.setButtonText(String(col + 1) + (hit.enabled ? "+" : "") + (hit.protect ? "*" : ""));
+        b.setTitle("Step " + String(col + 1) + (hit.enabled ? " on" : " rest") + (hit.protect ? " protected" : "")
+                   + ", offset " + String(hit.shift) + "%");
+        b.setTooltip(b.getTitle() + ". Plus marks a hit, star protects it from mutation.");
+        b.setToggleState(pos == col, dontSendNotification);
+        b.setColour(TextButton::buttonColourId, hit.enabled ? Colour(0xff31605b) : ink);
+        b.setAlpha(col < engine.tracks[panel.track].steps() ? 1.f : 0.45f);
+    }
+    repaint();
+}
+
+void LiveView::launch(int track, int slot) {
+    if (engine.timeline.read().enabled) return;
+    constexpr int quantum[]{1, 4, 16, 64};
+    engine.selectSlot(track, slot, quantum[std::clamp(grid.getSelectedId() - 1, 0, 3)]);
+    if (!recording) status.clear();
+    panel.selectTrack(track, true);
+    sync();
+    poll();
+}
+
+bool LiveView::shortcut(const KeyPress& key) {
+    const auto code = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
+    if (code >= '1' && code <= '4') panel.selectTrack(code - '1', true);
+    else if (code >= 'A' && code <= 'D') launch(panel.track, code - 'A');
+    else if (code == '[' || code == ']') move(code == '[' ? -1 : 1);
+    else if (panel.isKit() && (code == KeyPress::upKey || code == KeyPress::downKey))
+        panel.grid().moveRow(code == KeyPress::upKey ? -1 : 1);
+    else return false;
+    sync();
+    return true;
+}
+
+void LiveView::recordTake() {
+    if (recording) { finish(); return; }
+    if (!panel.device.ready() || engine.midiIn.external() || engine.timeline.read().enabled) return;
+    recording = engine.record();
+    if (!recording) status = "Transport changed. Try again.";
+    poll();
+}
+
+void LiveView::finish() {
+    if (!recording) return;
+    recording = false;
+    engine.take.end();
+    auto song = engine.take.read();
+    if (song.length) {
+        panel.timelineView->refresh();
+        engine.timeline.apply(song);
+        panel.timelineView->refresh();
+        status = engine.take.complete() ? "Full   /   Kept 16 scenes" : "Saved to Song   /   " + String(song.length) + " scenes";
+    } else status = "Cancelled before first bar";
+    poll();
+}
+
+void LiveView::visibilityChanged() {
+    if (isVisible()) { status.clear(); sync(); poll(); }
+    else { engine.gestures.store(0); finish(); }
+}
+
+void LiveView::poll() {
+    if (!isVisible()) return;
+    const bool running = engine.playing() && panel.device.ready();
+    if (recording && (!running || engine.take.complete())) { finish(); return; }
+    const bool song = engine.timeline.read().enabled;
+    mode.setEnabled(!recording);
+    for (auto& b : holds) b.setEnabled(running);
+    mode.setButtonText(song ? "Song on" : "Pattern");
+    mode.setToggleState(song, dontSendNotification);
+    record.setEnabled(recording || (panel.device.ready() && !engine.midiIn.external() && !song));
+    record.setButtonText(recording ? "Finish take" : "Record song");
+    record.setToggleState(recording, dontSendNotification);
+    if (recording) {
+        const auto take = engine.take.read();
+        status = take.length ? "REC    " + String(take.length) + " / 16 scenes    " + String(take.steps()) + " steps" : "Armed   /   Waiting for bar";
+    }
+    for (int i = 0; i < 4; ++i) {
+        const auto& track = engine.tracks[i];
+        const int playing = running ? track.sounding.load() : track.selected();
+        for (int j = 0; j < 4; ++j) {
+            auto& pad = pads[i][j];
+            const bool live = playing == j;
+            const bool queued = !song && !live && track.selected() == j;
+            const auto text = bank(j) + (queued ? "   NEXT" : live ? running ? "   LIVE" : "   READY" : "");
+            if (pad.getButtonText() != text) {
+                pad.setButtonText(text);
+                pad.setTitle(String(tracks[i]) + " bank " + text);
+                pad.setColour(TextButton::buttonColourId, queued ? Colour(0xff82531f) : Colour(0xff353942));
+            }
+            pad.setToggleState(live, dontSendNotification);
+            pad.setEnabled(!song);
+        }
+        rates[i].setEnabled(!recording);
+    }
+    const int pos = running ? engine.cycle.load() : -1;
+    const auto text = status.isNotEmpty() ? status : song ? String("Switch to Pattern to launch banks")
+        : !running ? String("Choose banks, then press Play") : "Bar " + String(1 + pos / 16)
+          + " of 4     /     Step " + String(pos % 16 + 1);
+    if (text != report.getText()) {
+        report.setColour(Label::textColourId, recording ? red : bright);
+        report.setText(text, dontSendNotification);
+    }
+    if (pos != lastPos) { lastPos = pos; repaint(0, 50, 920, 12); }
+}
+
+void LiveView::paint(Graphics& g) {
+    g.fillAll(graphite);
+    auto label = [&](String s, int x, int y, int w, Colour colour, float size = 15) {
+        g.setColour(colour);
+        g.setFont(FontOptions(size, Font::bold));
+        g.drawText(s, x, y, w, 34, Justification::centredLeft);
+    };
+    label("LIVE", 19, 13, 60, amber, 20);
+    label("Launch", 86, 13, 64, dim);
+    const int pos = engine.playing() ? engine.cycle.load() : 0;
+    for (int i = 0; i < 16; ++i) {
+        g.setColour(i == pos % 16 && engine.playing() ? amber : i % 4 == 0 ? dim : rim);
+        g.fillRoundedRectangle(float(18 + i * 55 + i / 4 * 2), 54.f, 51.f, 4.f, 2.f);
+    }
+    g.setColour(rim);
+    g.drawHorizontalLine(350, 18, 901);
+    label("HOLD", 21, 299, 95, amber);
+    label(panel.isKit() ? String(panel.grid().rowName()) : String(tracks[panel.track]), 20, 367, 102, mint, 16);
+    label("Step " + String(selected() + 1), 121, 367, 74, bright);
+    label("Shift", 204, 367, 55, dim);
+    label("Odds", 519, 367, 45, dim);
+}
+}
