@@ -7,7 +7,8 @@
 namespace fb {
 namespace {
 using Json = nlohmann::json;
-constexpr int laneCounts[] = {1, 1, drums::rows, drums::cymbal + 1};
+constexpr int laneCounts[] = {1, 1, drums::Machine::laneCount(drums::Kit::round),
+                              drums::Machine::laneCount(drums::Kit::punch)};
 
 void check(bool valid, const char* message) {
     if (!valid) throw std::runtime_error(message);
@@ -71,7 +72,7 @@ Project decode(const Json& j) {
           && version.get_ref<const std::string&>().size() <= 64, "Invalid application version.");
     check(j.at("routing") == "stereo", "Unsupported routing.");
     for (auto field : {"effects", "automation", "assetReferences"})
-        arraySize(j.at(field), 0);
+        check(j.at(field) == Json::array(), "This version cannot open effects, automation or external assets.");
     Project p;
     const auto& mixer = j.at("mixer");
     p.tempo = number(j.at("transport").at("bpm"), Clock::minBpm, Clock::maxBpm);
@@ -137,6 +138,7 @@ Project Project::capture(const Engine& e) {
     p.mute = e.isMuted();
     for (int i = 0; i < 2; ++i) {
         p.synths[i] = e.bass[i].synth.read();
+        check(e.kits[i].size() == laneCounts[i + 2], "Kit layout differs from the project schema.");
         for (int k = 0; k < e.kits[i].size(); ++k)
             p.kits[i].push_back(e.kits[i].lanes[k].tone());
     }
@@ -165,9 +167,13 @@ Project Project::capture(const Engine& e) {
 void Project::apply(Engine& e) const {
     for (int i = 0; i < 2; ++i)
         check(kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
-    for (int i = 0; i < 4; ++i)
-        for (auto& bank : tracks[i].banks)
+    for (int i = 0; i < 4; ++i) {
+        check(tracks[i].selected >= 0 && tracks[i].selected < Pattern::slots, "Invalid selected bank.");
+        for (auto& bank : tracks[i].banks) {
+            check(bank.length >= 1 && bank.length <= Pattern::capacity, "Invalid pattern length.");
             check(bank.lanes.size() == size_t(laneCounts[i]), "Incomplete bank.");
+        }
+    }
     e.stop();
     e.monitor(false);
     e.setTempo(tempo);
@@ -200,7 +206,8 @@ void Project::apply(Engine& e) const {
 Project Project::load(const std::filesystem::path& file) {
     std::ifstream input(file, std::ios::binary | std::ios::ate);
     const auto size = input.tellg();
-    check(size > 0 && size <= 1024 * 1024, "Cannot read project or file exceeds 1 MiB.");
+    check(size > 0, "Cannot read project or file is empty.");
+    check(size <= 1024 * 1024, "Project exceeds 1 MiB.");
     std::string data(size_t(size), '\0');
     input.seekg(0);
     check(bool(input.read(data.data(), std::streamsize(data.size()))), "Incomplete project.");

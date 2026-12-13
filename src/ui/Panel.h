@@ -41,7 +41,7 @@ private:
     std::array<juce::Slider, 4> channelGain, pan;
     std::array<float, 4> peaks{};
     Bank clipboard;
-    Project saved;
+    Project saved, blank;
     juce::File currentFile;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String message, exportError;

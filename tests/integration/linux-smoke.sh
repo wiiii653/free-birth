@@ -140,7 +140,7 @@ test -s "$tmp/beat.rbnext"
 wait "$pid"
 pid=
 launch
-click 1054 55
+xdotool key ctrl+o
 choose_file 'Open project' "$tmp/beat.rbnext"
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/reopened.raw" &
 rec=$!
@@ -164,6 +164,7 @@ from pathlib import Path
 from array import array
 folder = Path(sys.argv[1])
 p = json.loads((folder/'beat.rbnext').read_bytes())
+assert (folder/'beat.rbnext').stat().st_mode & 0o077 == 0
 track = p['patterns'][0]
 assert p['transport']['bpm'] == 150 and track['selected'] == 1
 bank = track['banks'][1]

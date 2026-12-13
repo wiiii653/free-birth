@@ -156,7 +156,7 @@ double Machine::synth(int row, Voice& v) noexcept {
     v.noiseState = float(n);
     const double p = v.phase;
     v.phase += v.increment * (1 + v.sweep);
-    v.sweep *= v.sweepFall;
+    v.sweep = v.sweep < 1e-20 ? 0 : v.sweep * v.sweepFall;
     const bool hard = kit == Kit::punch;
     switch (row) {
         case kick:

@@ -26,7 +26,8 @@ private:
 class Machine {
 public:
     explicit Machine(Kit);
-    int size() const noexcept { return kit == Kit::round ? rows : cymbal + 1; }
+    static constexpr int laneCount(Kit type) { return type == Kit::round ? rows : cymbal + 1; }
+    int size() const noexcept { return laneCount(kit); }
     bool sampled(int i) const noexcept;
     const Sound& sound(int i) const noexcept;
     std::array<Lane, rows> lanes;

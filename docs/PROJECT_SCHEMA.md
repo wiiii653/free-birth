@@ -18,6 +18,6 @@ Synth banks have one lane. Kit banks have one per drum. Each lane contains 64 ar
 
 ## Saving and recovery
 
-A save writes and syncs a unique sibling temporary file. When replacing an existing project it copies the previous file into a separate temporary file, syncs and renames that backup to `.rbnext.bak`, then replaces the project. POSIX directory sync is best effort. Windows requests write-through replacement. Durability depends on local filesystem support. Use one writer per project. There is no autosave.
+A save writes and syncs a unique sibling temporary file. When replacing an existing project it copies the previous file into a separate temporary file, syncs and renames that backup to `.rbnext.bak`, then replaces the project. Files created or replaced on POSIX are owner-only. Directory sync is best effort. Windows requests write-through replacement. Durability depends on local filesystem support. Use one writer per project. There is no autosave.
 
 Open a backup with **Open**, then save the recovered project under a fresh name. A crash may leave an uncommitted `.tmp` file. The loader never selects such files automatically.
