@@ -4,19 +4,19 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.15.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.16.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, share MIDI routing presets, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.15.0](https://github.com/wiiii653/free-birth/releases/tag/0.15.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.16.0](https://github.com/wiiii653/free-birth/releases/tag/0.16.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.15.0/FreeBirth-0.15.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.15.0/FreeBirth-0.15.0-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.16.0/FreeBirth-0.16.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.16.0/FreeBirth-0.16.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.15.0/FreeBirth-0.15.0-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.16.0/FreeBirth-0.16.0-Demo.mid)
 
-![Signal Garden sending notes and clock to a virtual receiver](docs/images/song.png)
+![Glass Harbor sending notes and clock to a virtual receiver](docs/images/song.png)
 
 ## Send MIDI to a synth or DAW
 
@@ -40,9 +40,19 @@ Stop playback, use internal tempo and press **T**. Set up your four tracks, then
 
 Saved setups survive a restart. Choose one manually when you need it. The [local library](docs/ADR/017-routing-presets.md) is separate from your song.
 
-![Stage B compared with the current MIDI routing](docs/images/routing.png)
+![Saved routing with import and export controls](docs/images/routing.png)
 
-![Signal Garden in the four-voice piano roll](docs/images/roll.png)
+### Move presets between computers
+
+1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/free-birth/releases/download/0.16.0/FreeBirth-0.16.0-DemoPack.zip).
+2. On the receiving computer, press **T** while stopped, then choose **Routing presets → Import**. Pick a file. Use the list to inspect each incoming setup beside your current routing. FreeBirth skips exact matches and adds a number to conflicting names. If the additions won't fit in 32 slots, nothing is imported.
+3. Choose **Add** to save every setup in the preview or **Cancel** to keep the library unchanged. Select a saved setup and click **Recall** when you want to use it. If needed, choose your MIDI destination separately.
+
+The demo file includes **Drums only**, **Synth pair** and **Full band**. These control which parts are sent to MIDI. Your local audio mix stays the same. [File format and merge rules](docs/ADR/018-portable-routing.md)
+
+![Reviewing a conflicting Stage B preset before adding it](docs/images/import.png)
+
+![Glass Harbor in the four-voice piano roll](docs/images/roll.png)
 
 ## Play a chord
 
@@ -72,7 +82,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Signal Garden.rbnext** for a 16-bar arrangement at 125 BPM or **02 Late Train.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Glass Harbor.rbnext** for a 16-bar arrangement at 125 BPM or **02 Neon Circuit.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 
@@ -229,7 +239,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.13 opens 0.3 through 0.12 projects. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.16 opens projects from 0.3 through 0.15. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

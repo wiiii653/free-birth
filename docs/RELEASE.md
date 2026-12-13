@@ -1,10 +1,10 @@
-# FreeBirth 0.15.0 • Desktop release checks
+# FreeBirth 0.16.0 • Desktop release checks
 
 The three supported download targets are Windows x64 (Windows Server 2022 runner), Ubuntu 24.04 x64 and macOS 15 Apple Silicon. Extract the entire archive before launching. The Windows application is FreeBirth.exe, the macOS bundle is FreeBirth.app and the Linux executable is FreeBirth. These portable community builds have detached SSH signatures. They lack Windows Authenticode and Apple Developer ID notarization. Operating systems may warn or block startup.
 
 ## Evidence shipped with each build
 
-- **BUILD.txt** identifies the exact revision and gives offline rebuild commands. In the repository, see the [build workflow](https://github.com/wiiii653/free-birth/blob/0.15.0/.github/workflows/build.yml) and [verification instructions](https://github.com/wiiii653/free-birth/blob/0.15.0/packaging/README.md).
+- **BUILD.txt** identifies the exact revision and gives offline rebuild commands. In the repository, see the [build workflow](https://github.com/wiiii653/free-birth/blob/0.16.0/.github/workflows/build.yml) and [verification instructions](https://github.com/wiiii653/free-birth/blob/0.16.0/packaging/README.md).
 - **MANIFEST.json** records the target, host, revision, completed test programs and SHA-256 file inventory. CI requires the engine suite and render probe on each platform before packaging. The build host is a CI machine. A green build establishes compilation and automated test results only.
 - **profile.csv** gives per-target measurements from the packaged revision. Each row measures 512 calls to the in-memory stereo engine. Four voices on each layered synth with filter modulation, all drum lanes, four hits per step, swing and all master effects including wavefold, chorus and compression are active. Each track uses a different resolution. Take recording and four hold gestures run until a restart halfway through. Kit 808 plays Ember samples. Every 64 blocks the probe publishes a trim change and requests a preview. The second half exercises note capture with both input queues. Rates are 44.1, 48 and 96 kHz at 128, 256 and 512 frames. All four MIDI routes and clock generate messages with Acid A on 16, Acid B on 10, the 808 on 2, the 909 on 11 and an offset of +25 ms. The test drains them outside the timed region. No device, driver or port worker runs in this measurement.
 - Times are microseconds of wall time for one block. Compare the median, p99 and maximum with the time budget. A late block exceeded that interval. Shared CI scheduling can affect these results. The probe checks C++ heap calls on the rendering thread. Linux also checks linked calls to malloc, calloc, realloc, free and pthread mutex lock and trylock. A mutex count of `unmeasured` means that probe is unavailable. The instrumentation does not cover every library, system call, allocator or driver.
@@ -18,6 +18,7 @@ On Linux, the virtual-output regression exercises keyboard navigation, numeric e
 
 ## Known limitations
 
+- [Portable routing files](ADR/018-portable-routing.md) include preset names. Check them before sharing. Export selected shares one saved entry. Replacing an existing routing file updates its .bak copy. Rename any legacy names with unsupported characters before export.
 - [Routing presets](ADR/017-routing-presets.md) are local to the user account. To recover a previous library, quit all instances, copy both files to a safe place and replace `MidiRoutes.json` with a known good copy of `MidiRoutes.json.bak`. A backup first appears when an existing library is replaced.
 - MIDI output uses a base lead of 4–40 ms. Adjusting [live timing](ADR/016-live-routing.md) gives a nominal lead of 1–140 ms. The MIDI worker polls about once per millisecond. Scheduling or a slow driver can delay notes and clock. Disconnect waits for the worker and can delay the interface if the driver stalls. After unplugging, check that the receiving device has stopped. See [MIDI output](ADR/015-midi-output.md).
 

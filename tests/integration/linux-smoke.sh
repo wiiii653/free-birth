@@ -822,11 +822,23 @@ for filename,name in [('MidiRoutes.json','Stage B'),('MidiRoutes.json.bak','Stud
         {'name':name,'channels':[16,10,2,11],'tracks':13,'offsetMs':100}]}
 print('Saved and renamed MIDI preset with private backup and no clock or port')
 PY
+    route_file() {
+        xdotool windowfocus "$dialog" mousemove --window "$dialog" "$1" 335 click 1
+        choose_file "$2 routing" "$tmp/$3.fbroutes"
+        xdotool windowfocus "$dialog"
+        sleep .4
+    }
+    route_file 235 Export Stage
+    library="$tmp/.config/FreeBirth/MidiRoutes.json"
+    cmp "$library" "$tmp/Stage.fbroutes"
     xdotool windowfocus "$dialog" key Escape
     sleep .55
     "$tmp/close-window" "$win"
     wait "$pid"
     pid=
+    # Simulate another computer with a different setup under the same name.
+    echo '{"version":1,"presets":[{"name":"Stage B","channels":[1,2,10,11],"tracks":15,"offsetMs":0}]}' > "$library"
+    cp "$library" "$tmp/before"
     launch
     cc "$(dirname "$0")/midi-receiver.c" -lasound -o "$tmp/receiver"
     "$tmp/receiver" > "$tmp/midi-capture" &
@@ -847,10 +859,29 @@ PY
     sleep 2.3
     click 870 604 # Panic
     sleep .35
-    # Recall after a restart. It must leave the connected port and Clock on.
+    # Review and cancel without writing. Add a numbered copy, then recall it.
     click 840 560
     dialog=$(wait_for_window 'MIDI routing presets')
     sleep .6
+    route_file 84 Import Stage
+    cmp "$library" "$tmp/before"
+    xdotool mousemove --window "$dialog" 610 335 click 1
+    sleep .5
+    cmp "$library" "$tmp/before"
+    route_file 84 Import Stage
+    xdotool mousemove --window "$dialog" 112 335 click 1
+    sleep .5
+    cmp "$library.bak" "$tmp/before"
+    route_file 397 Export Both
+    cmp "$library" "$tmp/Both.fbroutes"
+    python3 - "$tmp" <<'PY'
+import json,sys
+from pathlib import Path
+def rows(file):
+    return json.loads((Path(sys.argv[1])/file).read_bytes())['presets']
+assert rows('Both.fbroutes') == rows('before') + [dict(rows('Stage.fbroutes')[0],name='Stage B (2)')]
+print('Exported one route, cancelled preview, merged a conflict and exported both')
+PY
     xdotool windowfocus "$dialog" mousemove --window "$dialog" 407 72 click 1
     sleep .6
     xdotool windowfocus "$win"

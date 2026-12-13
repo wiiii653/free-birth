@@ -69,3 +69,5 @@ Project replacement removes the application callback under JUCE's audio callback
 [ADR 016](ADR/016-live-routing.md) describes the packed live channel map and timing offset. The sender records delivered pitches by wire channel so cancellation always addresses the original destination. The output delay changes queued deadlines without shifting the audio timeline.
 
 [ADR 017](ADR/017-routing-presets.md) adds a local MIDI routing library. The Song dialog compares the current settings with a saved setup. File reads, validation and atomic edits run on the message thread. Recall uses the existing stopped routing controls and preserves the current connection and Clock switch.
+
+[ADR 018](ADR/018-portable-routing.md) extends the same parser and atomic writer to portable routing files. The message thread stages a bounded merge, previews the proposed names and appends the approved rows without changing the engine. A separate Recall applies the selected route.

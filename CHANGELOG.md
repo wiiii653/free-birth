@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 · Portable MIDI routing
+
+- Export a single saved setup or the whole library as a `.fbroutes` file. Review incoming channels, track switches and timing before adding them.
+- Skip exact matches and keep both versions when names clash. Cancel without changing the library. Recall stays manual.
+- Try Glass Harbor and Neon Circuit with three routing setups in Stage.fbroutes. Song files and MIDI exports keep their previous formats.
+
 ## 0.15.0 · MIDI routing presets
 
 - Save up to 32 named setups in Song. Compare four channels, track switches and timing offset before recall. Your output port and Clock switch stay unchanged.
