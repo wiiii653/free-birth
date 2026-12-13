@@ -22,6 +22,8 @@ struct Project {
     bool mute = false;
     int swing = 50, seed = 338;
     fx::Settings effects;
+    Song song;
+    midi::Mapping mapping;
     std::array<acid::Patch, 2> synths{};
     std::array<std::vector<drums::Tone>, 2> kits;
     std::array<Channel, 4> tracks;

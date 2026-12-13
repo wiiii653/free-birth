@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 75 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 115 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -24,7 +24,7 @@ pcm.!default { type pulse device "$sink" hint { show on description "Test Output
 seq.default { type hw }
 END
 launch() {
-ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" &
+HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" &
 pid=$!
 win=$(xdotool search --sync --onlyvisible --name '^FreeBirth$' | head -1)
 xdotool windowfocus "$win"
@@ -186,7 +186,7 @@ assert p['transport']['bpm'] == 150 and track['selected'] == 1
 bank = track['banks'][1]
 assert bank['length'] == 32 and not bank['lanes'][0][16][3]
 assert p['mixer']['tracks'][0]['pan'] < 0
-assert p['schemaVersion'] == 2 and p['transport']['swing'] > 50
+assert p['schemaVersion'] == 3 and p['transport']['swing'] > 50
 chance, count, a, b = bank['lanes'][0][17][6:]
 assert 0 < chance < 100 and count == 4 and a > 0 and b > 0, (chance, count, a, b)
 delay, low = p['automation'][4], p['automation'][1]
@@ -255,3 +255,55 @@ assert max(map(abs, mix[-9600:])) < 0.00001
 assert 0.01 < max(map(abs, mix)) < 0.034
 print('Four-track peak:', max(map(abs, mix)))
 PY
+
+# Use the private home above. Kill only this test process after two checkpoints.
+launch
+xdotool key t
+sleep 0.4
+click 172 190
+click 288 282
+xdotool keydown shift
+click 143 320
+click 192 357
+xdotool keyup shift
+copy="$tmp/.config/FreeBirth/Recovery.rbnext"
+for i in {1..100}; do [[ -s "$copy" ]] && break; sleep 0.1; done
+test -s "$copy"
+click 287 437
+xdotool key ctrl+z ctrl+shift+z
+for i in {1..100}; do [[ -s "$copy.bak" ]] && break; sleep 0.1; done
+test -s "$copy.bak"
+kill -KILL "$pid"
+wait "$pid" 2>/dev/null || true
+pid=
+sleep 0.5
+launch
+xdotool key t
+sleep 0.4
+click 1100 55
+choose_file 'Save project' "$tmp/song.rbnext"
+test ! -f "$copy"
+click 837 190
+choose_file 'Export stems' "$tmp/song.stems"
+for i in {1..250}; do [[ -d "$tmp/song.stems" ]] && break; sleep 0.1; done
+python3 - "$tmp" <<'PY'
+import json, sys, struct
+from pathlib import Path
+folder = Path(sys.argv[1])
+song = json.loads((folder / 'song.rbnext').read_bytes())['song']
+assert song['enabled'] and song['length'] == 4
+assert song['scenes'][0]['clips'] == [0,4,0,0]
+assert song['scenes'][1]['clips'] == [0,0,4,0]
+assert song['scenes'][3] == {'clips':[1,0,0,0], 'bars':2}
+stems = list((folder / 'song.stems').glob('*.wav'))
+assert len(stems) == 4
+for stem in stems:
+    with stem.open('rb') as f:
+        header = f.read(58)
+    assert struct.unpack_from('<HHI', header, 20) == (3, 2, 48000)
+    assert stem.stat().st_size == 58 + 480000 * 8
+print('Forced shutdown, recovered song, four stereo stems at 480000 frames each')
+PY
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=

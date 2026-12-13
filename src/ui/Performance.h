@@ -11,6 +11,7 @@ public:
     void paint(juce::Graphics&) override;
     void poll();
     void reset();
+    void syncKnobs();
     void history(bool redo);
 private:
     void sync();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 · Song and MIDI
+
+- Chain up to 16 scenes, set independent bank references or rests, and repeat each scene for up to eight bars.
+- Learn channel-specific MIDI controls, follow external clock and pause on clock loss. Stop locally to return to the internal tempo.
+- Undo song, mapping and mixer changes in a separate history.
+- Recover unsaved edits after a crash. Open project schemas 1 and 2, save as schema 3.
+- Export one song pass or four aligned stereo float stems with per-channel gain, pan, mute and solo.
+
 ## 0.4.0 · Swing and effects
 
 - Set a repeatable probability, one to four hits and two sound locks on each step. Swing changes preserve the duration of a sixteenth-note pair.

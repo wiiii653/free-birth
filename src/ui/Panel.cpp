@@ -126,7 +126,7 @@ Panel::Panel(Device& d) : device(d),
     addButton(mute, {846, 88, 78, 38}, amber);
     mute.setClickingTogglesState(true);
     monitor.setClickingTogglesState(true);
-    play.onClick = [this] { if (device.ready()) device.engine.play(); };
+    play.onClick = [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); };
     stop.onClick = [this] { device.engine.stop(); };
     mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
     monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); repaint(); };
@@ -155,6 +155,7 @@ Panel::Panel(Device& d) : device(d),
     setupTracks();
     setupWorkspace();
     setupStepTools();
+    setupRecovery();
     timerCallback();
     startTimerHz(30);
 }
@@ -363,6 +364,8 @@ void Panel::editStep(Step step) {
 
 Panel::~Panel() {
     stopTimer();
+    timelineView.reset();
+    if (recovery != File{}) recoveryLock.exit();
     cancel.store(true);
     if (worker.joinable()) worker.join();
     chooser.reset();
@@ -373,7 +376,7 @@ Panel::~Panel() {
 }
 
 void Panel::togglePlayback() {
-    if (device.engine.playing())
+    if (device.engine.playing() || device.engine.midiIn.external())
         device.engine.stop();
     else if (device.ready())
         device.engine.play();
@@ -386,6 +389,10 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
         return false;
     if (key.getModifiers().isCommandDown() && letter == 'Z') {
+        if (timelineView->isVisible() || key.getModifiers().isAltDown()) {
+            timelineView->history(key.getModifiers().isShiftDown());
+            return true;
+        }
         if (performance->isVisible()) {
             performance->history(key.getModifiers().isShiftDown());
             return true;
@@ -407,13 +414,15 @@ bool Panel::keyPressed(const KeyPress& key) {
         return false;
     if (key == KeyPress::spaceKey)
         togglePlayback();
+    else if (letter == 'T' || (key == KeyPress::escapeKey && timelineView->isVisible()))
+        showTimeline(!timelineView->isVisible());
     else if (letter == 'F' || (key == KeyPress::escapeKey && performance->isVisible()))
         showEffects(!performance->isVisible());
     else if (letter == 'M')
         mute.triggerClick();
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
-    else if (performance->isVisible()) return false;
+    else if (performance->isVisible() || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key.isKeyCode('[') || key.isKeyCode(']')) grid().moveStep(key.isKeyCode('[') ? -1 : 1);
@@ -453,17 +462,19 @@ void Panel::showSettings() {
 }
 
 void Panel::timerCallback() {
+    timelineView->poll();
     pollWorkspace();
     if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
-    play.setEnabled(ready);
+    play.setEnabled(ready && !device.engine.midiIn.external());
+    tempo.setEnabled(!device.engine.midiIn.external());
     if (device.updateStatus(status)) {
         settings.setTooltip(status + "\nChoose output device, sample rate and buffer size.");
         repaint(20, 681, 500, 35);
     }
     if (isKit()) {
         const auto& t = device.engine.tracks[track];
-        grid().setPosition(device.engine.playing() ? t.position.load() : -1, t.steps());
+        grid().setPosition(device.engine.playing() && t.sounding.load() == t.selected() ? t.position.load() : -1, t.steps());
     }
     meter = ready ? jmax(device.engine.takePeak(), meter * 0.85f) : 0.f;
     if (meter < 0.00001f)
@@ -476,7 +487,7 @@ void Panel::timerCallback() {
 void Panel::paint(Graphics& g) {
     const bool running = device.engine.playing();
     const auto& current = device.engine.tracks[track];
-    const int step = running ? current.position.load() : 0;
+    const int step = !running ? 0 : current.sounding.load() == current.selected() ? current.position.load() : -1;
     g.fillAll(base);
     paintWorkspace(g);
     for (int i = 0; i < 5; ++i) {
@@ -488,7 +499,9 @@ void Panel::paint(Graphics& g) {
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3  /  No warranty", 611, 682, 228, 34, 14, dim, Justification::centredRight);
-    if (performance->isVisible()) {
+    if (timelineView->isVisible()) {
+        label(g, "Song on plays the scene chain. Pattern plays the banks selected in the editor.", 24, 653, 744, 32, 15, dim);
+    } else if (performance->isVisible()) {
         label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 744, 32, 15, dim);
     } else {
         const char* names[]{"Chance", "Ratchet", isKit() ? "Pitch lock" : "Cut lock", isKit() ? "Decay lock" : "Res lock"};
@@ -521,7 +534,7 @@ void Panel::paint(Graphics& g) {
     label(g, "PATTERN", 40, 364, 95, 30, 17, bright);
     label(g, String(current.steps()) + " steps   /   1/16", 142, 364, 210, 30, 15, dim);
     label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);
-    label(g, String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
+    label(g, step < 0 ? String("--") : String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
     label(g, "/ " + String(current.steps()), 877, 364, 50, 30, 18, dim);
     label(g, "Note", 40, 422, 70, 38, 15, dim);
     label(g, "On", 40, 463, 70, 24, 15, mint);

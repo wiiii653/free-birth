@@ -36,6 +36,7 @@ void Engine::selectSlot(int track, int slot) noexcept {
 
 void Engine::resetTracks() noexcept {
     cursor.fill(-1);
+    timeline.position.store(-1);
     for (size_t i = 0; i < tracks.size(); ++i) {
         tracks[i].position.store(0);
         playingSlot[i] = tracks[i].selected();
@@ -69,8 +70,15 @@ void Engine::triggerBass(size_t index, int slice) noexcept {
 }
 
 void Engine::advanceTracks() noexcept {
+    if (clock.step() == 0 && timeline.advance(edge == 0)) cursor.fill(-1);
     for (size_t i = 0; i < tracks.size(); ++i) {
-        const int slot = tracks[i].selected();
+        const int slot = timeline.clip(int(i), tracks[i].selected());
+        tracks[i].sounding.store(slot);
+        if (slot == Scene::rest) {
+            playingSlot[i] = slot;
+            tracks[i].position.store(-1);
+            continue;
+        }
         if (slot != playingSlot[i])
             cursor[i] = -1;
         playingSlot[i] = slot;
@@ -80,16 +88,18 @@ void Engine::advanceTracks() noexcept {
     }
     const unsigned key = unsigned(seed.load());
     for (size_t i = 0; i < voices.size(); ++i) {
-        active[i] = bass[i].pattern.get(cursor[i], playingSlot[i]).decide(key, edge, int(i), 0);
+        active[i] = playingSlot[i] == Scene::rest ? Step{} : bass[i].pattern.get(cursor[i], playingSlot[i]).decide(key, edge, int(i), 0);
         updatePatch(i);
         triggerBass(i, 0);
-        kits[i].trigger(cursor[i + 2], playingSlot[i + 2], key, edge);
+        if (playingSlot[i + 2] == Scene::rest) kits[i].rest();
+        else kits[i].trigger(cursor[i + 2], playingSlot[i + 2], key, edge);
     }
     rack.edge(effects, clock.step(), edge == 0);
     ++edge;
 }
 
 void Engine::stop() noexcept {
+    midiIn.arm(false);
     // Writers only. Invalidate the previous run even if Play follows immediately.
     auto old = command.load();
     while (!command.compare_exchange_weak(old, (old + 2u) & ~1u)) {}
@@ -133,13 +143,64 @@ static void publishPeak(std::atomic<float>& meter, float value) noexcept {
         meter.store(value);
 }
 
-void Engine::render(float* const* outputs, int channels, int frames) noexcept {
+bool Engine::follow(midi::Input::State s, int frames) noexcept {
+    if (s.serial != serial) {
+        serial = s.serial;
+        pulses = windowPulse = budget = 0;
+        windowFrames = silence = 0;
+        speed = tempo.load() * 50;
+        clock.stop();
+        clockBpm.store(0);
+    }
+    if (!s.playing) {
+        silence = windowFrames = 0;
+        windowPulse = pulses;
+        return false;
+    }
+    if (s.pulses != pulses) {
+        const auto count = s.pulses - pulses;
+        // The first F8 is the origin. Discard excess backlog after a stalled device.
+        const auto pulse = std::uint64_t(125 * rate);
+        budget = std::min<std::uint64_t>(pulse * 24, budget + pulse * (count - (pulses == 0)));
+        if (!pulses) {
+            windowPulse = s.pulses;
+            windowFrames = 0;
+        } else if (s.pulses >= windowPulse + 6 && windowFrames > 0) {
+            const auto units = (s.pulses - windowPulse) * pulse;
+            const int estimate = int(std::clamp<std::uint64_t>((units + windowFrames / 2) / windowFrames,
+                                                   Clock::minBpm * 50, Clock::maxBpm * 50));
+            speed = clockBpm.load() ? (speed * 3 + estimate + 2) / 4 : estimate;
+            clockBpm.store((speed + 25) / 50);
+            windowPulse = s.pulses;
+            windowFrames = 0;
+        }
+        pulses = s.pulses;
+        silence = 0;
+    } else if (silence >= rate / 2) {
+        // A fresh pulse invalidates this timeout. Consume it next block without a mute ramp.
+        if (!midiIn.timeout(s)) return pulses != 0 && midiIn.read().playing;
+        silence = windowFrames = 0;
+        windowPulse = pulses;
+        clockBpm.store(0);
+        return false;
+    }
+    silence += frames;
+    windowFrames += frames;
+    return pulses != 0;
+}
+
+void Engine::render(float* const* outputs, int channels, int frames, int stem) noexcept {
     const auto request = command.load();
-    const bool running = (request & 1u) != 0;
+    const auto sync = midiIn.read();
     if (generation != (request >> 1)) {
         generation = request >> 1;
+        serial = pulses = budget = windowPulse = 0;
+        silence = windowFrames = 0;
+        speed = tempo.load() * 50;
+        clockBpm.store(0);
         clock.stop();
     }
+    const bool running = sync.enabled ? follow(sync, frames) : (request & 1u) != 0;
     std::array<Stereo, 4> targets{};
     std::array<float, 4> peaks{};
     std::array<bool, 4> solo{};
@@ -170,7 +231,7 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
         manual[i] = bass[i].synth.read();
         updatePatch(i);
     }
-    const int bpm = tempo.load();
+    const int bpm = sync.enabled ? (speed + 25) / 50 : tempo.load();
     clock.setTempo(bpm);
     clock.setSwing(swing.load());
     rack.block(effects, bpm);
@@ -183,10 +244,16 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
 
     float peakValue = 0;
     for (int i = 0; i < frames; ++i) {
-        if (clock.tick())
-            advanceTracks();
+        int units = -1;
+        if (sync.enabled && running) {
+            // Recover late pulses gradually. Never advance past confirmed musical time.
+            const int catchup = budget > std::uint64_t(125 * rate) ? speed / 2 : 0;
+            units = int(std::min<std::uint64_t>(budget, speed + catchup));
+            budget -= units;
+        }
+        if (running && clock.tick(units)) advanceTracks();
         for (size_t j = 0; j < voices.size(); ++j) {
-            if (clock.slice() > 0) {
+            if (running && clock.slice() > 0) {
                 triggerBass(j, clock.slice());
                 kits[j].repeat(clock.slice());
             }
@@ -212,9 +279,10 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
                     const float sample = source * gain;
                     peaks[j] = std::max(peaks[j], std::abs(sample));
                     mix[side] += sample;
+                    if (stem == int(j)) value[side] = sample;
                 }
             }
-            mix = rack.process(mix);
+            if (stem < 0) mix = rack.process(mix);
             const float sine = blend > 0 ? float(std::sin(phase * 2 * std::numbers::pi)) : 0.f;
             phase += increment;
             if (phase >= 1.0)
@@ -222,7 +290,7 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
             const float tail = tailFrames > 0 ? float(--tailFrames) / rampLength : 0;
             for (int side = 0; side < 2; ++side) {
                 const float wet = amplitude * std::lerp(std::tanh(mix[side]), sine, blend);
-                value[side] = std::lerp(wet, restartTail[side], tail);
+                if (stem < 0) value[side] = std::lerp(wet, restartTail[side], tail);
             }
         } else {
             tailFrames = 0;

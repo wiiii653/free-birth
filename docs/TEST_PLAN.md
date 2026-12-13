@@ -23,3 +23,18 @@ The test launches the executable in a private display, checks its audio route be
 ## Physical device checks still needed
 
 Start with low gain. Confirm output through the intended channels. Check tempo edits during playback, stop and mute, then switch device, sample rate and buffer size. Include 128-frame buffers where available. Disconnect and reconnect hardware, inspect error feedback and verify clean relaunch. Record platform, interface, backend, rate, block size, underruns and any glitches. Profile allocation and contention across the backend before making real-time performance claims.
+
+## Song regression
+
+CTest exercises mixed-length patterns, a tempo change at a scene boundary, independently latched clips and rests, loop wrap, CC reassignment across channels, undo/redo, clock dropout and Continue, stale timeout rejection, schema migration, malformed scenes and mapping keys, and cancelled or completed stem exports. The Linux smoke script uses an isolated home for recovery. It also edits a five-bar song, undoes and redoes the duration change, waits for two recovery copies, forcibly terminates its test instance, reopens and saves the restored song and checks all four 480,000-frame stereo float files.
+
+To run the longer offline check with the same compiler as the Release build on Linux, from the project root run
+
+```sh
+c++ -std=c++20 -O2 -Isrc tests/integration/song-run.cpp build/libengine.a -o build/song-run
+build/song-run
+```
+
+The two passes each process 30 minutes at 48 kHz in 128-frame blocks, 137 BPM and 64% swing. Each must produce 16,440 steps, follow the expected scenes, keep rest positions inactive and produce bounded finite samples. The second pass feeds integer MIDI pulse counts at block boundaries. This measures musical time offline. Hardware clock jitter and device underruns require separate tests.
+
+For the input path, connect a virtual MIDI source, select the port, learn channel 3 CC 71 for Acid A gain and send value 100. Verify −8 dB and key 327 in the saved project. Arm Follow clock, send Start followed by 180 clock pulses at 20 ms intervals, observe the transition to the second one-bar scene, then send Stop. Verify that local Stop restores the internal clock and that opening the project does not arm a device.
