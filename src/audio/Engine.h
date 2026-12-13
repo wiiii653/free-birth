@@ -3,6 +3,8 @@
 #include "instruments/drums/Drums.h"
 #include <atomic>
 #include "effects/Rack.h"
+#include "sequencer/Song.h"
+#include "midi/Input.h"
 
 namespace fb {
 static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -16,7 +18,14 @@ public:
     Engine();
     void play() noexcept { command.fetch_or(1u); }
     void stop() noexcept;
-    bool playing() const noexcept { return (command.load() & 1u) != 0; }
+    bool playing() const noexcept {
+        const auto sync = midiIn.read();
+        return sync.enabled ? sync.playing && sync.pulses != 0 : (command.load() & 1u) != 0;
+    }
+    Timeline timeline;
+    midi::Input midiIn;
+    midi::Mapping mapping; // message thread only
+    std::atomic<int> clockBpm{0};
     void setTempo(int bpm) noexcept;
     void setGain(int db) noexcept;
     int bpm() const noexcept { return tempo.load(); }
@@ -36,7 +45,7 @@ public:
         std::atomic<float> peak{0};
         int selected() const noexcept { return slot.load(); }
         int steps() const noexcept { return lengths[selected()].load(); }
-        std::atomic<int> muted{0}, position{0};
+        std::atomic<int> muted{0}, position{0}, sounding{0};
     private:
         friend class Engine;
         std::atomic<int> slot{0};
@@ -53,7 +62,7 @@ public:
 
     // Only while the device is suspended.
     void prepare(int sampleRate) noexcept;
-    void render(float* const* outputs, int channels, int frames) noexcept;
+    void render(float* const* outputs, int channels, int frames, int stem = -1) noexcept;
 
 private:
     std::atomic<unsigned> command{0};
@@ -61,6 +70,9 @@ private:
     std::atomic<float> level{0}, heldPeak{0};
     unsigned generation = 0;
     Clock clock;
+    std::uint64_t serial = 0, pulses = 0, windowPulse = 0, budget = 0;
+    int silence = 0, windowFrames = 0, speed = 6000;
+    bool follow(midi::Input::State, int frames) noexcept;
     std::array<acid::Voice, 2> voices;
     std::array<Step, 2> active{};
     std::array<int, 2> repeat{};

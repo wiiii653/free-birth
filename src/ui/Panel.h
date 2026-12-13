@@ -2,6 +2,8 @@
 #include "audio/Device.h"
 #include "DrumGrid.h"
 #include "Performance.h"
+#include "TimelineView.h"
+#include <optional>
 #include "sequencer/PatternEditor.h"
 #include <array>
 #include "export/Wave.h"
@@ -20,6 +22,16 @@ public:
 private:
     void timerCallback() override;
     friend class Performance;
+    friend class TimelineView;
+    void showTimeline(bool);
+    void setupRecovery();
+    void checkpoint(const Project&);
+    void discardRecovery();
+    juce::InterProcessLock recoveryLock{"FreeBirth-Recovery-0.5"};
+    juce::File recovery;
+    bool recovered = false, recoveryWarning = false;
+    int checkpointTick = 0;
+    std::optional<Project> previousCopy;
     void setupStepTools();
     void syncStepTools();
     void showEffects(bool);
@@ -33,11 +45,11 @@ private:
     void copyBank();
     void pasteBank(bool duplicate);
     void confirmDiscard(std::function<void()>);
-    enum class Action { open, save, wave };
+    enum class Action { open, save, wave, stems };
     void choose(Action);
     void processFile(Action, const juce::File&);
     void install(Project, juce::File);
-    void startExport(juce::File);
+    void startExport(juce::File, bool);
     void showError(const juce::String&);
     juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
     juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"};
@@ -96,7 +108,8 @@ private:
     struct Column { juce::TextButton pitch, on, accent, slide; };
     std::array<Column, Clock::steps> columns;
     int selected = 0;
-    juce::TextButton showRack{"FX + Swing"};
+    juce::TextButton showRack{"FX + Swing"}, showSong{"Song"};
+    std::unique_ptr<TimelineView> timelineView;
     std::array<juce::Slider, 4> tools;
     std::unique_ptr<Performance> performance;
     juce::TooltipWindow tips{this, 500};

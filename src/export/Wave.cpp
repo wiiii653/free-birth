@@ -2,18 +2,50 @@
 #include "project/AtomicFile.h"
 #include <bit>
 #include <memory>
+#include <random>
 
 namespace fb {
 bool Wave::render(const Project& p, const std::filesystem::path& file, const std::atomic<bool>* cancel,
                   std::atomic<int>* progress) const {
+    return write(p, file, cancel, progress, -1);
+}
+
+bool Wave::stems(const Project& p, const std::filesystem::path& folder, const std::atomic<bool>* cancel,
+                 std::atomic<int>* progress) const {
+    namespace fs = std::filesystem;
+    if (fs::exists(folder)) throw std::runtime_error("Choose a new folder name for stems.");
+    auto stage = folder;
+    stage += "." + std::to_string(std::random_device{}()) + ".tmp";
+    if (!fs::create_directory(stage)) throw std::runtime_error("Cannot create stem directory.");
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() {
+            std::error_code ec;
+            if (!dir.empty()) fs::remove_all(dir, ec);
+        }
+    } cleanup{stage};
+    const char* names[]{"01-Acid-A.wav", "02-Acid-B.wav", "03-Kit-808.wav", "04-Kit-909.wav"};
+    const Wave format{rate, 32, bars};
+    for (int i = 0; i < 4; ++i)
+        if (!format.write(p, stage / names[i], cancel, progress, i)) return false;
+    if (cancel && cancel->load()) return false;
+    if (fs::exists(folder)) throw std::runtime_error("Stem destination already exists.");
+    fs::rename(stage, folder);
+    cleanup.dir.clear();
+    return true;
+}
+
+bool Wave::write(const Project& p, const std::filesystem::path& file, const std::atomic<bool>* cancel,
+                 std::atomic<int>* progress, int stem) const {
+    const int duration = p.song.enabled ? p.song.bars() : bars;
     if ((rate != 44100 && rate != 48000 && rate != 96000) || (bits != 16 && bits != 24 && bits != 32)
-        || bars < 1 || bars > 128 || p.tempo < Clock::minBpm || p.tempo > Clock::maxBpm)
+        || duration < 1 || duration > 128 || p.tempo < Clock::minBpm || p.tempo > Clock::maxBpm)
         throw std::invalid_argument("Invalid render settings.");
     auto engine = std::make_unique<Engine>();
     p.apply(*engine);
     engine->prepare(rate);
     engine->play();
-    const int frames = int((int64_t(bars) * 240 * rate + p.tempo - 1) / p.tempo);
+    const int frames = int((int64_t(duration) * 240 * rate + p.tempo - 1) / p.tempo);
     const int stride = bits / 4, size = frames * stride;
     const bool floating = bits == 32;
     AtomicFile out(file);
@@ -53,18 +85,22 @@ bool Wave::render(const Project& p, const std::filesystem::path& file, const std
     for (int start = 0; start < frames; start += 512) {
         if (cancel && cancel->load()) return false;
         int count = std::min(frames - start, 512);
-        engine->render(channels, 2, count);
+        engine->render(channels, 2, count, stem);
         index = 0;
         for (int i = 0; i < count; ++i) {
             const float tail = std::min(1.f, float(frames - start - i - 1) / fade);
+            const float stemFade = std::min(tail, float(start + i) / fade);
             for (auto channel : channels) {
-                const float value = std::clamp(channel[i] * tail, -1.f, 1.f);
+                const float value = stem >= 0 ? channel[i] * stemFade : std::clamp(channel[i] * tail, -1.f, 1.f);
                 if (floating) put(std::bit_cast<uint32_t>(value), 4);
                 else put(uint32_t(std::lround(value * ((1 << (bits - 1)) - 1))), bits / 8);
             }
         }
         out.write(buffer.data(), index);
-        if (progress) progress->store(int(int64_t(start + count) * 100 / frames));
+        if (progress) {
+            const int percent = int(int64_t(start + count) * 100 / frames);
+            progress->store(stem < 0 ? percent : (100 * stem + percent) / 4);
+        }
     }
     if (cancel && cancel->load()) return false;
     out.commit(false);

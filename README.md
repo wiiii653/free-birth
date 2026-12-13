@@ -4,17 +4,17 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.4.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps, add swing and ratchets, automate the master effects and export a stereo WAV. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.5.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.4.0](https://github.com/wiiii653/free-birth/releases/tag/0.4.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.5.0](https://github.com/wiiii653/free-birth/releases/tag/0.5.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.4.0/FreeBirth-0.4.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.4.0/FreeBirth-0.4.0-Demo.rbnext)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.5.0/FreeBirth-0.5.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.5.0/FreeBirth-0.5.0-Demo.rbnext)
 
-![FreeBirth playing a pattern with Acid A, the synth controls and the 16-step editor](docs/images/freebirth.png)
+![Eight scenes in Song view with Acid A playing bank B, the mixer and MIDI controls](docs/images/song.png)
 
 [Build from source](#build-from-source) · [Controls](#play-your-first-pattern) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Licensing](NOTICE.md)
 
@@ -28,13 +28,15 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.4.0** opens on
 | Key | Action |
 | --- | --- |
 | 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
+| T | Open or close Song and MIDI controls |
 | F | Switch between the step editor and master effects |
 | Space | Play or stop and rewind |
 | M | Mute while the clock keeps running |
 | [ and ] | Select the previous or next step |
 | Z / X | On synths, lower or raise pitch by a semitone |
-| Ctrl/Cmd + Z | Undo a pattern edit |
-| Ctrl/Cmd + Shift + Z | Redo a pattern edit |
+| Ctrl/Cmd + Z | Undo in the open pattern, automation or song editor |
+| Ctrl/Cmd + Shift + Z | Redo in the open editor |
+| Ctrl/Cmd + Alt + Z | Undo a song or mixer edit from any view. Add Shift for redo |
 | Ctrl/Cmd + N / O / S | New, open or save a project |
 | Ctrl/Cmd + Shift + S | Save as |
 | Ctrl/Cmd + E | Export WAV or cancel a running render |
@@ -76,13 +78,32 @@ Select a note or drum step. The four controls below the editor belong to that st
 2. Drag the bars for steps 4, 8, 12 and 16 above the manual delay amount. Purple numbers mark automated steps. Click a number to return that step to the knob. Each lane repeats every bar, even when individual tracks have different lengths.
 3. Try another lane for distortion, three-band EQ or reverb. **Undo**, **Redo** and **Clear lane** work on automation in this view. **Bypass** lets you hear the dry mix. Press **F** to return to the patterns.
 
+## Arrange a song
+
+1. Prepare patterns in banks A–D. Press **T** or click **Song**. Each column is a scene. Choose the number of scenes, then click **Pattern** to switch to **Song on**.
+2. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Click the scene number to capture the four editor banks at once. The **Bars** row sets the duration from 1 to 8. Shortening a song preserves hidden scenes.
+3. Press **Space**. Each track repeats at its own length until the next scene restarts all four. An amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
+4. The song loops after its last scene. Editing a clip or its duration affects the next visit. Edit a bank in the step editor to change every scene that references it. **Live** identifies the sounding bank when you return to the editor.
+
+The Song view has a 128-entry history for scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Instrument presets, track length and global mute are outside these histories.
+
+## Connect a MIDI controller
+
+- Press **T**, choose an input and select a gain, pan or effect under **Map to**. Press **Learn** and move one knob. Channel and CC number appear next to **Clear**. Reusing the same CC on the same channel moves its assignment. An active automation point takes priority over an effect knob.
+- Choose **Follow clock** to arm MIDI Start, Stop and Continue. Start rewinds and waits for clock. Stop pauses. Continue resumes. A lost clock pauses after about half a second. Send a new Start or Continue to resume. Local **Stop** or **Space** disarms sync and rewinds.
+- **Scan** disconnects the current port and refreshes the list. Mappings travel with the project. Input selection and external sync are session-only. This version receives clock at 24 pulses per quarter and sends no MIDI. Export uses the project's internal BPM.
+
 ## Save and export
 
 1. Set each track's gain and pan. **S** solos one or more tracks. **M** always silences its track. Check the master level before exporting.
 2. **Save** creates a [FreeBirth project](docs/PROJECT_SCHEMA.md) with the tempo, sounds, bank selections, patterns and mix. An asterisk marks changes. The previous save is available as a `.rbnext.bak` file through **Open**. **New** starts with empty patterns.
 3. Choose 44.1, 48 or 96 kHz, a resolution and a duration in 4/4 bars. **Export WAV** writes the current mix starting at step one, including mutes and solos. The monitor tone is excluded. Export runs offline, so you can keep editing. The last 5 ms fade out and the file keeps your master gain.
 
-FreeBirth 0.4 opens 0.3 projects. Saving upgrades them to schema 2. Use **Save as** to keep an editable copy for 0.3. To include more repeats in a render, increase the number of bars. Delay and reverb stop at the export boundary.
+**Song on** exports one full pass at the saved tempo. In Pattern mode, choose the duration in bars. Delay and reverb stop at the export boundary.
+
+**Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
+
+FreeBirth 0.5 opens 0.3 and 0.4 projects in Pattern mode. Saving upgrades to schema 3. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

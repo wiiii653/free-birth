@@ -11,7 +11,7 @@ public:
     void play() noexcept { running = true; }
     void stop() noexcept;
     // Call once per frame. True marks the first sample of a new step.
-    bool tick() noexcept;
+    bool tick(int externalUnits = -1) noexcept;
     // After tick(), phase includes the increment for the next frame.
     bool pastGate(int percent, int repeat = 0, int count = 1) const noexcept {
         return (phase - increment) * count * 100 >= duration * (100 * repeat + percent);

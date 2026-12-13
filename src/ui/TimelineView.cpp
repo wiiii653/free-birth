@@ -1,0 +1,293 @@
+#include "Panel.h"
+#include "TimelineView.h"
+
+namespace fb {
+using namespace juce;
+namespace {
+const Colour mint{0xff63ebc1}, amber{0xffffb24f}, dim{0xffa9b1bd}, bright{0xfff0f3f5},
+             violet{0xffb7a4ff}, ink{0xff101316}, rim{0xff373b42}, surface{0xff202328};
+int xOf(int i) { return 101 + i * 49 + (i / 4) * 6; }
+const char* tracks[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+}
+
+TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+    setOpaque(true);
+    auto button = [&](TextButton& b, int x, int y, int width, Colour c, String help) {
+        panel.addButton(b, {x, y, width, 33}, c);
+        addAndMakeVisible(b);
+        b.setTooltip(help);
+        b.setTitle(help);
+    };
+    auto combo = [&](ComboBox& b, int x, int y, int width, String name) {
+        addAndMakeVisible(b);
+        b.setBounds(x, y, width, 32);
+        b.setName(name);
+        b.setTooltip(name);
+        b.setColour(ComboBox::backgroundColourId, ink);
+        b.setColour(ComboBox::outlineColourId, rim);
+    };
+    button(mode, 101, 14, 108, mint, "Switch between the pattern loop and the song at the next bar.");
+    mode.onClick = [this] {
+        auto song = engine.timeline.read();
+        song.enabled = !song.enabled;
+        engine.timeline.apply(song);
+        refresh();
+    };
+    combo(length, 218, 14, 128, "Number of scenes in the song");
+    for (int i = 1; i <= Song::capacity; ++i)
+        length.addItem(String(i) + (i == 1 ? " scene" : " scenes"), i);
+    length.onChange = [this] {
+        auto song = engine.timeline.read();
+        song.length = length.getSelectedId();
+        engine.timeline.apply(song);
+        refresh();
+    };
+    button(undo, 582, 14, 72, mint, "Undo a song, mapping or mixer change");
+    button(redo, 656, 14, 72, mint, "Redo a song, mapping or mixer change");
+    undo.onClick = [this] { history(false); };
+    redo.onClick = [this] { history(true); };
+    button(stems, 741, 14, 159, violet, "Save four stereo float WAVs to a new folder, before master processing.");
+    stems.onClick = [this] { if (!panel.worker.joinable()) panel.choose(Panel::Action::stems); };
+    for (int i = 0; i < Song::capacity; ++i) {
+        for (int r = 0; r < 6; ++r) {
+            auto& cell = cells[i][r];
+            String help = r == 0 ? "Copy the four current bank selections into this scene."
+                        : r == 5 ? "Length in bars. Shift-click to decrease."
+                        : String(tracks[r - 1]) + " bank A through D or rest. Shift-click to go back.";
+            button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
+                   "Scene " + String(i + 1) + ". " + help);
+            cell.onClick = [this, i, r] { edit(i, r); };
+        }
+    }
+    combo(ports, 101, 365, 241, "MIDI input port");
+    ports.onChange = [this] { connect(); };
+    button(refreshPorts, 347, 364, 67, mint, "Disconnect and scan for MIDI inputs");
+    refreshPorts.onClick = [this] { scan(); };
+    button(sync, 428, 364, 134, amber, "Arm external MIDI Start, Stop, Continue and 24 PPQN clock. Local Stop disarms.");
+    sync.onClick = [this] {
+        const bool arm = !engine.midiIn.external();
+        engine.stop();
+        engine.midiIn.arm(arm);
+    };
+    combo(destinations, 101, 410, 241, "Map a MIDI controller to this parameter");
+    for (int i = 0; i < 8; ++i)
+        destinations.addItem(String(tracks[i % 4]) + (i < 4 ? " gain" : " pan"), i + 1);
+    for (int i = 0; i < fx::count; ++i) destinations.addItem(String("FX   /   ") + fx::ranges[i].name, i + 9);
+    destinations.setSelectedId(1, dontSendNotification);
+    destinations.onChange = [this] { learning = false; showMapping(); };
+    button(learn, 347, 409, 86, violet, "Learn the next controller and channel from the input port.");
+    learn.onClick = [this] {
+        engine.midiIn.lastKey();
+        learning = !learning;
+        showMapping();
+    };
+    button(unbind, 436, 409, 74, amber, "Remove this mapping.");
+    unbind.onClick = [this] {
+        learning = false;
+        engine.mapping.bind(destinations.getSelectedId() - 1, -1);
+        refresh();
+    };
+    ports.addItem("MIDI off", 1);
+    ports.setSelectedId(1, dontSendNotification);
+    reset();
+}
+
+TimelineView::~TimelineView() { input.reset(); }
+
+void TimelineView::edit(int column, int row) {
+    auto song = engine.timeline.read();
+    auto& scene = song.scenes[column];
+    const int delta = ModifierKeys::getCurrentModifiers().isShiftDown() ? -1 : 1;
+    if (row == 0) {
+        for (int t = 0; t < 4; ++t) scene.clips[t] = engine.tracks[t].selected();
+    } else if (row == 5) scene.bars = (scene.bars - 1 + delta + 8) % 8 + 1;
+    else scene.clips[row - 1] = (scene.clips[row - 1] + delta + 5) % 5;
+    engine.timeline.apply(song);
+    refresh();
+}
+
+void TimelineView::showMapping() {
+    learn.setToggleState(learning, dontSendNotification);
+    learn.setButtonText(learning ? "Cancel" : "Learn");
+    learn.setEnabled(input != nullptr);
+    unbind.setEnabled(engine.mapping.keys[destinations.getSelectedId() - 1] >= 0);
+    repaint();
+}
+
+void TimelineView::reset() {
+    learning = false;
+    idle = 0;
+    engine.midiIn.clear();
+    changes.reset(engine);
+    refresh();
+}
+
+void TimelineView::refresh() {
+    changes.record(engine);
+    const auto song = engine.timeline.read();
+    mode.setButtonText(song.enabled ? "Song on" : "Pattern");
+    mode.setToggleState(song.enabled, dontSendNotification);
+    length.setSelectedId(song.length, dontSendNotification);
+    if (panel.bars.isEnabled()) patternBars = panel.bars.getSelectedId();
+    if (song.enabled) {
+        const auto text = String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
+        panel.bars.setText("Song " + text, dontSendNotification);
+    } else panel.bars.setSelectedId(patternBars, dontSendNotification);
+    panel.bars.setEnabled(!song.enabled);
+    panel.bars.setTooltip(song.enabled ? "Export one complete song" : "Export duration in bars");
+    panel.showSong.setToggleState(song.enabled, dontSendNotification);
+    for (int i = 0; i < Song::capacity; ++i) {
+        auto& col = cells[i];
+        col[0].setButtonText(String(i + 1).paddedLeft('0', 2));
+        col[5].setButtonText(String(song.scenes[i].bars));
+        for (int t = 0; t < 4; ++t) {
+            const int clip = song.scenes[i].clips[t];
+            auto& b = col[t + 1];
+            b.setButtonText(clip == Scene::rest ? "-" : String::charToString('A' + clip));
+            b.setToggleState(clip != Scene::rest && i < song.length, dontSendNotification);
+            const auto c = t < 2 ? mint : violet;
+            b.setColour(TextButton::buttonOnColourId, c.darker(clip * 0.18f));
+        }
+        for (auto& b : col) b.setEnabled(i < song.length);
+    }
+    showMapping();
+}
+
+void TimelineView::applyControls() {
+    for (int i = 0; i < 4; ++i) {
+        auto& t = engine.tracks[i];
+        panel.channelGain[i].setValue(t.gain.load(), dontSendNotification);
+        panel.pan[i].setValue(t.pan.load(), dontSendNotification);
+        panel.trackMutes[i].setToggleState(t.muted.load(), dontSendNotification);
+        panel.solo[i].setToggleState(t.solo.load(), dontSendNotification);
+    }
+    panel.gain.setValue(engine.gainDb(), dontSendNotification);
+    panel.tempo.setValue(engine.bpm(), dontSendNotification);
+    panel.performance->syncKnobs();
+}
+
+void TimelineView::history(bool forward) {
+    changes.move(engine, forward);
+    idle = 0;
+    applyControls();
+    refresh();
+}
+
+void TimelineView::visibilityChanged() {
+    if (!isVisible() && learning) {
+        learning = false;
+        showMapping();
+    }
+}
+
+void TimelineView::scan() {
+    ports.clear(dontSendNotification);
+    ports.addItem("MIDI off", 1);
+    ports.setSelectedId(1, dontSendNotification);
+    connect();
+    devices = MidiInput::getAvailableDevices();
+    for (int i = 0; i < devices.size(); ++i) ports.addItem(devices[i].name, i + 2);
+}
+
+void TimelineView::connect() {
+    input.reset();
+    if (engine.midiIn.external()) engine.stop();
+    engine.midiIn.clear();
+    learning = false;
+    const int index = ports.getSelectedId() - 2;
+    if (index >= 0 && index < devices.size()) {
+        input = MidiInput::openDevice(devices[index].identifier, this);
+        if (input) input->start();
+        else {
+            ports.setSelectedId(1, dontSendNotification);
+            panel.showError("Cannot open the MIDI input. Check the connection and scan again.");
+        }
+    }
+    showMapping();
+}
+
+void TimelineView::handleIncomingMidiMessage(MidiInput*, const MidiMessage& msg) {
+    if (msg.isController())
+        engine.midiIn.receive(0xb0 + msg.getChannel() - 1, msg.getControllerNumber(), msg.getControllerValue());
+    else if (msg.getRawDataSize() == 1) engine.midiIn.receive(msg.getRawData()[0]);
+}
+
+void TimelineView::poll() {
+    if (input) {
+        auto& in = engine.midiIn;
+        const int key = in.lastKey();
+        if (learning && key >= 0) {
+            engine.mapping.bind(destinations.getSelectedId() - 1, key);
+            learning = false;
+            showMapping();
+        }
+        bool moved = false;
+        for (int i = 0; i < midi::Mapping::targets; ++i) {
+            const int value = in.take(engine.mapping.keys[i]);
+            if (value >= 0) {
+                Session::control(engine, i, value);
+                moved = true;
+            }
+        }
+        if (moved) {
+            applyControls();
+            idle = 8;
+        }
+    }
+    if (idle) --idle;
+    if (!idle && !ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown()) changes.record(engine);
+    if (!isVisible()) return;
+    if (!scanned) {
+        scanned = true;
+        scan();
+    }
+    sync.setEnabled(input != nullptr && panel.device.ready());
+    sync.setToggleState(engine.midiIn.external(), dontSendNotification);
+    undo.setEnabled(changes.canUndo() || idle);
+    redo.setEnabled(changes.canRedo());
+    stems.setEnabled(!panel.worker.joinable());
+    const int now = engine.playing() ? engine.timeline.position.load() : -1;
+    if (now != position) {
+        position = now;
+        for (int i = 0; i < Song::capacity; ++i)
+            cells[i][0].setToggleState(i == position, dontSendNotification);
+    }
+    bar = engine.timeline.bar.load();
+    repaint(350, 8, 226, 44);
+    repaint(565, 362, 338, 42);
+}
+
+void TimelineView::paint(Graphics& g) {
+    g.fillAll(surface);
+    auto label = [&](String text, int x, int y, int w, Colour c, float size = 15) {
+        g.setColour(c);
+        g.setFont(FontOptions(size, Font::bold));
+        g.drawText(text, x, y, w, 33, Justification::centredLeft);
+    };
+    label("SONG", 19, 14, 80, bright, 18);
+    const auto song = engine.timeline.read();
+    String time = String(song.bars()) + " bars";
+    if (position >= 0) time += "    /    Scene " + String(position + 1) + "  ·  Bar " + String(bar + 1);
+    label(time, 360, 14, 219, position >= 0 ? amber : dim);
+    label("Capture", 19, 65, 80, dim);
+    for (int i = 0; i < 4; ++i) label(tracks[i], 19, 104 + i * 39, 80, i < 2 ? mint : violet);
+    label("Bars", 19, 260, 80, dim);
+    label("Click a bank or bar count to cycle. Shift-click reverses. A dash means rest. Click a scene number to capture the current banks.",
+          19, 298, 881, dim, 14);
+    g.setColour(rim);
+    g.drawHorizontalLine(342, 19, 901);
+    label("MIDI", 19, 364, 80, bright, 17);
+    label("Map to", 19, 409, 80, dim);
+    const auto bpm = engine.clockBpm.load();
+    const auto state = engine.midiIn.read();
+    label(!state.enabled ? "Internal tempo" : !state.playing ? "Waiting for Start or Continue"
+          : bpm ? "External   /   " + String(bpm) + " BPM" : String("Waiting for clock"),
+          582, 364, 317, state.enabled ? amber : dim);
+    const int key = engine.mapping.keys[destinations.getSelectedId() - 1];
+    label(learning ? "Move a MIDI controller..." : key < 0 ? String("Unassigned")
+          : "Channel " + String(key / 128 + 1) + "    /    CC " + String(key % 128),
+          528, 409, 360, key < 0 ? dim : violet);
+    label("Choose an input to enable Learn. Follow clock arms external transport. Stop returns to internal tempo.",
+          19, 447, 882, dim, 14);
+}
+}

@@ -9,7 +9,11 @@ int column(int i) { return 18 + i * 55 + i / 4 * 3; }
 }
 
 void Panel::setupStepTools() {
-    addButton(showRack, {803, 653, 137, 32}, violet);
+    addButton(showSong, {789, 653, 65, 32}, mint);
+    showSong.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    showSong.setTooltip("Song timeline, MIDI input, mixer undo and stems (T).");
+    showSong.onClick = [this] { showTimeline(!timelineView->isVisible()); };
+    addButton(showRack, {856, 653, 84, 32}, violet);
     showRack.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
     showRack.setTooltip("Open the master effects, automation, swing and probability seed (F).");
     showRack.onClick = [this] { showEffects(!performance->isVisible()); };
@@ -41,6 +45,9 @@ void Panel::setupStepTools() {
     performance = std::make_unique<Performance>(*this);
     addChildComponent(*performance);
     performance->setBounds(20, 160, 920, 488);
+    timelineView = std::make_unique<TimelineView>(*this);
+    addChildComponent(*timelineView);
+    timelineView->setBounds(performance->getBounds());
     syncStepTools();
 }
 
@@ -56,14 +63,30 @@ void Panel::syncStepTools() {
                                 : "Resonance from 0% to 100%. Double-click for Off.");
 }
 
+void Panel::showTimeline(bool visible) {
+    if (!timelineView || visible == timelineView->isVisible()) return;
+    if (visible) showEffects(false);
+    editor().endDrag();
+    for (auto* child : getChildren())
+        if (child != timelineView.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
+            child->setEnabled(!visible);
+    for (auto& s : tools) s.setVisible(!visible);
+    showSong.setButtonText(visible ? "Back" : "Song");
+    timelineView->setVisible(visible);
+    if (visible) timelineView->toFront(false);
+    else updateHistory();
+    repaint();
+}
+
 void Panel::showEffects(bool visible) {
+    showTimeline(false);
     if (!performance || visible == performance->isVisible()) return;
     editor().endDrag();
     for (auto* child : getChildren())
         if (child != performance.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
             child->setEnabled(!visible);
     for (auto& s : tools) s.setVisible(!visible);
-    showRack.setButtonText(visible ? "Back to steps" : "FX + Swing");
+    showRack.setButtonText(visible ? "Back" : "FX + Swing");
     showRack.setToggleState(visible, dontSendNotification);
     performance->setVisible(visible);
     if (visible) performance->toFront(false);
@@ -142,13 +165,18 @@ Performance::Performance(Panel& parent) : panel(parent), effects(parent.device.e
 void Performance::reset() {
     past.clear();
     future.clear();
+    syncKnobs();
+    choose(fx::delay);
+}
+
+void Performance::syncKnobs() {
     swing.setValue(panel.device.engine.swing.load(), dontSendNotification);
     seed.setValue(panel.device.engine.seed.load(), dontSendNotification);
     division.setSelectedId(effects.division.load(), dontSendNotification);
     bypass.setToggleState(effects.bypass.load(), dontSendNotification);
     for (int i = 0; i < fx::count; ++i)
         knobs[i].setValue(effects.values[i].load(), dontSendNotification);
-    choose(fx::delay);
+    sync();
 }
 
 void Performance::choose(int i) {

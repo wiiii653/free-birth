@@ -22,9 +22,10 @@ void Clock::stop() noexcept {
     onset = -1;
 }
 
-bool Clock::tick() noexcept {
+bool Clock::tick(int externalUnits) noexcept {
     onset = -1;
     if (!running) return false;
+    if (externalUnits >= 0) increment = externalUnits;
     const bool edge = position == 0 || phase >= duration;
     if (edge) {
         if (position != 0) {

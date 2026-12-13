@@ -31,12 +31,16 @@ void setPatch(acid::Controls& controls, const acid::Patch& patch) {
 }
 
 Json encode(const Project& p) {
-    Json j = {{"schemaVersion", 2}, {"appVersion", FREEBIRTH_VERSION},
+    Json j = {{"schemaVersion", 3}, {"appVersion", FREEBIRTH_VERSION},
               {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
               {"effects", {{"values", p.effects.values}, {"division", p.effects.division},
                            {"bypass", p.effects.bypass}}},
               {"automation", p.effects.lanes}, {"assetReferences", Json::array()},
               {"mixer", {{"masterDb", p.master}, {"mute", p.mute}}}};
+    j["song"] = {{"enabled", p.song.enabled}, {"length", p.song.length}};
+    for (auto& scene : p.song.scenes)
+        j["song"]["scenes"].push_back({{"clips", scene.clips}, {"bars", scene.bars}});
+    j["midiCC"] = p.mapping.keys;
     for (const auto& patch : p.synths) {
         Json values = Json::array();
         for (double value : patch) values.push_back(int(value));
@@ -69,7 +73,7 @@ Json encode(const Project& p) {
 
 Project decode(const Json& j) {
     const bool legacy = j.at("schemaVersion") == 1;
-    check(j.at("schemaVersion").is_number_integer() && (legacy || j.at("schemaVersion") == 2),
+    check(j.at("schemaVersion").is_number_integer() && (legacy || j.at("schemaVersion") == 2 || j.at("schemaVersion") == 3),
           "Unsupported project version. Open this file with its original version of FreeBirth.");
     const auto& version = j.at("appVersion");
     check(version.is_string() && !version.get_ref<const std::string&>().empty()
@@ -77,6 +81,28 @@ Project decode(const Json& j) {
     check(j.at("routing") == "stereo", "Unsupported routing.");
     check(j.at("assetReferences") == Json::array(), "External assets are unsupported.");
     Project p;
+    if (j.at("schemaVersion") == 3) {
+        const auto& song = j.at("song");
+        p.song.enabled = song.at("enabled").get<bool>();
+        p.song.length = number(song.at("length"), 1, Song::capacity);
+        arraySize(song.at("scenes"), Song::capacity);
+        for (int i = 0; i < Song::capacity; ++i) {
+            auto& data = song.at("scenes")[i];
+            auto& scene = p.song.scenes[i];
+            scene.bars = number(data.at("bars"), 1, 8);
+            arraySize(data.at("clips"), 4);
+            for (int k = 0; k < 4; ++k)
+                scene.clips[k] = number(data.at("clips")[k], 0, Scene::rest);
+        }
+        const auto& cc = j.at("midiCC");
+        arraySize(cc, midi::Mapping::targets);
+        std::set<int> used;
+        for (int i = 0; i < midi::Mapping::targets; ++i) {
+            const auto key = number(cc[i], -1, 2047);
+            check(key == -1 || used.insert(key).second, "Duplicate MIDI assignment.");
+            p.mapping.keys[i] = key;
+        }
+    }
     if (legacy) {
         check(j.at("effects") == Json::array() && j.at("automation") == Json::array(),
               "Unexpected effect data in a version 1 file.");
@@ -166,6 +192,8 @@ Project decode(const Json& j) {
 
 Project Project::capture(const Engine& e) {
     Project p;
+    p.song = e.timeline.read();
+    p.mapping = e.mapping;
     p.tempo = e.bpm();
     p.swing = e.swing.load();
     p.seed = e.seed.load();
@@ -212,6 +240,8 @@ void Project::apply(Engine& e) const {
     }
     e.stop();
     e.monitor(false);
+    e.timeline.apply(song);
+    e.mapping = mapping;
     e.setTempo(tempo);
     e.swing.store(swing);
     e.seed.store(seed);

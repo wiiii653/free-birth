@@ -144,7 +144,11 @@ TEST_CASE("invalid data is rejected before the session changes") {
         CHECK_THROWS(Project::load(file).apply(e));
         CHECK(Project::capture(e) == state);
     };
-    reject("\"schemaVersion\":2", "\"schemaVersion\":3");
+    reject("\"schemaVersion\":3", "\"schemaVersion\":4");
+    reject("\"clips\":[0", "\"clips\":[5");
+    reject("\"bars\":1", "\"bars\":0");
+    reject("\"midiCC\":[-1,-1", "\"midiCC\":[1,1");
+    reject("\"midiCC\":[-1", "\"midiCC\":[2048");
     reject("\"swing\":50", "\"swing\":76");
     reject("\"seed\":338", "\"seed\":0");
     reject("\"division\":3", "\"division\":5");
@@ -290,7 +294,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
         REQUIRE(start != std::string::npos);
         text.replace(start, key.size(), replacement);
     };
-    replace("\"schemaVersion\":2", "\"schemaVersion\":1");
+    replace("\"schemaVersion\":3", "\"schemaVersion\":1");
     replace("\"appVersion\":\"" FREEBIRTH_VERSION "\"", "\"appVersion\":\"0.3.0\"");
     replace(",\"seed\":338,\"swing\":50", "");
     const auto start = text.find("\"automation\":");
@@ -346,4 +350,82 @@ TEST_CASE("project automation and fixed seeds yield repeatable wet WAVs after re
     state.seed = 482;
     REQUIRE(options.render(state, wav));
     CHECK(bytes(wav) != first);
+}
+
+TEST_CASE("song and mappings round trip and four headroom-preserving stems are complete or absent") {
+    Folder folder;
+    Engine engine;
+    auto p = Project::capture(engine);
+    p.song.enabled = true;
+    p.song.length = 2;
+    p.song.scenes[1].clips = {4, 1, 3, 2};
+    p.mapping.bind(4, 2022);
+    p.tempo = 240;
+    p.tracks[0].pan = -100;
+    p.tracks[3].mute = true;
+    p.effects.values[fx::drive] = 100;
+    const auto file = folder.dir / "song.rbnext";
+    p.save(file);
+    const auto loaded = Project::load(file);
+    REQUIRE(loaded == p);
+    loaded.apply(engine);
+    CHECK(Project::capture(engine) == p);
+    const Wave render{44100, 16, 8};
+    auto stems = folder.dir / "demo.stems";
+    std::atomic<bool> cancel{true};
+    CHECK_FALSE(render.stems(p, stems, &cancel));
+    CHECK_FALSE(fs::exists(stems));
+    cancel.store(false);
+    std::atomic<int> progress{0};
+    REQUIRE(render.stems(loaded, stems, &cancel, &progress));
+    CHECK(progress.load() == 100);
+    CHECK_THROWS(render.stems(p, stems));
+    auto master = folder.dir / "mix.wav";
+    REQUIRE(render.render(loaded, master));
+    CHECK(fs::file_size(master) == 44 + 88200 * 4);
+    int count = 0;
+    for (const auto& entry : fs::directory_iterator(stems)) {
+        const auto data = bytes(entry.path());
+        REQUIRE(data.size() == 58 + 88200 * 8);
+        CHECK(little(data, 20, 2) == 3);
+        CHECK(little(data, 46) == 88200);
+        for (auto offset : {size_t(58), size_t(62), data.size() - 8, data.size() - 4})
+            CHECK(std::bit_cast<float>(little(data, offset)) == 0.f);
+        const auto name = entry.path().filename().string();
+        float left = 0, right = 0;
+        for (size_t i = 58; i < data.size(); i += 8) {
+            left = std::max(left, std::abs(std::bit_cast<float>(little(data, i))));
+            right = std::max(right, std::abs(std::bit_cast<float>(little(data, i + 4))));
+        }
+        if (name == "04-Kit-909.wav") CHECK(left + right == 0);
+        else CHECK(left > 0);
+        if (name == "01-Acid-A.wav") CHECK(right == 0);
+        ++count;
+    }
+    CHECK(count == 4);
+    p.master = -55;
+    p.effects.values[fx::drive] = 0;
+    p.mute = true;
+    REQUIRE(render.stems(p, folder.dir / "dry"));
+    CHECK(bytes(stems / "01-Acid-A.wav") == bytes(folder.dir / "dry/01-Acid-A.wav"));
+}
+
+TEST_CASE("schema 2 migrates with no song or mapped MIDI controls") {
+    Folder folder;
+    auto file = folder.dir / "m4.rbnext";
+    Engine engine;
+    auto state = Project::capture(engine);
+    state.save(file);
+    auto text = bytes(file);
+    text.replace(text.find("\"schemaVersion\":3"), 17, "\"schemaVersion\":2");
+    auto remove = [&](std::string key, std::string next) {
+        auto begin = text.find(key);
+        auto end = text.find(next);
+        REQUIRE(begin < end);
+        text.erase(begin, end - begin);
+    };
+    remove("\"midiCC\":", "\"mixer\":");
+    remove("\"song\":", "\"transport\":");
+    std::ofstream(file, std::ios::binary) << text;
+    CHECK(Project::load(file) == state);
 }

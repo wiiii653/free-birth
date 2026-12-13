@@ -1,13 +1,15 @@
-# FreeBirth projects · schema 2
+# FreeBirth projects · schema 3
 
 A `.rbnext` file is a UTF-8 JSON object, at most 1 MiB. All fields below are required. The producer version is informational. Unknown schema versions fail before the live project changes. All numeric controls are integers. Flags are JSON booleans. Track order is Acid A, Acid B, Kit 808, Kit 909.
 
 | Key | Contents |
 | --- | --- |
-| schemaVersion, appVersion | Integer 2 and a nonempty version string up to 64 bytes |
+| schemaVersion, appVersion | Integer 3 and a nonempty version string up to 64 bytes |
 | transport | `bpm` from 40 to 300, `swing` from 50 to 75 and `seed` from 1 to 99999 |
 | instruments | `acid` contains two patches. `kits` contains arrays of 13 and 11 drum tones. |
 | patterns | Four tracks each have `selected` (0–3) and four `banks`. Each bank has `length` (1–64) and `lanes`. |
+| song | `enabled`, `length` (1–16) and exactly 16 `scenes`. Each has `bars` (1–8) and four `clips` in track order. Values 0–3 select A–D and 4 means rest. |
+| midiCC | 16 integers in gain, pan, then FX order. −1 is unassigned. Other keys are unique and encode (channel − 1) × 128 + controller, from 0 to 2047. |
 | mixer | `masterDb` (−60 to −12), `mute` and four `tracks`, each with `gainDb` (−60 to +6), `pan` (−100 to 100), `mute` and `solo` |
 | routing | String `stereo` |
 | effects | `division` from 1 to 4, `bypass` flag and eight `values` in the order below |
@@ -20,10 +22,10 @@ Synth banks have one lane. Kit banks have one per drum. Each lane contains 64 ar
 
 The eight effect controls and lane values are drive (0–100), low, mid and high (−12 to +12 dB), delay (0–100), feedback (0–85), reverb and decay (0–100). Delay division counts straight sixteenths. The [sequencer spec](SEQUENCER_SPEC.md) defines lock mappings and precedence.
 
-Schema 1 files have six fields per step through slide, empty effects and automation arrays and only BPM under transport. They load with 50% swing, seed 338, 100% chance, one hit, no locks, neutral effects and empty automation. All writes use schema 2. Use Save as for a separate copy. Older versions cannot open the new format.
+Schema 1 files have six fields per step through slide, empty effects and automation arrays and only BPM under transport. They load with 50% swing, seed 338, 100% chance, one hit, no locks, neutral effects and empty automation. Schema 2 includes M4 fields. Both earlier formats open with Song off, four one-bar scenes referencing A and no MIDI mappings. All writes use schema 3. Use Save as for a separate copy. Older versions cannot open the new format.
 
 ## Saving and recovery
 
-A save writes and syncs a unique sibling temporary file. When replacing an existing project it copies the previous file into a separate temporary file, syncs and renames that backup to `.rbnext.bak`, then replaces the project. Files created or replaced on POSIX are owner-only. Directory sync is best effort. Windows requests write-through replacement. Durability depends on local filesystem support. Use one writer per project. There is no autosave.
+A save writes and syncs a unique sibling temporary file. When replacing an existing project it copies the previous file into a separate temporary file, syncs and renames that backup to `.rbnext.bak`, then replaces the project. Files created or replaced on POSIX are owner-only. Directory sync is best effort. Windows requests write-through replacement. Durability depends on local filesystem support. Use one writer per project. Recovery uses the same atomic save and backup procedure. About every three seconds the first instance checkpoints changed, unsaved projects to `FreeBirth/Recovery.rbnext` in the user application data directory. On Linux this is normally under `~/.config`. Closing with Discard, replacing the project or saving successfully clears the checkpoint. Other instances warn and require manual saving. An interrupted write may lose the newest edits. On startup the app tries the checkpoint then its backup, restoring a stopped, untitled project. If both are unreadable it preserves them and disables automatic recovery for that session.
 
 Open a backup with **Open**, then save the recovered project under a fresh name. A crash may leave an uncommitted `.tmp` file. The loader never selects such files automatically.

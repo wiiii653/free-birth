@@ -1,27 +1,27 @@
-# FreeBirth 0.4.0 · M4
+# FreeBirth 0.5.0 · M5
 
 ## Implemented
 
-- Four patterns of up to 64 steps on each of two acid and two drum tracks. Probability, one to four hits per step, two sound locks, pair-latched swing and a repeatable project seed.
-- Stereo master drive, three-band EQ, tempo-synced ping-pong delay and reverb. Eight 16-step automation lanes with undo and redo. All continuous effects parameters can follow the lanes.
-- Schema 2 projects with schema 1 import, previous-save backups and offline WAV export through the same engine. Release archives contain source and notices. See [signature verification](packaging/README.md).
+- A looping 16-scene song editor with four independent bank references or rests per scene, capture, one to eight bars per scene, playhead and a single-pass song export. Pattern mode remains the default.
+- MIDI input, channel-specific CC learn for 16 mixer and effect controls, external Start, Stop, Continue, 24 PPQN clock and loss detection. Independent song, mapping and mix undo/redo. See [ADR 007](docs/ADR/007-song.md).
+- Schema 3 with schema 1 and 2 import, automatic recovery and previous-copy fallback. Four aligned stereo float stems with channel processing before the master chain. [Project format](docs/PROJECT_SCHEMA.md) and [controls](README.md).
+- The [foundation review](docs/reviews/foundation-review.md) records the original M5 planning questions. The earlier two synths, two kits, patterns, locks, seeded variations, effects and automation remain available.
 
 ## Tested
 
-- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer each passed 49 cases and 57,432 assertions.
-- Exact swung offsets across rates, deterministic playback across uneven block sizes, restarts, actual triplet onset samples, retrigger, hat choke, manual automation fallback, maximum feedback, retiming and tail decay. See [test details](docs/TEST_PLAN.md).
-- Linux Release and Debug with Xvfb, ALSA Pulse plugin and a virtual PipeWire sink. Edited chance, four hits, both locks, swing and automation. Saved, restarted, captured stereo playback and exported 307,200 frames at 48 kHz, 24-bit. The GUI reported 44.1 kHz and 512 frames. The original 0.3.0 demo project rendered a byte-identical WAV on this Linux build.
+- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer each passed 55 cases and 57,540 assertions.
+- Two offline runs each completed 86,400,000 frames at 48 kHz, 128 frames per block and 137 BPM. Both internal transport and simulated MIDI clock delivered exactly 16,440 consecutive steps. See [test plan](docs/TEST_PLAN.md).
+- Linux Release and Debug with Xvfb, ALSA Pulse and a virtual PipeWire sink at 48 kHz. The GUI reported 44.1 kHz and 512 frames. Verified playback, project restart, stereo WAV, forced shutdown, automatic song recovery and four aligned 480,000-frame stems. A virtual ALSA MIDI source drove the song and mapped channel 3 CC 71 to Acid A gain.
+- The 0.4 demo rendered a byte-identical WAV on Linux. Two offline renders and a desktop export of the new 12-bar song matched. The opencode2 audit prompted a transport retry for a concurrent clock timeout and a short fade-in for stems.
 
 ## Partial
 
-Automation repeats over one bar on the stereo master. Export fades the final 5 ms inside the requested duration. Four factory presets per instrument. The 1260 × 726 workspace scales down at launch. No physical listening assessment, hardware latency figures, hot-unplug exercise or Windows/macOS interactive checks. JUCE may lock or grow buffers before dispatch. Its device test bypasses master mute. Crash recovery covers committed local saves. No autosave or power-loss testing.
+MIDI follows one input. No clock output, song position messages, MIDI files or note recording. The song loops at one project tempo and uses whole bars. Undo is scoped to the open editor. Instrument presets and length remain outside history. Recovery runs about every three seconds in the first instance. No power-loss test. No physical listening assessment, hardware underrun measurement, hot unplug or Windows/macOS interactive checks. JUCE may lock or grow buffers before dispatch. Its device test bypasses master mute.
 
 ## Blocked
 
-No known M4 release blocker. Native publisher signing, Apple notarization and public name clearance remain open.
+No known M5 release blocker. Native publisher signing, Apple notarization and public name clearance remain open. Community downloads use [detached SSH signatures](packaging/README.md).
 
 ## Not started
 
-The [foundation review](docs/reviews/foundation-review.md) records open questions about MIDI clock ownership, stem routing and song regression tests.
-
-M5 covers arrangement, MIDI, clock sync, recovery, broader undo and stems. Per-step microtiming and alternative track resolutions remain future sequencing work. M6 covers release hardening.
+M6 covers release hardening, accessibility, physical-device profiling, platform evidence, packaging and license review. Microtiming and alternative track resolutions remain future sequencing work.

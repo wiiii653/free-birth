@@ -23,7 +23,7 @@ void Panel::setupWorkspace() {
     blank = saved;
     for (auto& t : blank.tracks)
         for (auto& lane : t.banks[0].lanes) lane = {};
-    empty.onClick = [this] { confirmDiscard([this] { install(blank, {}); }); };
+    empty.onClick = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
     open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
     save.onClick = [this] {
         if (currentFile == File{}) choose(Action::save);
@@ -70,7 +70,7 @@ void Panel::setupWorkspace() {
         auto& b = bankButtons[i];
         addButton(b, {1021 + i * 52, 209, 50, 33}, mint);
         b.setButtonText(String::charToString('A' + i));
-        b.setTooltip("Play this pattern from its first step on the next sixteenth.");
+        b.setTooltip("Edit this bank. In Pattern mode it plays on the next sixteenth.");
         b.onClick = [this, i] {
             editor().endDrag();
             device.engine.selectSlot(track, i);
@@ -190,7 +190,10 @@ void Panel::paintWorkspace(Graphics& g) {
           968, 15, 169, dirty ? amber : bright);
     label(message, 1138, 15, 91, mint);
     label(tabs[track].getButtonText(), 968, 174, 72, mint);
-    label("Bank", 968, 212, 50, dim);
+    const int sounding = device.engine.tracks[track].sounding.load();
+    const bool live = device.engine.playing() && device.engine.timeline.position.load() >= 0;
+    label(!live ? String("Bank") : sounding == Scene::rest ? String("Rest")
+          : "Live " + String::charToString('A' + sounding), 968, 212, 50, live ? amber : dim);
     label("MIXER", 968, 360, 77, bright);
     label("Gain", 1053, 360, 57, dim);
     label("Pan", 1119, 360, 52, dim);
@@ -208,16 +211,76 @@ void Panel::paintWorkspace(Graphics& g) {
     }
 }
 
+void Panel::setupRecovery() {
+    if (!recoveryLock.enter(0)) {
+        showError("Another instance owns crash recovery. Save edits in this window manually.");
+        return;
+    }
+    const auto dir = File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FreeBirth");
+    recovery = dir.getChildFile("Recovery.rbnext");
+    const auto backup = dir.getChildFile("Recovery.rbnext.bak");
+    if (!recovery.exists() && !backup.exists()) return;
+    for (auto file : {recovery, backup}) {
+        try {
+            auto copy = Project::load(pathOf(file));
+            recovered = true;
+            install(std::move(copy), {});
+            return;
+        } catch (const std::exception&) {}
+    }
+    recoveryLock.exit();
+    recovery = File{};
+    showError("Cannot read the recovery files. Automatic recovery is paused to preserve them. Save manually.");
+}
+
+void Panel::discardRecovery() {
+    recovered = false;
+    previousCopy.reset();
+    if (recovery == File{}) return;
+    recovery.getSiblingFile("Recovery.rbnext.bak").deleteFile();
+    recovery.deleteFile();
+}
+
+void Panel::checkpoint(const Project& state) {
+    if (recovery == File{}) return;
+    if (!dirty) {
+        if (previousCopy) discardRecovery();
+        return;
+    }
+    if (previousCopy && state == *previousCopy) return;
+    try {
+        if (recovery.getParentDirectory().createDirectory().failed())
+            throw std::runtime_error("Cannot create the recovery directory.");
+        state.save(pathOf(recovery));
+        previousCopy = state;
+        recoveryWarning = false;
+    } catch (const std::exception&) {
+        if (!recoveryWarning) showError("Automatic recovery copy failed. Save your changes manually.");
+        recoveryWarning = true;
+    }
+}
+
 void Panel::pollWorkspace() {
     for (int i = 0; i < 4; ++i) {
         auto& t = device.engine.tracks[i];
         channelMute[i].setToggleState(t.muted.load(), dontSendNotification);
+        const int sounding = t.sounding.load();
+        if (i == track) {
+            for (int k = 0; k < 4; ++k)
+                bankButtons[k].setColour(TextButton::buttonOnColourId,
+                    device.engine.playing() && sounding == k ? amber : mint);
+        }
         peaks[i] = jmax(t.peak.exchange(0), peaks[i] * 0.83f);
         if (peaks[i] < 0.00001f) peaks[i] = 0;
     }
     if (++tick == 10) {
         tick = 0;
-        dirty = saved != Project::capture(device.engine);
+        const auto state = Project::capture(device.engine);
+        dirty = recovered || saved != state;
+        if (++checkpointTick >= 9) {
+            checkpointTick = 0;
+            checkpoint(state);
+        }
         if (dirty && message == "Saved") message.clear();
     }
     if (worker.joinable()) {
@@ -235,7 +298,7 @@ void Panel::pollWorkspace() {
 }
 
 void Panel::confirmDiscard(std::function<void()> action) {
-    if (saved == Project::capture(device.engine)) {
+    if (!recovered && saved == Project::capture(device.engine)) {
         action();
         return;
     }
@@ -256,7 +319,7 @@ void Panel::requestClose() {
                                          "Wait for the render or cancel it before closing.");
         return;
     }
-    confirmDiscard([] { JUCEApplication::quit(); });
+    confirmDiscard([this] { discardRecovery(); JUCEApplication::quit(); });
 }
 
 void Panel::showError(const String& error) {
@@ -264,20 +327,25 @@ void Panel::showError(const String& error) {
 }
 
 void Panel::choose(Action action) {
-    const bool reading = action == Action::open, audio = action == Action::wave;
+    const bool reading = action == Action::open, audio = action == Action::wave, stems = action == Action::stems;
     auto file = currentFile == File{} ? File::getSpecialLocation(File::userDocumentsDirectory)
                                           .getChildFile("Untitled.rbnext") : currentFile;
     if (audio) file = file.withFileExtension(".wav");
+    if (stems) file = file.withFileExtension(".stems");
     if (reading) file = file.getParentDirectory();
-    chooser = std::make_unique<FileChooser>(reading ? "Open project" : audio ? "Export WAV" : "Save project",
-                                            file, audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
+    chooser = std::make_unique<FileChooser>(reading ? "Open project" : stems ? "Export stems" : audio ? "Export WAV" : "Save project",
+                                            file, stems ? "*.stems" : audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
     int flags = FileBrowserComponent::canSelectFiles |
                 (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode);
-    chooser->launchAsync(flags, [safe = SafePointer<Panel>(this), action, reading, audio](const FileChooser& fc) {
+    chooser->launchAsync(flags, [safe = SafePointer<Panel>(this), action, reading, audio, stems](const FileChooser& fc) {
         auto result = fc.getResult();
         if (!safe || result == File{}) return;
         if (!reading) {
-            result = result.withFileExtension(audio ? ".wav" : ".rbnext");
+            result = result.withFileExtension(stems ? ".stems" : audio ? ".wav" : ".rbnext");
+            if (stems && result.exists()) {
+                safe->showError("Choose a new name. The stem folder already exists.");
+                return;
+            }
             if (result.exists()) {
                 AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon, "Replace existing file?",
                     result.getFullPathName(), "Replace", "Cancel", safe.getComponent(),
@@ -293,15 +361,18 @@ void Panel::choose(Action action) {
 
 void Panel::processFile(Action action, const File& file) {
     try {
-        if (action == Action::wave) startExport(file);
+        if (action == Action::wave || action == Action::stems) startExport(file, action == Action::stems);
         else if (action == Action::open) {
             auto project = Project::load(pathOf(file));
-            install(std::move(project), file.hasFileExtension("rbnext") ? file : File{});
+            recovered = file == recovery || !file.hasFileExtension("rbnext");
+            install(std::move(project), recovered ? File{} : file);
         } else {
+            if (file == recovery) throw std::runtime_error("Choose a file outside the recovery location.");
             auto state = Project::capture(device.engine);
             state.save(pathOf(file));
             saved = std::move(state);
             currentFile = file;
+            discardRecovery();
             dirty = false;
             message = "Saved";
         }
@@ -312,12 +383,14 @@ void Panel::processFile(Action action, const File& file) {
 
 void Panel::install(Project state, File file) {
     device.replace(state);
+    if (!recovered) discardRecovery();
+    timelineView->reset();
     performance->reset();
     saved = std::move(state);
     currentFile = file;
     clipboard = {};
-    dirty = false;
-    message.clear();
+    dirty = recovered;
+    message = recovered ? "Recovered" : "";
     for (auto& ed : editors) ed.reset();
     for (auto& g : grids) g->reset();
     monitor.setToggleState(false, dontSendNotification);
@@ -339,18 +412,20 @@ void Panel::install(Project state, File file) {
     selectTrack(0);
 }
 
-void Panel::startExport(File file) {
+void Panel::startExport(File file, bool stems) {
     if (worker.joinable()) return;
-    const Wave options{rate.getSelectedId(), depth.getSelectedId(), bars.getSelectedId()};
+    const Wave options{rate.getSelectedId(), depth.getSelectedId(), std::max(1, bars.getSelectedId())};
     progress.store(0);
     complete.store(false);
     cancel.store(false);
     exportError.clear();
     message.clear();
-    worker = std::thread([this, options, file, state = Project::capture(device.engine)] {
+    worker = std::thread([this, options, file, stems, state = Project::capture(device.engine)] {
         try {
             ScopedNoDenormals denormals;
-            if (!options.render(state, pathOf(file), &cancel, &progress)) exportError = "Cancelled";
+            const bool ok = stems ? options.stems(state, pathOf(file), &cancel, &progress)
+                                  : options.render(state, pathOf(file), &cancel, &progress);
+            if (!ok) exportError = "Cancelled";
         } catch (const std::exception& e) {
             exportError = String::fromUTF8(e.what());
         }

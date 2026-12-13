@@ -34,6 +34,7 @@ public:
     void prepare(int sampleRate) noexcept;
     void reset() noexcept { voices = {}; group = {}; }
     void trigger(int step, int slot = 0, unsigned seed = 0, std::uint64_t edge = 0) noexcept;
+    void rest() noexcept { group = {}; }
     void repeat(int slice) noexcept;
     float next() noexcept;
     bool active(int i) const noexcept { return i >= 0 && i < size() && voices[i].left > 0; }
