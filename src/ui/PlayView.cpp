@@ -103,6 +103,8 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine),
     volume.onValueChange = [this] { engine.player.volume.store(roundToInt(volume.getValue())); };
     button(ports, 18, 145, 123, violet, "MIDI setup", "Select an input port in Song. Return with R.");
     ports.onClick = [this] { panel.showTimeline(true); };
+    button(poly,602,145,120,violet,"Mono","Toggle four-voice playing, recording and MIDI import");
+    poly.onClick = [this] { panel.togglePoly(); };
     button(down, 731, 145, 83, mint, "Oct -", "Lower keyboard one octave");
     button(up, 819, 145, 83, mint, "Oct +", "Raise keyboard one octave");
     down.onClick = [this] { base = jmax(24, base - 12); sync(); };
@@ -209,6 +211,11 @@ void PlayView::sync() {
             k.toBack();
         }
     }
+    poly.setVisible(!kit);
+    const bool expanded = !kit && panel.bass().voices() > 1;
+    poly.setButtonText(expanded ? "Poly   /   4" : "Mono");
+    poly.setToggleState(expanded,dontSendNotification);
+    report.setSize(kit ? 570 : 446,34);
     down.setVisible(!kit);
     up.setVisible(!kit);
     down.setEnabled(base > 24);
@@ -277,9 +284,16 @@ void PlayView::history(bool forward) {
 void PlayView::importFile(const std::filesystem::path& path) {
     const auto& t = engine.tracks[panel.track];
     const auto part = midi::importPart(path, panel.track, channel.getSelectedId() - 1, roundToInt(bar.getValue()),
-                                      t.steps(), t.resolution.load(), engine.swing.load(), engine.player.quantize.load());
-    bank.replace(panel.track, part.bank, overdub.getToggleState());
-    status = "Imported " + String(part.hits) + " hits   /   " + String(part.collisions) + " overlaps";
+                                      t.steps(), t.resolution.load(), engine.swing.load(), engine.player.quantize.load(),
+                                      !panel.isKit() && panel.bass().voices() > 1);
+    if (!bank.replace(panel.track, part.bank, overdub.getToggleState())) {
+        status = "Bank changed. Import again.";
+        poll();
+        return;
+    }
+    const bool multi = !panel.isKit() && panel.bass().voices() > 1;
+    status = "Imported " + String(part.hits) + " hits   /   " + String(part.collisions)
+           + (multi ? " skipped" : " overlaps");
     panel.refreshEditor();
     poll();
 }
@@ -310,7 +324,7 @@ void PlayView::poll() {
     record.setEnabled(panel.device.ready() && !song && !engine.midiIn.external());
     mode.setButtonText(song ? "Song on" : "Pattern");
     mode.setToggleState(song, dontSendNotification);
-    for (auto* b : {&mode, &overdub, &count, &read, &write}) b->setEnabled(!capturing);
+    for (auto* b : {&poly, &mode, &overdub, &count, &read, &write}) b->setEnabled(!capturing);
     undo.setEnabled(!capturing && bank.available(false));
     redo.setEnabled(!capturing && bank.available(true));
     if (auto hit = engine.player.activity.exchange(0)) {
@@ -320,9 +334,10 @@ void PlayView::poll() {
     }
     if (engine.player.overflow.exchange(false)) status = "Too many notes. Input reset.";
     const int note = last & 127;
-    const int held = engine.player.heldNote.load();
+    std::array<int,Poly::count> held;
+    for (int i = 0; i < Poly::count; ++i) held[i] = engine.player.heldNotes[i].load();
     for (auto& k : keys) {
-        const bool active = k.note == held || (flash && k.note == note);
+        const bool active = std::find(held.begin(),held.end(),k.note) != held.end() || (flash && k.note == note);
         if (k.lit != active) { k.lit = active; k.repaint(); }
     }
     const int left = engine.player.counting.load();
@@ -367,7 +382,8 @@ void PlayView::paint(Graphics& g) {
         if (panel.isKit()) {
             for (int r = 0; r < engine.kits[panel.track - 2].size(); ++r)
                 active |= engine.kits[panel.track - 2].lanes[r].pattern.get(col).enabled;
-        } else active = panel.bass().pattern.get(col).enabled;
+        } else for (int r = 0; r < panel.bass().voices(); ++r)
+            active |= panel.bass().lane(r).get(col).enabled;
         g.setColour(col == position ? amber : col >= track.steps() ? ink : active ? mint : rim);
         g.fillRoundedRectangle(float(156 + i * 41 + i / 4 * 5), 398, 36, 22, 4);
         g.setColour(col == position || (active && col < track.steps()) ? ink : dim);

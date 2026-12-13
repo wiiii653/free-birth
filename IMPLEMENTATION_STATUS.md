@@ -1,25 +1,24 @@
-# FreeBirth 0.11.0 · M11
+# FreeBirth 0.12.0 · M12
 
 ## Implemented
 
-- Press P on either acid part to draw sustained notes, resize, move, transpose, copy and repeat phrases. Select a root and scale, snap pitches, highlight the other bank and follow playback. Adjust velocity, end gate, chance, shift, ratchets, accent and slide. The piano roll shares undo and redo with the step editor.
-- Press T to select, capture, duplicate, move and delete scenes. Set an exact 1–128 sixteenth duration and choose whether unchanged clips continue. Ctrl/Cmd-click opens the referenced bank. A bounded song snapshot keeps a scene reorder consistent during playback. See [ADR 013](docs/ADR/013-piano-roll.md).
-- MIDI export follows the swung song endpoint even for an odd number of steps. Projects still use [schemas 5 and 6](docs/PROJECT_SCHEMA.md). The demo pack includes Counterpoint and Night Ferry, original kits and samples, editable projects, WAV and MIDI.
+- Each synth supports one or four independent voices. Press R for Keys and click Mono to play and record chords. The oldest held note yields to a fifth key. The step editor still edits voice 1. Returning to Mono keeps the other rows in the project.
+- Press P for a colour-coded piano roll. Choose a voice, build a chord from a selection using 12 shapes, preview the result and edit individual notes. J and K cycle through voices with the grid focused. See [ADR 014](docs/ADR/014-polyphony.md).
+- MIDI files carry chords on the existing track channels. [Schema 7](docs/PROJECT_SCHEMA.md) stores expanded synths. Mono projects keep schemas 5 and 6 until expanded. The demo pack includes Glass Arcade and Violet Hour with editable projects, kits, samples, WAV and MIDI.
 
 ## Tested
 
-- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only Debug with AddressSanitizer and UndefinedBehaviorSanitizer passed 91 cases and 89,735 assertions. Tests include scale roots, bounds, collisions, ties, hidden steps, simultaneous playback and scene edits, session history, project round trips and exact MIDI end ticks.
-- On a Ryzen 7 5800X3D the Release render probe measured 249 µs p99 at 48 kHz and 128 frames. Across 4,608 blocks it reported no late blocks, heap calls or mutex calls. The probe runs offline without a device or driver. See [measurement limits](docs/RELEASE.md).
-- The internal and simulated MIDI clock runs each completed 86,400,000 frames with 16,440 steps at 48 kHz, 128 frames, 137 BPM and 64% swing. The 0.10 Signal Fire WAV matched byte for byte. Both new demo projects, kits, samples and exports matched across two runs. The Linux app reproduced Counterpoint's WAV and MIDI from the extracted pack.
-- The [Linux desktop test](tests/integration/linux-smoke.sh) uses Xvfb and ALSA Pulse at 44.1 kHz and 512 frames feeding a 48 kHz virtual PipeWire sink. It checks a three-step draw, octave transpose, repeat, undo/redo, cross-bank paste, a dragged 23-step scene with carry, clip navigation, save and reopen. A separate keyboard pass verified Enter, resize, bracket navigation, Q and multi-note transposition.
-- Release and Debug completed the virtual workflow. Early Debug attempts failed a post-stop silence check, X11 focus and a shell pipeline. The silence check passed unchanged on retry. The script now allows the monitor to drain, waits for the main window to settle and reads complete pipeline output. The completed Debug pass needed a second click on Import MIDI, now covered by a bounded retry.
-- opencode2 reviewed note editing, MIDI export, song publication and the UI. Follow-up fixes cover the swung MIDI endpoint, inherited expression on extended notes, consistent scene reads, keyboard selection and shortcut hints. The reported MIDI mapping race was ruled out by checking its message-thread consumers. Stop already disarms external sync. See the [release](https://github.com/wiiii653/free-birth/releases/tag/0.11.0) for platform results and signed assets.
+- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Ran `cmake --build <dir> -j3` and `ctest --test-dir <dir> -V --output-on-failure` for Release, Debug and engine-only Debug with AddressSanitizer and UndefinedBehaviorSanitizer. All passed 98 cases, 89,875 assertions and the render probe. New tests cover four-voice sums at three rates, independent gates, stealing, stale releases, history, chord collisions, invalid schemas, overlapping unisons and full MIDI columns.
+- Ryzen 7 5800X3D, offline Release, both synths playing four layered voices. With concurrent build and test work, 31 of 4,608 blocks exceeded budget, including six at 48 kHz and 128 frames. Repeating `build/engine_profile` alone gave 314 µs p99 at that setting and zero late blocks across all nine settings. Neither run detected heap or mutex calls. The probe uses no audio device or driver. See [measurement limits](docs/RELEASE.md).
+- Compiled [song-run.cpp](tests/integration/song-run.cpp) against the Release engine. The internal and simulated MIDI clocks each completed 86,400,000 frames with 16,440 steps at 48 kHz, 128 frames, 137 BPM and 64% swing. The two 0.11 demos reproduced their previous WAV files byte for byte. Both new demo projects, kits, samples and exports matched across two runs. The Linux app reproduced the Glass Arcade WAV and MIDI from the pack.
+- Ran [linux-smoke.sh](tests/integration/linux-smoke.sh) with both Release and Debug, Xvfb and ALSA Pulse at 44.1 kHz and 512 frames feeding a 48 kHz virtual PipeWire sink. Built a chord, checked undo and redo, transposed one inner note, saved, reopened, then recorded four keys in another bank. The workflow also covers recovery, stems, sample projects, kit exchange and MIDI.
+- opencode2 reviewed the engine, file handling, history and UI. Fixed mode-change releases, clock counter rollback, take undo across modes, MIDI import reporting, accessibility names and keyboard focus. Opening the roll already finishes a Keys take through the view transition, now covered by the desktop test. A follow-up review found no remaining blocker in the reviewed paths. See the [release](https://github.com/wiiii653/free-birth/releases/tag/0.12.0) for platform results and signed assets.
 
 ## Partial
 
-The two synths are monophonic. A sustained note uses per-step slides. A running pattern can play steps already scheduled before an edit. Ghost shows step indices even when rates differ. The dry preview, project load and recovery run on the message thread. Slow storage can delay interaction. Move the FreeBirth Samples folder with each sample project.
+Four voices share a patch, bank and mixer channel. MIDI unisons share a final release. Mode changes sit outside undo. A running pattern can play steps already scheduled before an edit. Preview, project load and recovery run on the message thread. Move FreeBirth Samples with each sample project.
 
-Physical listening, hardware MIDI, sustained hardware runs, screen readers and interactive Windows and macOS testing remain unverified. Small windows reduce target size. JUCE may lock or grow buffers before application dispatch. Its device test signal bypasses master mute.
+Physical listening, sustained hardware runs, hardware MIDI, screen readers and interactive Windows and macOS testing remain unverified. Small windows reduce target size. JUCE may lock or grow buffers before application dispatch. Its device test signal bypasses master mute.
 
 ## Blocked
 
@@ -27,4 +26,4 @@ Native publisher signing, Apple notarization and public name clearance remain op
 
 ## Not started
 
-Next validation work is hands-on testing with assistive technology and physical interfaces. Polyphonic sequencing, live MIDI output and streaming long samples are future work.
+Next validation work is hands-on testing of polyphony with physical interfaces and assistive technology. Live MIDI output and streaming long samples are future work.

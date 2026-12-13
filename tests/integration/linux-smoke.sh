@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 180 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 240 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -639,7 +639,7 @@ xdotool key p
 sleep .35
 click 1096 226
 sleep .25
-xdotool mousemove --window "$win" 126 366 mousedown 1 sleep .12 mousemove --window "$win" 240 366 sleep .18 mouseup 1
+xdotool mousemove --window "$win" 126 380 mousedown 1 sleep .12 mousemove --window "$win" 240 380 sleep .18 mouseup 1
 sleep .3
 xdotool key shift+Up ctrl+d ctrl+z ctrl+shift+z ctrl+c
 sleep .3
@@ -681,6 +681,59 @@ print('Roll draw, transpose, repeat, undo, paste and 23-step scene reorder passe
 END
 xdotool windowfocus "$win" key ctrl+o
 choose_file 'Open project' "$tmp/Roll.rbnext"
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+launch
+# Build and edit a sustained chord, then record four live keys into another bank.
+xdotool windowfocus "$win" key ctrl+n
+sleep .5
+xdotool key p
+sleep .35
+xdotool mousemove --window "$win" 125 380 mousedown 1 sleep .12 mousemove --window "$win" 240 380 sleep .2 mouseup 1
+sleep .3
+click 840 223
+sleep .3
+xdotool key ctrl+z ctrl+shift+z k Up
+sleep .3
+click 678 557
+sleep .4
+xdotool key ctrl+shift+s
+choose_file 'Save project' "$tmp/Chord.rbnext"
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$tmp/Chord.rbnext"
+xdotool windowfocus "$win" key r
+sleep .35
+click 1096 226
+click 480 192
+click 260 191
+sleep .26
+xdotool keydown a keydown d keydown g keydown j
+sleep .36
+xdotool keyup a keyup d keyup g keyup j
+sleep .2
+xdotool key p
+sleep .25
+xdotool key space
+sleep .3
+xdotool key ctrl+shift+s
+choose_file 'Save project' "$tmp/Take.rbnext"
+python3 - "$tmp" <<'PY'
+import json,sys
+from pathlib import Path
+folder=Path(sys.argv[1])
+d=json.loads((folder/'Chord.rbnext').read_bytes())
+take=json.loads((folder/'Take.rbnext').read_bytes())
+assert d['schemaVersion']==7 and d['patterns'][0]['voicing']==1
+a,b=take['patterns'][0]['banks'][:2]
+assert a==d['patterns'][0]['banks'][0]
+assert [lane[0][0] for lane in a['lanes'][:3]]==[36,40,43]
+assert all([s[5] for s in lane[:3]]==[True,True,False] for lane in a['lanes'][:3])
+notes=[[s[0] for s in lane if s[3]] for lane in b['lanes']]
+assert [v[0] for v in notes if v]==[36,40,43,47], notes
+print('Chord creation, independent edit, save, reopen and four-key take passed',notes)
+PY
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=

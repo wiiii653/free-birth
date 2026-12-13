@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "sequencer/Harmony.h"
 #include <algorithm>
 #include <vector>
 
@@ -7,7 +8,9 @@ using namespace juce;
 namespace {
 const Colour mint{0xff63ebc1}, amber{0xffffb24f}, violet{0xffb7a4ff}, graphite{0xff202328},
     dim{0xffbac4cd}, bright{0xfff0f3f5}, rim{0xff414853}, ink{0xff101316};
-constexpr int left = 80, width = 800, top = 24, rows = 18, height = 14, lane = top + rows * height;
+constexpr int left = 80, width = 800, top = 24, rows = 16, height = 13, lane = top + rows * height;
+constexpr int baseline = lane + 43;
+const Colour colours[]{mint,Colour{0xff77caff},Colour{0xffffbb72},Colour{0xffed91c3}};
 constexpr const char* names[]{"Velocity", "End gate", "Chance", "Shift", "Ratchets"};
 String noteName(int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); }
 int yOf(int n, int bottom) { return lane - (n - bottom + 1) * height; }
@@ -36,7 +39,7 @@ void Panel::showRoll(bool visible) {
 RollView::RollView(Panel& parent) : panel(parent) {
     setOpaque(true);
     addAndMakeVisible(grid);
-    grid.setBounds(12, 49, 896, 324);
+    grid.setBounds(12, 86, 896, baseline+5);
     grid.setWantsKeyboardFocus(true);
     grid.setDescription("Brackets navigate. Q toggles selection. G clears selection. Enter draws. "
                         "Arrows move. Shift and left or right resize. Delete erases.");
@@ -44,12 +47,14 @@ RollView::RollView(Panel& parent) : panel(parent) {
         b.setButtonText(title);
         panel.addButton(b, {x,y,w,30}, c);
         addAndMakeVisible(b);
+        b.setName(help);
         b.setTitle(help);
         b.setTooltip(help);
     };
     auto combo = [&](ComboBox& b, int x, int y, int w, String title, int id) {
         addAndMakeVisible(b);
         b.setBounds(x,y,w,30);
+        b.setName(title);
         b.setTitle(title);
         b.setTooltip(title);
         b.setColour(ComboBox::backgroundColourId, ink);
@@ -83,8 +88,32 @@ RollView::RollView(Panel& parent) : panel(parent) {
     undo.onClick = [this] { history(false); };
     redo.onClick = [this] { history(true); };
     close.onClick = [this] { panel.showRoll(false); };
-    button(down,12,49,39,"-8","Scroll down one octave");
-    button(up,52,49,39,"+8","Scroll up one octave");
+    button(poly,12,48,107,"Mono","Toggle four-voice mode. Mono keeps voices two to four stored.",violet);
+    poly.onClick = [this] {
+        const auto mask = data.selected;
+        const int previous = voice;
+        panel.togglePoly();
+        if (previous == voice) { data.selected = mask; update(); }
+    };
+    for (int i = 0; i < Poly::count; ++i) {
+        button(voices[i],129+80*i,48,76,"Voice " + String(i+1),
+               "Edit voice " + String(i+1) + " (J / K to cycle)",colours[i]);
+        voices[i].onClick = [this,i] { selectVoice(i); focusEditor(); };
+    }
+    for (auto& chord : Harmony::shapes) shape.addItem(chord.name,shape.getNumItems()+1);
+    combo(shape,459,48,156,"Chord shape above selected notes",2);
+    inversion.addItemList({"Root","1st inv.","2nd inv."},1);
+    combo(inversion,620,48,115,"Chord inversion",1);
+    shape.onChange = [this] {
+        const bool available = shape.getSelectedId() <= 9;
+        if (!available) inversion.setSelectedId(1,dontSendNotification);
+        inversion.setEnabled(available);
+    };
+    button(build,741,48,165,"Build chord","Harmonize selected notes in free voices. Enables Poly.",mint);
+    build.setColour(TextButton::buttonColourId,Colour{0xff246457});
+    build.onClick = [this] { harmonize(); };
+    button(down,12,86,39,"-8","Scroll down one octave");
+    button(up,52,86,39,"+8","Scroll up one octave");
     down.setSize(39,23);
     up.setSize(39,23);
     down.onClick = [this] { bottom = low(bottom - 12); grid.repaint(); };
@@ -97,7 +126,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
     button(accent,381,380,80,"Accent","Toggle accent (A)",amber);
     button(slide,465,380,67,"Slide","Toggle outgoing slide (S)",violet);
     button(quantize,536,380,88,"Quantize","Reset selected step shifts to the grid");
-    button(hear,628,380,61,"Hear","Preview the cursor pitch while stopped");
+    button(hear,628,380,61,"Hear","Hear the notes at this step while stopped");
     all.onClick = [this] { data.range(0,data.length-1); update(); };
     copy.onClick = [this] { clipboard = data; update(); report("Selection copied"); };
     paste.onClick = [this] { insert(false); };
@@ -106,9 +135,10 @@ RollView::RollView(Panel& parent) : panel(parent) {
     accent.onClick = [this] { data.toggle(false); publish(); };
     slide.onClick = [this] { data.toggle(true); publish(); };
     quantize.onClick = [this] { data.change(Roll::Field::shift,0); publish(); };
-    hear.onClick = [this] { preview(pencil); };
+    hear.onClick = [this] { preview(pencil,true); };
     addAndMakeVisible(status);
     status.setBounds(693,378,218,34);
+    status.setName("Piano roll selection and edit status");
     status.setJustificationType(Justification::centredRight);
     status.setColour(Label::textColourId,mint);
     constexpr int mins[]{1,1,0,-12,1}, maxes[]{127,100,100,12,4};
@@ -137,7 +167,12 @@ void RollView::paint(Graphics& g) {
         g.drawText(i < 5 ? names[i] : "Loop length",17+153*i,420,145,22,Justification::centredLeft);
 }
 
-void RollView::report(String text) { status.setText(text,dontSendNotification); }
+void RollView::report(String text) {
+    if (status.getText() == text) return;
+    status.setText(text,dontSendNotification);
+    if (auto* handler = status.getAccessibilityHandler())
+        handler->notifyAccessibilityEvent(AccessibilityEvent::valueChanged);
+}
 
 void RollView::focus(int step, int note) {
     cursor = std::clamp(step,0,data.length-1);
@@ -146,16 +181,46 @@ void RollView::focus(int step, int note) {
     offset = cursor / columns() * columns();
 }
 
+void RollView::selectVoice(int row) {
+    if (row < 0 || row >= panel.bass().voices() || drag != Drag::none) return;
+    voice = row;
+    data.steps = panel.editor().copyVoice(row);
+    data.select(cursor);
+    if (data.on(cursor)) focus(cursor,data.steps[cursor].note);
+    update();
+}
+
+void RollView::harmonize() {
+    auto parts = panel.editor().parts();
+    const auto result = Harmony::build(parts,data,voice,shape.getSelectedId()-1,inversion.getSelectedId()-1);
+    if (result == Harmony::empty) return report("Select notes first");
+    if (result == Harmony::outside) return report("Outside pitch range");
+    if (result == Harmony::occupied) return report("Voice already in use");
+    const auto mask = data.selected;
+    if (panel.bass().voices() == 1) panel.togglePoly();
+    panel.editor().pasteParts(parts);
+    sync();
+    data.selected = mask;
+    update();
+    report(shape.getText() + " added");
+    focusEditor();
+}
+
 void RollView::sync() {
     drag = Drag::none;
-    data.steps = panel.editor().copy();
+    if (track != panel.track || voice >= panel.bass().voices()) voice = 0;
+    track = panel.track;
+    data.steps = panel.editor().copyVoice(voice);
     data.length = panel.device.engine.tracks[panel.track].steps();
     length.setSelectedId(data.length,dontSendNotification);
     const int i = std::min(panel.selected,data.length-1);
     int lowest = data.steps[i].note, highest = lowest;
-    for (int j = 0; j < data.length; ++j) if (data.on(j)) {
-        lowest = std::min(lowest,data.steps[j].note);
-        highest = std::max(highest,data.steps[j].note);
+    for (int r = 0; r < panel.bass().voices(); ++r) {
+        auto steps = panel.editor().copyVoice(r);
+        for (int j = 0; j < data.length; ++j) if (steps[j].enabled) {
+            lowest = std::min(lowest,steps[j].note);
+            highest = std::max(highest,steps[j].note);
+        }
     }
     if (highest-lowest < rows) bottom = low(lowest-(rows-1-highest+lowest)/2);
     focus(i,data.steps[i].note);
@@ -178,6 +243,14 @@ void RollView::leave() {
 void RollView::update() {
     int i = data.first();
     const bool any = i >= 0;
+    const bool expanded = panel.bass().voices() > 1;
+    poly.setToggleState(expanded,dontSendNotification);
+    poly.setButtonText(expanded ? "Poly   /   4" : "Mono");
+    for (int r = 0; r < Poly::count; ++r) {
+        voices[r].setEnabled(expanded || r == 0);
+        voices[r].setToggleState(voice == r,dontSendNotification);
+    }
+    build.setEnabled(any);
     for (auto* b : {&copy,&duplicate,&erase,&accent,&slide,&quantize,&tune}) b->setEnabled(any);
     paste.setEnabled(clipboard.selected.any());
     undo.setEnabled(panel.editor().canUndo());
@@ -191,15 +264,15 @@ void RollView::update() {
         controls[j].setEnabled(any);
         controls[j].setValue(values[j],dontSendNotification);
     }
-    const auto info = String("Step ") + String(cursor+1) + "   " + noteName(pencil)
+    const auto info = "V" + String(voice+1) + "  Step " + String(cursor+1) + "  " + noteName(pencil)
         + (any ? "   /   " + String(int(data.selected.count())) + " selected" : "   /   cursor");
     report(info);
-    grid.setTitle("Piano roll. " + info + ". Arrows move, Enter draws, Delete erases.");
+    grid.setTitle("Piano roll. Voice " + String(voice+1) + ". " + info + ". Arrows move, Enter draws, Delete erases.");
     grid.repaint();
 }
 
 void RollView::publish() {
-    panel.editor().paste(data.steps);
+    panel.editor().pasteVoice(voice,data.steps);
     if (data.selected[cursor]) {
         pencil = data.steps[cursor].note;
         if (pencil < bottom || pencil >= bottom+rows) bottom = low(pencil-7);
@@ -251,17 +324,28 @@ void RollView::poll() {
     }
 }
 
-void RollView::preview(int note) {
+void RollView::preview(int note, bool chord) {
     auto& engine = panel.device.engine;
     if (engine.playing() || !panel.device.ready()) return report("Stop with audio ready");
-    acid::Voice voice;
-    voice.prepare(48000,panel.bass().synth.read());
-    voice.trigger({note,105,100,true});
     std::vector<float> pcm(12000);
-    for (int i = 0; i < 12000; ++i) {
-        if (i == 8800) voice.release();
-        pcm[i] = std::clamp(voice.next(),-1.f,1.f) * std::min(1.f,(12000-i)/200.f);
+    auto render = [&](Step step, float gain) {
+        acid::Voice synth;
+        synth.prepare(48000,panel.bass().synth.read());
+        synth.trigger(step);
+        for (int i = 0; i < 12000; ++i) {
+            if (i == 8800) synth.release();
+            pcm[i] += gain*synth.next()*std::min(1.f,(12000-i)/200.f);
+        }
+    };
+    bool played = false;
+    if (chord) for (int r = 0; r < panel.bass().voices(); ++r) {
+        const auto step = panel.bass().lane(r).get(cursor);
+        if (!step.enabled) continue;
+        render(step,panel.bass().voices() > 1 ? 0.5f : 1.f);
+        played = true;
     }
+    if (!played) render({note,105,100,true},1.f);
+    for (auto& sample : pcm) sample = std::clamp(sample,-1.f,1.f);
     engine.listen.play(drums::Sample::create("Roll",48000,std::move(pcm)));
 }
 
@@ -285,7 +369,8 @@ void RollView::Grid::paint(Graphics& g) {
     }
     const auto& engine = v.panel.device.engine;
     const int other = 1-v.panel.track;
-    auto draw = [&](const Roll& source, bool ghost) {
+    auto draw = [&](const Roll& source, int row) {
+        const bool ghost = row < 0;
         for (int i = 0; i < source.length; ++i) {
             if (!source.on(i)) continue;
             const auto& s = source.steps[i];
@@ -293,14 +378,14 @@ void RollView::Grid::paint(Graphics& g) {
             const int y = yOf(s.note,v.bottom);
             const int x = xOf(i)+1;
             const int w = xOf(end)-x + std::max(5,(xOf(end+1)-xOf(end))*source.steps[end].gate/100)-1;
-            const auto colour = source.selected[i] ? violet : mint;
+            const auto colour = source.selected[i] ? violet : colours[ghost ? 0 : row];
             if (y >= top && y < lane) {
                 Rectangle<int> rect{x,y+1,w,height-2};
                 if (ghost) {
                     g.setColour(violet.withAlpha(0.55f));
                     g.drawRect(rect);
                 } else {
-                    g.setColour(colour.withAlpha(0.58f+s.velocity/310.f));
+                    g.setColour(colour.withAlpha(row == v.voice ? 0.58f+s.velocity/310.f : 0.68f));
                     g.fillRoundedRectangle(rect.toFloat(),2.f);
                     g.setColour(ink);
                     if (w >= 27) g.drawText(noteName(s.note),x+3,y,w-3,height,Justification::centredLeft);
@@ -312,11 +397,11 @@ void RollView::Grid::paint(Graphics& g) {
                     }
                 }
             }
-            if (!ghost) {
+            if (row == v.voice) {
                 g.setColour(colour);
                 for (int j = i; j <= end; ++j) {
                     int h = std::max(2,source.steps[j].velocity*39/127);
-                    g.fillRect(xOf(j)+3,319-h,xOf(j+1)-xOf(j)-6,h);
+                    g.fillRect(xOf(j)+3,baseline-h,xOf(j+1)-xOf(j)-6,h);
                 }
             }
             i = end;
@@ -332,10 +417,10 @@ void RollView::Grid::paint(Graphics& g) {
             g.fillRect(x,top,w,lane-top);
         }
         g.setColour(i%4 == 0 ? rim.brighter(.22f) : rim.withAlpha(.48f));
-        g.drawVerticalLine(x,0,320);
+        g.drawVerticalLine(x,0,baseline+1);
         if (i == v.playing) {
             g.setColour(amber.withAlpha(.23f));
-            g.fillRect(x,0,w,320);
+            g.fillRect(x,0,w,baseline+1);
             g.setColour(amber);
             g.fillRect(x,0,w,3);
         }
@@ -346,10 +431,18 @@ void RollView::Grid::paint(Graphics& g) {
     if (v.ghost.getToggleState()) {
         Roll guide;
         guide.length = engine.tracks[other].steps();
-        for (int i = 0; i < guide.length; ++i) guide.steps[i] = engine.bass[other].pattern.get(i);
-        draw(guide,true);
+        for (int r = 0; r < engine.bass[other].voices(); ++r) {
+            for (int i = 0; i < guide.length; ++i) guide.steps[i] = engine.bass[other].lane(r).get(i);
+            draw(guide,-1);
+        }
     }
-    draw(data,false);
+    for (int r = 0; r < v.panel.bass().voices(); ++r) if (r != v.voice) {
+        Roll part;
+        part.length = data.length;
+        part.steps = v.panel.editor().copyVoice(r);
+        draw(part,r);
+    }
+    draw(data,v.voice);
     g.setColour(bright);
     g.drawRect(xOf(v.cursor),yOf(v.pencil,v.bottom),xOf(v.cursor+1)-xOf(v.cursor),height);
 }
@@ -372,6 +465,7 @@ void RollView::Grid::mouseDown(const MouseEvent& e) {
     }
     const int i = v.offset+(e.x-left)*v.columns()/width;
     if (e.x >= left+width || !d.valid(i)) return v.report("Outside loop length");
+    const int oldCursor = v.cursor;
     v.origin = i;
     v.pitch = n;
     v.cursor = i;
@@ -385,6 +479,23 @@ void RollView::Grid::mouseDown(const MouseEvent& e) {
         v.drag = Drag::velocity;
         d.selected.reset();
         return v.point(e.x,e.y);
+    }
+    if (v.panel.bass().voices() > 1 && !e.mods.isShiftDown() && (!d.on(i) || d.steps[i].note != n)) {
+        int hit = -1, available = d.on(i) ? -1 : v.voice;
+        for (int r = 0; r < Poly::count; ++r) {
+            const auto s = v.panel.bass().lane(r).get(i);
+            if (s.enabled && s.note == n) hit = r;
+            if (!s.enabled && available < 0) available = r;
+        }
+        if (hit >= 0) {
+            v.selectVoice(hit);
+            if (e.mods.isCommandDown()) { v.panel.selectStep(i); return; }
+        } else if (e.mods.isPopupMenu() || e.mods.isCommandDown() || available < 0) {
+            v.cursor = oldCursor;
+            if (available < 0) v.report("All four voices in use");
+            return;
+        }
+        else if (available != v.voice) v.selectVoice(available);
     }
     if (e.mods.isPopupMenu()) {
         if (d.on(i) && d.steps[i].note == n) { d.select(i); d.erase(); v.publish(); }
@@ -430,7 +541,7 @@ void RollView::point(int x, int y) {
     int note = bottom+(lane-1-std::clamp(y,top,lane-1))/height;
     if (drag == Drag::velocity) {
         if (data.on(i)) {
-            data.steps[i].velocity = std::clamp((319-y)*127/39,1,127);
+            data.steps[i].velocity = std::clamp((baseline-y)*127/39,1,127);
             data.select(i);
             cursor = i;
             pencil = data.steps[i].note;
@@ -450,7 +561,7 @@ void RollView::point(int x, int y) {
         }
         if (!validDrag && drag == Drag::draw) {
             data = before;
-            data.steps[origin] = panel.editor().copy()[origin];
+            data.steps[origin] = panel.editor().copyVoice(voice)[origin];
             data.selected.reset();
         }
         if (data.on(cursor)) pencil = data.steps[cursor].note;
@@ -474,6 +585,13 @@ bool RollView::shortcut(const KeyPress& k) {
     const auto mods = k.getModifiers();
     const auto letter = CharacterFunctions::toUpperCase(juce_wchar(k.getKeyCode()));
     if (mods.isAltDown()) return false;
+    if (!mods.isCommandDown() && !grid.hasKeyboardFocus(false)) return false;
+    if (!mods.isAnyModifierKeyDown() && (letter == 'J' || letter == 'K')) {
+        const int count = panel.bass().voices();
+        selectVoice((voice + (letter == 'J' ? count-1 : 1)) % count);
+        focusEditor();
+        return true;
+    }
     if (mods.isCommandDown()) {
         if (letter == 'Z') history(mods.isShiftDown());
         else if (letter == 'A') all.onClick();
@@ -486,7 +604,6 @@ bool RollView::shortcut(const KeyPress& k) {
     if (letter == 'A') accent.onClick();
     else if (letter == 'S') slide.onClick();
     else if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) erase.onClick();
-    else if (!grid.hasKeyboardFocus(false)) return false;
     else if (k.isKeyCode('[') || k.isKeyCode(']')) {
         const int i = std::clamp(cursor+(k.isKeyCode('[') ? -1 : 1),0,data.length-1);
         focus(i,data.on(i) ? data.steps[i].note : pencil);

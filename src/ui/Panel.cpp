@@ -116,7 +116,7 @@ void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
 }
 
 Panel::Panel(Device& d) : device(d),
-    editors{PatternEditor(d.engine.bass[0].pattern), PatternEditor(d.engine.bass[1].pattern)} {
+    editors{PatternEditor(d.engine.bass[0]), PatternEditor(d.engine.bass[1])} {
     setTitle("FreeBirth groovebox");
     setSize(1260, 726);
     setOpaque(true);
@@ -174,6 +174,9 @@ Panel::Panel(Device& d) : device(d),
     rollButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
     rollButton.setTooltip("Edit notes in the piano roll (P)");
     rollButton.onClick = [this] { showRoll(true); };
+    addButton(polyButton,{478,168,127,33},lilac);
+    polyButton.setTooltip("Enable four independent voices. Mono keeps the other voices stored.");
+    polyButton.onClick = [this] { togglePoly(); };
     setupTracks();
     setupWorkspace();
     setupStepTools();
@@ -217,6 +220,25 @@ void Panel::setupTracks() {
     selectTrack(0);
 }
 
+void Panel::togglePoly() {
+    if (isKit() || playingView->inTake()) return;
+    device.engine.player.cancel();
+    bass().toggle();
+    syncPoly();
+    syncWorkspace();
+    if (roll->isVisible()) roll->sync();
+    if (playingView->isVisible()) playingView->sync();
+    refreshEditor();
+}
+
+void Panel::syncPoly() {
+    polyButton.setVisible(!isKit());
+    if (isKit()) return;
+    const bool expanded = bass().voices() > 1;
+    polyButton.setToggleState(expanded,dontSendNotification);
+    polyButton.setButtonText(expanded ? "Poly   /   4" : "Mono");
+}
+
 void Panel::selectTrack(int i, bool stay) {
     const bool rolling = roll && roll->isVisible() && i < 2;
     const bool sampling = sampler && sampler->isVisible() && i >= 2;
@@ -240,6 +262,7 @@ void Panel::selectTrack(int i, bool stay) {
             b->setVisible(!isKit());
     for (auto* s : {&note, &gate, &velocity})
         s->setVisible(!isKit());
+    syncPoly();
     rollButton.setVisible(!isKit());
     sampleButton.setVisible(isKit());
     saw.setVisible(!isKit());
@@ -247,7 +270,7 @@ void Panel::selectTrack(int i, bool stay) {
     for (auto* b : {&undo, &redo, &clear, &restore})
         b->setTopLeftPosition(b->getX(), isKit() ? 169 : 363);
     length.setValue(device.engine.tracks[track].steps(), dontSendNotification);
-    clear.setTooltip(isKit() ? "Clear the selected drum row." : "Clear this bassline.");
+    clear.setTooltip(isKit() ? "Clear the selected drum row." : "Clear voice one. Use the piano roll to edit the other voices.");
     restore.setTooltip(isKit() ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");
     if (!isKit()) {
         selected = selections[track];
@@ -621,7 +644,7 @@ void Panel::paint(Graphics& g) {
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
     if (roll->isVisible()) {
-        label(g, "Drag to draw or move. Drag the right edge to resize. Shift selects. Right-click erases.", 24, 653, 676, 32, 15, dim);
+        label(g, "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases.", 24, 653, 676, 32, 15, dim);
     } else if (sampler->isVisible()) {
         label(g, "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps.", 24, 653, 676, 32, 15, dim);
     } else if (playingView->isVisible()) {
@@ -655,12 +678,12 @@ void Panel::paint(Graphics& g) {
     }
     label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);
     if (monitor.getToggleState())
-        label(g, "Reference tone active", 479, 170, 189, 30, 16, amber, Justification::centredRight);
+        label(g, "440 Hz", 610, 170, 64, 30, 15, amber, Justification::centred);
     for (int i = 0; i < acid::square; ++i)
         label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);
 
     box(g, {20, 354, 920, 294}, surface, rim);
-    label(g, "PATTERN", 40, 364, 95, 30, 17, bright);
+    label(g, bass().voices() > 1 ? "VOICE 1" : "PATTERN", 40, 364, 95, 30, 17, bright);
     constexpr const char* divisions[]{"1/16", "1/8", "1/16T", "1/32"};
     label(g, String(current.steps()) + " steps   /   " + divisions[jlimit(0, 3, current.resolution.load())], 142, 364, 210, 30, 15, dim);
     label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);

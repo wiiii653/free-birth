@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 · Four-voice synths and chord editing
+
+- Play and record up to four notes on each synth. Each note has its own gate, slide, filter and step settings. Mono remains the default.
+- In the piano roll, select a voice with J or K. Turn a note or phrase into a chord with 12 shapes, preview the result and undo it in one edit.
+- Exchange chords over MIDI files. Expanded synths use schema 7. Returning to Mono preserves the other voices. Existing mono sessions keep their format.
+- Try Glass Arcade and Violet Hour in the demo pack.
+
 ## 0.11.0 · Piano roll and song editing
 
 - Press P to edit either acid part. Draw sustained notes, drag a selection, transpose, resize, repeat and copy phrases between banks. Use scale highlighting, Snap, Ghost and Follow. Edit velocity, end gate, chance, timing, ratchets, accent and slide.

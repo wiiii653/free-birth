@@ -105,9 +105,12 @@ Json encode(const Project& p) {
             tones.push_back(Json::array({t.pitch, t.decay, t.level, t.trim, t.reverse}));
         j["instruments"]["kits"].push_back(std::move(tones));
     }
+    const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
+    if (expanded) j["schemaVersion"] = 7;
     for (const auto& t : p.tracks) {
         j["mixer"]["tracks"].push_back({{"gainDb", t.gain}, {"pan", t.pan}, {"mute", t.mute}, {"solo", t.solo}});
         Json track = {{"selected", t.selected}, {"resolution", t.resolution}};
+        if (expanded) track["voicing"] = t.voicing;
         for (const auto& bank : t.banks) {
             Json slot = {{"length", bank.length}};
             for (const auto& lane : bank.lanes) {
@@ -125,7 +128,8 @@ Json encode(const Project& p) {
 }
 
 Project decode(const Json& j) {
-    const bool sampler = j.at("schemaVersion") == 6;
+    const bool expanded = j.at("schemaVersion") == 7;
+    const bool sampler = expanded || j.at("schemaVersion") == 6;
     const bool sound = sampler || j.at("schemaVersion") == 5;
     const bool live = sound || j.at("schemaVersion") == 4;
     const bool legacy = j.at("schemaVersion") == 1;
@@ -138,7 +142,7 @@ Project decode(const Json& j) {
     Project p;
     const auto& refs = j.at("assetReferences");
     if (sampler) {
-        check(!refs.empty(), "Sample project needs assignments.");
+        check(expanded || !refs.empty(), "Sample project needs assignments.");
         readReferences(refs, p.samples.data(), 2);
     } else check(refs == Json::array(), "Unexpected assets in legacy project.");
     for (auto& patch : p.synths)
@@ -241,6 +245,7 @@ Project decode(const Json& j) {
         t.mute = m.at("mute").get<bool>();
         t.solo = m.at("solo").get<bool>();
         const auto& pat = j.at("patterns")[i];
+        if (expanded) t.voicing = number(pat.at("voicing"),0,i < 2 ? Poly::solo : Poly::mono);
         if (live) t.resolution = number(pat.at("resolution"), 0, 3);
         t.selected = number(pat.at("selected"), 0, Pattern::slots - 1);
         const auto& banks = pat.at("banks");
@@ -249,7 +254,7 @@ Project decode(const Json& j) {
             auto& bank = t.banks[b];
             bank.length = number(banks[b].at("length"), 1, Pattern::capacity);
             const auto& lanes = banks[b].at("lanes");
-            arraySize(lanes, laneCounts[i]);
+            arraySize(lanes, t.voicing ? Poly::count : laneCounts[i]);
             for (const auto& lane : lanes) {
                 arraySize(lane, Pattern::capacity);
                 auto& row = bank.lanes.emplace_back();
@@ -298,6 +303,7 @@ Project Project::capture(const Engine& e) {
     for (int i = 0; i < 4; ++i) {
         const auto& t = e.tracks[i];
         auto& c = p.tracks[i];
+        c.voicing = i < 2 ? e.bass[i].mode.load() : Poly::mono;
         c.selected = t.selected();
         c.resolution = t.resolution.load();
         c.gain = t.gain.load();
@@ -307,9 +313,10 @@ Project Project::capture(const Engine& e) {
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = c.banks[b];
             bank.length = t.lengths[b].load();
-            bank.lanes.resize(laneCounts[i]);
-            for (int k = 0; k < laneCounts[i]; ++k) {
-                const auto& pattern = i < 2 ? e.bass[i].pattern : e.kits[i - 2].lanes[k].pattern;
+            const int count = c.voicing ? Poly::count : laneCounts[i];
+            bank.lanes.resize(count);
+            for (int k = 0; k < count; ++k) {
+                const auto& pattern = i < 2 ? e.bass[i].lane(k) : e.kits[i - 2].lanes[k].pattern;
                 for (int s = 0; s < Pattern::capacity; ++s)
                     bank.lanes[k][s] = pattern.get(s, b);
             }
@@ -323,9 +330,11 @@ void Project::apply(Engine& e) const {
         check(kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
     for (int i = 0; i < 4; ++i) {
         check(tracks[i].selected >= 0 && tracks[i].selected < Pattern::slots, "Invalid selected bank.");
+        const int mode = tracks[i].voicing;
+        check(mode >= 0 && mode <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
         for (auto& bank : tracks[i].banks) {
             check(bank.length >= 1 && bank.length <= Pattern::capacity, "Invalid pattern length.");
-            check(bank.lanes.size() == size_t(laneCounts[i]), "Incomplete bank.");
+            check(bank.lanes.size() == size_t(mode ? Poly::count : laneCounts[i]), "Incomplete bank.");
         }
     }
     e.stop();
@@ -347,6 +356,7 @@ void Project::apply(Engine& e) const {
     for (int i = 0; i < 4; ++i) {
         const auto& c = tracks[i];
         auto& t = e.tracks[i];
+        if (i < 2) e.bass[i].mode.store(c.voicing);
         e.selectSlot(i, c.selected);
         t.resolution.store(c.resolution);
         t.gain.store(c.gain);
@@ -355,10 +365,11 @@ void Project::apply(Engine& e) const {
         t.solo.store(c.solo);
         for (int b = 0; b < Pattern::slots; ++b) {
             t.lengths[b].store(c.banks[b].length);
-            for (int k = 0; k < laneCounts[i]; ++k) {
-                auto& pattern = i < 2 ? e.bass[i].pattern : e.kits[i - 2].lanes[k].pattern;
+            const auto& lanes = c.banks[b].lanes;
+            for (int k = 0; k < (i < 2 ? Poly::count : laneCounts[i]); ++k) {
+                auto& pattern = i < 2 ? e.bass[i].lane(k) : e.kits[i - 2].lanes[k].pattern;
                 for (int s = 0; s < Pattern::capacity; ++s)
-                    pattern.set(s, c.banks[b].lanes[k][s], b);
+                    pattern.set(s, k < int(lanes.size()) ? lanes[k][s] : Step{}, b);
             }
         }
     }

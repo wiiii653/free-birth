@@ -35,7 +35,12 @@ private:
     bool validDrag = true;
     int origin = 0, pitch = 36, cursor = 0, pencil = 36;
     int offset = 0, bottom = 30, playing = -1;
-    juce::ComboBox root, scale, zoom, length;
+    juce::ComboBox root, scale, zoom, length, shape, inversion;
+    juce::TextButton poly, build;
+    std::array<juce::TextButton,4> voices;
+    int voice = 0, track = -1;
+    void selectVoice(int);
+    void harmonize();
     juce::TextButton tune, ghost, follow, down, up, undo, redo, close;
     juce::TextButton all, copy, paste, duplicate, erase, accent, slide, quantize, hear;
     juce::Label status;
@@ -46,7 +51,7 @@ private:
     void report(juce::String);
     void update();
     void publish();
-    void preview(int note);
+    void preview(int note, bool chord = false);
     void focus(int step, int note);
     void point(int x, int y);
     void applyMove(int dx, int dy);

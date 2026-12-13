@@ -44,7 +44,7 @@ private:
     NoteBank bank;
     std::array<Key, 25> keys;
     std::array<bool, 13> typing{};
-    juce::TextButton record, overdub, count, undo, redo, panic, mode, down, up, ports, read, write;
+    juce::TextButton poly, record, overdub, count, undo, redo, panic, mode, down, up, ports, read, write;
     juce::ComboBox channel, quantize, click;
     juce::Slider velocity, volume, bar;
     juce::Label report;

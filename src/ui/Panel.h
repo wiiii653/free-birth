@@ -33,6 +33,9 @@ private:
     friend class PlayView;
     friend class RollView;
     void showRoll(bool);
+    void togglePoly();
+    void syncPoly();
+    juce::TextButton polyButton{"Mono"};
     juce::TextButton rollButton{"Piano roll   P"};
     std::unique_ptr<RollView> roll;
     friend class Sampler;

@@ -13,6 +13,7 @@ struct Bank {
 };
 
 struct Channel {
+    int voicing = Poly::mono;
     int selected = 0, gain = 0, pan = 0, resolution = 0;
     bool mute = false, solo = false;
     std::array<Bank, Pattern::slots> banks;
