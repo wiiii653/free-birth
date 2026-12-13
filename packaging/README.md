@@ -5,7 +5,7 @@ Use the [Releases page](https://github.com/wiiii653/free-birth/releases) for ver
 With OpenSSH in a POSIX shell, substitute your archive name and run:
 
 ```sh
-file=FreeBirth-0.5.0-Linux-x64.tar.gz
+file=FreeBirth-0.6.0-Linux-x64.tar.gz
 ssh-keygen -Y verify -f allowed_signers -I ognjen -n freebirth-release -s "$file.sig" < "$file"
 ```
 
@@ -14,3 +14,9 @@ The SSH signatures cover the exact archive bytes. They do not confer Windows Aut
 ## Packaging
 
 Build Release in a clean checkout using the standard CMake layout in the [README](../README.md). Run CTest and `python3 packaging/desktop.py` from the root. The script puts an archive in `build/downloads` with the app, notices, build revision and corresponding sources. Only use a fresh build of the same revision with default FetchContent paths. Never put signing keys in the build tree. Verify the archive contents, the embedded revision and tests for each platform before signing locally.
+
+## Building the portable archives
+
+From a clean checkout run the Release build and full CTest suite in `build`, then `python3 packaging/desktop.py` (Python 3.9+). Use a fresh build tree for each revision and the pinned dependency downloads. The script checks the completed profile and CTest log, creates the archive and verifies it before CI upload. From the matching commit you can repeat the check with `python3 packaging/check.py path/to/archive`. This is a build integrity check. Verify the detached SSH signature before opening a downloaded archive.
+
+The internal `MANIFEST.json` records the build host, revision, target and SHA-256 of every other regular file. Source checks compare each project file with its Git blob. Every package includes `profile.csv`, `RELEASE.md`, the application icon, additional notices and offline rebuild instructions. Follow the [release checklist](../docs/RELEASE.md) before publishing.

@@ -12,6 +12,7 @@ public:
     void poll();
     void reset();
     void syncKnobs();
+    void focusEditor() { swing.grabKeyboardFocus(); }
     void history(bool redo);
 private:
     void sync();

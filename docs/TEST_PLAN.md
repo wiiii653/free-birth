@@ -12,7 +12,7 @@ M4 tests six onset offsets on the rational swing grid at 8, 44.1, 48 and 96 kHz,
 
 ## Optional Linux integration test
 
-Requires an X11 build, Xvfb, xauth, evilwm, xdotool, a C compiler and X11 headers, Python 3, ALSA Pulse plugin and a local PulseAudio-compatible server with pactl, parec and null sink support. Run with normal UI scaling. A temporary virtual sink is created and removed. Run on a test desktop with no competing routing changes.
+Requires an X11 build, Xvfb, xauth, evilwm, xdotool, a C compiler and X11 headers, Python 3 with tkinter, ALSA Pulse plugin and a local PulseAudio-compatible server with pactl, parec and null sink support. Run with normal UI scaling. A temporary virtual sink is created and removed. Run on a test desktop with no competing routing changes.
 
 ```sh
 tests/integration/linux-smoke.sh build/FreeBirth_artefacts/Release/FreeBirth
@@ -38,3 +38,9 @@ build/song-run
 The two passes each process 30 minutes at 48 kHz in 128-frame blocks, 137 BPM and 64% swing. Each must produce 16,440 steps, follow the expected scenes, keep rest positions inactive and produce bounded finite samples. The second pass feeds integer MIDI pulse counts at block boundaries. This measures musical time offline. Hardware clock jitter and device underruns require separate tests.
 
 For the input path, connect a virtual MIDI source, select the port, learn channel 3 CC 71 for Acid A gain and send value 100. Verify −8 dB and key 327 in the saved project. Arm Follow clock, send Start followed by 180 clock pulses at 20 ms intervals, observe the transition to the second one-bar scene, then send Stop. Verify that local Stop restores the internal clock and that opening the project does not arm a device.
+
+## Release and accessibility checks
+
+CTest also runs `engine_profile`, which writes `profile.csv` in the build tree. Run the executable without arguments to print the table. The [release guide](RELEASE.md) defines the workload, timing and instrumentation limits. The probe validates its allocation and lock counters with deliberate calls before measuring audio. Any detected heap or mutex calls, missing signal or invalid samples fail the test. Review timing data separately.
+
+The Linux script also shrinks the window, edits tempo by keyboard, selects the snare row, accents its second hit, restores the original window size, reopens Help twice, reads the clipboard on the test display and checks the saved project. Use a private display and an isolated user configuration. Run instances sequentially so the test process owns the recovery lock.

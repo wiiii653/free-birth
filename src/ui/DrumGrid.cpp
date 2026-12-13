@@ -41,6 +41,8 @@ DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
     auto slider = [this](Slider& s, int x, int w, const String& title, int lo, int hi, int initial, const String& unit) {
         addAndMakeVisible(s);
         s.setName(title);
+        s.setTitle(title);
+        s.setWantsKeyboardFocus(true);
         s.setTooltip(title + ". Sound changes apply to the next hit.");
         s.setBounds(x, 392, w, 38);
         s.setSliderStyle(Slider::LinearHorizontal);
@@ -131,7 +133,11 @@ void DrumGrid::refresh() {
         for (int j = 0; j < Clock::steps; ++j) {
             const int index = page() * Clock::steps + j;
             const auto data = kit.lanes[i].pattern.get(index);
-            cells[i][j].setTitle(names[i].getButtonText() + " step " + String(index + 1));
+            const auto state = !data.enabled ? "rest" : data.accent ? "accent" : "hit";
+            cells[i][j].setTitle(names[i].getButtonText() + " step " + String(index + 1) + ", " + state
+                                 + (data.customized() ? ", custom settings" : "")
+                                 + (index < length ? "" : ", outside loop"));
+            cells[i][j].setButtonText(data.enabled && data.accent ? "A" : "");
             cells[i][j].setTooltip(cells[i][j].getTitle() + " - click to toggle, Shift-click to accent.");
             cells[i][j].setAlpha(index < length ? 1.f : 0.4f);
             cells[i][j].setToggleState(data.enabled, dontSendNotification);
@@ -140,6 +146,10 @@ void DrumGrid::refresh() {
     }
     const auto data = kit.lanes[row].pattern.get(step);
     const auto tone = kit.lanes[row].tone();
+    for (auto* s : {&pitch, &decay, &level, &trim, &velocity})
+        s->setTitle(names[row].getButtonText() + " " + s->getName());
+    accent.setTitle(names[row].getButtonText() + " step " + String(step + 1) + " accent");
+    reverse.setTitle(names[row].getButtonText() + " reverse");
     accent.setToggleState(data.enabled && data.accent, dontSendNotification);
     velocity.setValue(data.velocity, dontSendNotification);
     pitch.setValue(tone.pitch, dontSendNotification);

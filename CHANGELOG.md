@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 · Desktop release checks
+
+- Resize the workspace, jump between sections with F6 and edit or reset a focused slider from the keyboard.
+- Press F1 for a shortcut guide and live device diagnostics. Copy the report to the clipboard when troubleshooting.
+- Read explicit On, A and S markers and contextual step labels. Keyboard focus has a distinct double outline.
+- Each desktop package includes a file manifest, a render profile, component notices, an original icon and a release checklist. CI verifies the executable architecture, project sources, license files and checksums before upload.
+- Project schema 3 and the sound engine are unchanged.
+
 ## 0.5.0 · Song and MIDI
 
 - Chain up to 16 scenes, set independent bank references or rests, and repeat each scene for up to eight bars.

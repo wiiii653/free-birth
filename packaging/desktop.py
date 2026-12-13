@@ -1,6 +1,10 @@
 """Bundle the current Git commit, JUCE sources and a tested Release executable."""
 from pathlib import Path
+import json
 import platform
+import sys
+sys.dont_write_bytecode = True
+from check import BUNDLED, check, digest, require, validate_profile
 import re
 import shutil
 import subprocess
@@ -29,6 +33,14 @@ destination = build / "downloads"
 destination.mkdir(exist_ok=True)
 name = f"FreeBirth-{version}-{os_name}-{arch}"
 
+profile = build / "profile.csv"
+validate_profile(profile.read_bytes(), version)
+results = (build / "Testing/Temporary/LastTest.log").read_text(errors="replace")
+for test in ("engine_tests", "engine_profile"):
+    require(re.search(r"Testing: " + test + r"\n(?:(?!Testing: ).)*?Test Passed\.", results, re.S),
+            "Run the complete CTest suite before packaging")
+require(profile.stat().st_mtime >= artifact.stat().st_mtime, "Run CTest after building the desktop app")
+
 with tempfile.TemporaryDirectory() as work:
     package = Path(work) / name
     package.mkdir()
@@ -36,11 +48,17 @@ with tempfile.TemporaryDirectory() as work:
         shutil.copytree(artifact, package / program, symlinks=True)
     else:
         shutil.copy2(artifact, package / program)
-    for notice in ("LICENSE", "NOTICE.md", "README.md", "packaging/AGPL-3.0.txt"):
+    for notice in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "packaging/FreeBirth.svg",
+                   "packaging/AGPL-3.0.txt"):
         shutil.copy2(root / notice, package)
+    notices = package / "notices"
+    notices.mkdir()
+    for filename, rel in BUNDLED.items():
+        shutil.copy2(build / "_deps/juce-src/modules" / rel, notices / filename)
+    shutil.copy2(profile, package)
     source = package / "source"
     source.mkdir()
-    subprocess.run(["git", "archive", "--format=tar.gz", "--prefix=FreeBirth/",
+    subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar.gz", "--prefix=FreeBirth/",
                     "-o", str(source / "FreeBirth.tar.gz"), commit], cwd=root, check=True)
     for dep, license_file in [("juce", "LICENSE.md"), ("doctest", "LICENSE.txt"), ("json", "LICENSE.MIT")]:
         directory = build / "_deps" / (dep + "-src")
@@ -54,7 +72,10 @@ Built from https://github.com/wiiii653/free-birth/commit/{commit}
 Copyright (c) 2026 Ognjen. The combined application is distributed under
 GNU AGPL version 3, without warranty. See AGPL-3.0.txt and NOTICE.md.
 The original FreeBirth code retains its MIT grant. JUCE is unmodified.
-Third-party licenses and notices are included in the dependency source trees.
+See RELEASE.md for checks and limitations. The notices folder contains the
+graphics and compression notices. Full notices are also in the upstream sources.
+MANIFEST.json lists SHA-256 hashes for every other file in this package.
+profile.csv records in-memory engine timing on the build host, without a device.
 
 Launch {program} from the extracted directory. No installer is required.
 This is a community build without Windows publisher signing or Apple notarization.
@@ -66,4 +87,14 @@ cmake -S FreeBirth -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 """, encoding="utf-8")
-    print(shutil.make_archive(str(destination / name), fmt, work, name))
+    manifest = {
+        "commit": commit, "version": version, "target": os_name + "-" + arch,
+        "host": platform.system() + " " + platform.release() + " " + machine,
+        "tests": ["engine_tests", "engine_profile"],
+        "files": {p.relative_to(package).as_posix(): digest(p.read_bytes())
+                  for p in package.rglob("*") if p.is_file()},
+    }
+    (package / "MANIFEST.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    bundle = Path(shutil.make_archive(str(destination / name), fmt, work, name))
+    check(bundle)
+    print(bundle)

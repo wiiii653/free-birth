@@ -13,4 +13,8 @@ The portable engine builds without JUCE using `-DBUILD_APP=OFF`. Project files u
 
 ## Official desktop archives
 
-The combined FreeBirth 0.5.0 desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
+The combined FreeBirth 0.6.0 desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
+
+## Components bundled by JUCE
+
+This software is based in part on the work of the Independent JPEG Group. The desktop packages include the IJG README, PNG and zlib notices, the HarfBuzz copyright and license, and SheenBidi's Apache 2.0 terms and JUCE changes in `notices/`. The full JUCE source tree, including upstream component licenses and change records, is in `source/juce.tar.gz`. FreeBirth does not modify that upstream tree. All third-party components retain their own terms.

@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 115 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 145 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -303,6 +303,60 @@ for stem in stems:
     assert struct.unpack_from('<HHI', header, 20) == (3, 2, 48000)
     assert stem.stat().st_size == 58 + 480000 * 8
 print('Forced shutdown, recovered song, four stereo stems at 480000 frames each')
+PY
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+launch
+# Exercise the keyboard while the UI is scaled down, then read the live device report.
+xdotool windowfocus "$win" key ctrl+minus
+sleep 0.3
+xdotool getwindowgeometry --shell "$win" | grep -q '^WIDTH=1134$'
+xdotool key F6 Return
+sleep 0.2
+xdotool key ctrl+a 1 4 5 F1
+guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | head -1)
+sleep 0.4
+xdotool windowfocus "$guide" key Escape
+sleep 0.35
+xdotool windowfocus "$win"
+sleep 0.3
+xdotool key 3 F6 F6 Down bracketright a
+sleep 0.4
+xdotool key ctrl+0
+sleep 0.5
+xdotool getwindowgeometry --shell "$win" | grep -q '^WIDTH=1260$'
+xdotool key space
+sleep 1
+for i in 1 2; do
+    xdotool windowfocus "$win" key F1
+    guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | head -1)
+    sleep 0.5
+    xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
+    sleep 0.4
+    python3 - <<'PY'
+import tkinter as tk
+root = tk.Tk()
+root.withdraw()
+info = root.clipboard_get()
+print(info)
+assert 'FreeBirth ' in info and 'frames' in info and 'Audio CPU' in info and 'xruns' in info
+root.destroy()
+PY
+    xdotool windowfocus "$guide" key Escape
+    sleep 0.35
+done
+xdotool windowfocus "$win" key space
+sleep .4
+xdotool key ctrl+s
+choose_file 'Save project' "$tmp/keyboard.rbnext"
+python3 - "$tmp/keyboard.rbnext" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d['transport']['bpm']==145
+assert d['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True,True]
+print('Keyboard tempo, drum navigation, accent and scaled workspace passed')
 PY
 "$tmp/close-window" "$win"
 wait "$pid"

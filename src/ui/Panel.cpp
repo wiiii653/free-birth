@@ -95,6 +95,7 @@ void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
                       int low, int high, int initial, const String& unit, bool rotary) {
     addAndMakeVisible(s);
     s.setName(name);
+    s.setTitle(name);
     s.setLookAndFeel(&style);
     s.setSliderStyle(rotary ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
     s.setWantsKeyboardFocus(true);
@@ -116,6 +117,7 @@ void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
 
 Panel::Panel(Device& d) : device(d),
     editors{PatternEditor(d.engine.bass[0].pattern), PatternEditor(d.engine.bass[1].pattern)} {
+    setTitle("FreeBirth groovebox");
     setSize(1260, 726);
     setOpaque(true);
     setWantsKeyboardFocus(true);
@@ -141,7 +143,10 @@ Panel::Panel(Device& d) : device(d),
     addSlider(gain, {578, 101, 250, 32}, "Master gain", Engine::minGain, Engine::maxGain,
               Engine::defaultGain, " dB");
     gain.onValueChange = [this] { device.engine.setGain(roundToInt(gain.getValue())); };
-    addButton(license, {850, 685, 87, 27}, mint);
+    addButton(help, {767, 685, 83, 27}, mint);
+    help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
+    help.onClick = [this] { showGuide(); };
+    addButton(license, {852, 685, 85, 27}, mint);
     license.onClick = [] {
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "FreeBirth " FREEBIRTH_VERSION,
             "Copyright (c) 2026 Ognjen. Original FreeBirth source is MIT licensed.\n\n"
@@ -157,6 +162,7 @@ Panel::Panel(Device& d) : device(d),
     setupStepTools();
     setupRecovery();
     timerCallback();
+    Desktop::getInstance().addFocusChangeListener(this);
     startTimerHz(30);
 }
 
@@ -200,6 +206,7 @@ void Panel::selectTrack(int i) {
     if (!isKit())
         selections[track] = selected;
     track = i;
+    group = -1;
     for (int j = 0; j < 4; ++j)
         tabs[j].setToggleState(track == j, dontSendNotification);
     for (int j = 0; j < 2; ++j)
@@ -278,7 +285,7 @@ void Panel::setupPattern() {
     addButton(restore, {559, 363, 84, 30}, mint);
     undo.setTooltip("Undo the last pattern edit (Ctrl/Cmd + Z).");
     redo.setTooltip("Redo a pattern edit (Ctrl/Cmd + Shift + Z).");
-    clear.setTooltip("Reset the 16 steps to rests. Undo restores your pattern.");
+    clear.setTooltip("Reset this pattern row to rests. Undo restores your pattern.");
     restore.setTooltip("Load the starter pattern. Keep current synth settings.");
     undo.onClick = [this] { editor().undo(); refreshEditor(); };
     redo.onClick = [this] { editor().redo(); refreshEditor(); };
@@ -348,6 +355,15 @@ void Panel::selectStep(int i) {
         const auto data = bass().pattern.get(index);
         for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
             b->setAlpha(index < device.engine.tracks[track].steps() ? 1.f : 0.4f);
+        const auto prefix = tabs[track].getButtonText() + " step " + String(index + 1) + ", ";
+        c.pitch.setTitle(prefix + noteName(data.note) + (data.customized() ? ", custom settings" : "")
+                         + (index < device.engine.tracks[track].steps() ? "" : ", outside loop"));
+        c.on.setTitle(prefix + (data.enabled ? "on" : "rest"));
+        c.accent.setTitle(prefix + (data.accent ? "accent on" : "accent off"));
+        c.slide.setTitle(prefix + (data.slide ? "slide on" : "slide off"));
+        c.on.setButtonText(data.enabled ? "On" : "");
+        c.accent.setButtonText(data.accent ? "A" : "");
+        c.slide.setButtonText(data.slide ? "S" : "");
         c.pitch.setButtonText(noteName(data.note));
         c.pitch.setToggleState(index == i, dontSendNotification);
         c.on.setToggleState(data.enabled, dontSendNotification);
@@ -363,6 +379,7 @@ void Panel::editStep(Step step) {
 }
 
 Panel::~Panel() {
+    Desktop::getInstance().removeFocusChangeListener(this);
     stopTimer();
     timelineView.reset();
     if (recovery != File{}) recoveryLock.exit();
@@ -383,8 +400,31 @@ void Panel::togglePlayback() {
 }
 
 bool Panel::keyPressed(const KeyPress& key) {
+    if (key.isKeyCode(KeyPress::F1Key)) {
+        // Finish dispatch before closing the slider's modal text editor.
+        MessageManager::callAsync([safe = SafePointer<Panel>(this)] {
+            if (!safe) return;
+            auto* focus = Component::getCurrentlyFocusedComponent();
+            if (focus && safe->isParentOf(focus))
+                if (auto* slider = focus->findParentComponentOfClass<Slider>())
+                    slider->hideTextBox(false);
+            if (safe) safe->showGuide();
+        });
+        return true;
+    }
     if (dynamic_cast<TextEditor*>(Component::getCurrentlyFocusedComponent()) != nullptr)
         return false;
+    if (key.isKeyCode(KeyPress::F6Key)) { jump(key.getModifiers().isShiftDown()); return true; }
+    if (auto* slider = dynamic_cast<Slider*>(Component::getCurrentlyFocusedComponent())) {
+        if (key == KeyPress::returnKey && slider->isTextBoxEditable()) {
+            slider->showTextBox();
+            return true;
+        }
+        if (key == KeyPress::backspaceKey && slider->isDoubleClickReturnEnabled()) {
+            slider->setValue(slider->getDoubleClickReturnValue(), sendNotificationSync);
+            return true;
+        }
+    }
     const auto letter = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
     if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
         return false;
@@ -425,7 +465,11 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (performance->isVisible() || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
-        else if (key.isKeyCode('[') || key.isKeyCode(']')) grid().moveStep(key.isKeyCode('[') ? -1 : 1);
+        else if (key == KeyPress::upKey || key == KeyPress::downKey) {
+            grid().moveRow(key == KeyPress::upKey ? -1 : 1);
+            grid().focusHit();
+        }
+        else if (key.isKeyCode('[') || key.isKeyCode(']')) { grid().moveStep(key.isKeyCode('[') ? -1 : 1); grid().focusHit(); }
         else return false;
     } else if (letter == 'Z' || letter == 'X') {
         auto step = bass().pattern.get(selected);
@@ -446,6 +490,7 @@ bool Panel::keyPressed(const KeyPress& key) {
 
 void Panel::showSettings() {
     if (dialog != nullptr) {
+        dialog->setVisible(true);
         dialog->toFront(true);
         return;
     }
@@ -498,7 +543,7 @@ void Panel::paint(Graphics& g) {
     label(g, "FreeBirth", 70, 18, 188, 42, 30, bright);
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
-    label(g, FREEBIRTH_VERSION "  /  AGPLv3  /  No warranty", 611, 682, 228, 34, 14, dim, Justification::centredRight);
+    label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
     if (timelineView->isVisible()) {
         label(g, "Song on plays the scene chain. Pattern plays the banks selected in the editor.", 24, 653, 744, 32, 15, dim);
     } else if (performance->isVisible()) {

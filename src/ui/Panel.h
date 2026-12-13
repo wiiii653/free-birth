@@ -11,7 +11,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 namespace fb {
-class Panel final : public juce::Component, private juce::Timer {
+class Panel final : public juce::Component, private juce::Timer, private juce::FocusChangeListener {
 public:
     explicit Panel(Device&);
     ~Panel() override;
@@ -68,6 +68,12 @@ private:
     std::atomic<bool> complete{false}, cancel{false};
     std::thread worker;
     void showSettings();
+    void showGuide();
+    void globalFocusChanged(juce::Component*) override;
+    void paintOverChildren(juce::Graphics&) override;
+    void jump(bool backwards);
+    int group = -1;
+    juce::TextButton help{"Help  F1"};
     void togglePlayback();
     void selectStep(int);
     void editStep(Step);

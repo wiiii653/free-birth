@@ -1,0 +1,134 @@
+"""Read-only acceptance checks for a locally produced desktop archive."""
+import csv
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+# License files from the exact pins declared by CMakeLists.txt.
+LICENSES = {
+    "AGPL-3.0.txt": "d8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee",
+    "juce-LICENSE.md": "4f635c4cf805e2c16c439199321a880225e1a1bc708a65bff113efa8000e7ffe",
+    "json-LICENSE.MIT": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+    "doctest-LICENSE.txt": "0fe0b331fa1513dcce8604ff1fa925f32d1cea17d8aeb1c2471fad40d291adc5",
+}
+BUNDLED = {
+    "JPEG.txt": "juce_graphics/image_formats/jpglib/README",
+    "PNG.txt": "juce_graphics/image_formats/pnglib/LICENSE",
+    "zlib.txt": "juce_core/zip/zlib/README",
+    "HarfBuzz.txt": "juce_graphics/fonts/harfbuzz/COPYING",
+    "SheenBidi.txt": "juce_graphics/unicode/sheenbidi/LICENSE",
+    "SheenBidi-changes.txt": "juce_graphics/unicode/sheenbidi/JUCE_CHANGES.txt",
+}
+PROGRAM = {
+    "Linux-x64": "FreeBirth",
+    "Windows-x64": "FreeBirth.exe",
+    "macOS-arm64": "FreeBirth.app/Contents/MacOS/FreeBirth",
+}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def validate_profile(data, version, linux=False):
+    rows = list(csv.DictReader(io.StringIO(data.decode())))
+    expected = {(hz, size) for hz in (44100, 48000, 96000) for size in (128, 256, 512)}
+    for row in rows:
+        hz, size = int(row["rate_hz"]), int(row["frames"])
+        expected.remove((hz, size))
+        require(row["version"] == version and int(row["blocks"]) == 512, "Profile build mismatch")
+        require(row["heap_calls"] == "0" and row["mutex_calls"] in (("0",) if linux else ("0", "unmeasured")), "Render probe failed")
+        require(0 < float(row["peak"]) <= 1 and 0 <= int(row["late_blocks"]) <= 512, "Bad measurement")
+        require(0 < float(row["median_us"]) <= float(row["p99_us"]) <= float(row["max_us"]) < math.inf,
+                "Invalid render timings")
+        require(math.isclose(float(row["budget_us"]), size * 1e6 / hz, rel_tol=1e-5), "Bad time budget")
+    require(not expected, "Missing sample rates or block sizes")
+
+
+def check_source(data, commit):
+    tree = subprocess.check_output(["git", "ls-tree", "-r", "-z", commit], cwd=ROOT)
+    expected = {}
+    for entry in tree.rstrip(b"\0").split(b"\0"):
+        meta, name = entry.split(b"\t", 1)
+        expected["FreeBirth/" + name.decode()] = meta.split()[2].decode()
+    count = len(expected)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src:
+        for member in src:
+            if member.isdir():
+                continue
+            require(member.isfile() and member.name in expected, "Unexpected source " + member.name)
+            content = src.extractfile(member).read()
+            git_blob = b"blob %d\0" % len(content) + content
+            require(hashlib.sha1(git_blob).hexdigest() == expected.pop(member.name), "Changed " + member.name)
+    require(not expected, "Incomplete project sources")
+    return count
+
+
+def check(path):
+    name = path.name.removesuffix(".tar.gz").removesuffix(".zip")
+    product, version, system, cpu = name.split("-")
+    target = system + "-" + cpu
+    require(product == "FreeBirth" and target in PROGRAM, "Unexpected desktop target")
+    require(f"project(FreeBirth VERSION {version} " in (ROOT / "CMakeLists.txt").read_text(), "Version mismatch")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    prefix = name + "/"
+    if system == "Windows":
+        with zipfile.ZipFile(path) as archive:
+            items = [i for i in archive.infolist() if not i.is_dir()]
+            files = {i.filename: archive.read(i) for i in items}
+    else:
+        with tarfile.open(path, "r:gz") as archive:
+            items = [i for i in archive if not i.isdir()]
+            require(all(i.isfile() for i in items), "Unexpected special file")
+            files = {i.name: archive.extractfile(i).read() for i in items}
+            require(archive.getmember(prefix + PROGRAM[target]).mode & 0o111, "Missing executable permission")
+    require(len(items) == len(files) and all(f.startswith(prefix) for f in files), "Duplicate or misplaced file")
+    files = {k[len(prefix):]: v for k, v in files.items()}
+    manifest = json.loads(files.pop("MANIFEST.json"))
+    require(manifest["commit"] == commit and manifest["target"] == target and manifest["version"] == version,
+            "Incorrect build metadata")
+    require(manifest["files"] == {k: digest(v) for k, v in files.items()}, "Archive checksum mismatch")
+    require(commit.encode() in files["BUILD.txt"], "Missing build revision")
+    for doc in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "packaging/FreeBirth.svg"):
+        require(files[Path(doc).name].replace(b"\r\n", b"\n") == (ROOT / doc).read_bytes().replace(b"\r\n", b"\n"),
+                "Missing or stale " + doc)
+    for doc, sha in LICENSES.items():
+        require(digest(files[doc].replace(b"\r\n", b"\n")) == sha, "Review license " + doc)
+    for dep, license_file in (("juce", "LICENSE.md"), ("json", "LICENSE.MIT"), ("doctest", "LICENSE.txt")):
+        data = files["source/" + dep + ".tar.gz"]
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src:
+            require(src.extractfile(dep + "/" + license_file).read() == files[dep + "-" + license_file],
+                    "License mismatch for " + dep)
+            require(src.getmember(dep + "/CMakeLists.txt").size > 0, "Missing upstream CMake project")
+            if dep == "juce":
+                for filename, rel in BUNDLED.items():
+                    require(files["notices/" + filename] == src.extractfile("juce/modules/" + rel).read(), filename)
+    count = check_source(files["source/FreeBirth.tar.gz"], commit)
+    validate_profile(files["profile.csv"], version, system == "Linux")
+    exe = files[PROGRAM[target]]
+    if system == "Linux":
+        require(exe[:5] == b"\x7fELF\x02" and exe[18:20] == b"\x3e\x00", "Expected Linux x64")
+    elif system == "Windows":
+        pe = int.from_bytes(exe[60:64], "little")
+        require(exe[:2] == b"MZ" and exe[pe:pe+6] == b"PE\0\0\x64\x86", "Expected Windows x64")
+    else:
+        require(exe[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected Apple Silicon")
+    print(f"Verified {target}, {count} project files, 9 render profiles, licenses and SHA-256 manifest")
+
+
+if __name__ == "__main__":
+    for arg in sys.argv[1:]:
+        check(Path(arg))
+    require(len(sys.argv) > 1, "Supply the path to at least one desktop archive")
