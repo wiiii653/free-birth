@@ -4,21 +4,23 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.5.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.6.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.5.0](https://github.com/wiiii653/free-birth/releases/tag/0.5.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.6.0](https://github.com/wiiii653/free-birth/releases/tag/0.6.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.5.0/FreeBirth-0.5.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.5.0/FreeBirth-0.5.0-Demo.rbnext)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.6.0/FreeBirth-0.6.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.6.0/FreeBirth-0.6.0-Demo.rbnext)
 
 ![Eight scenes in Song view with Acid A playing bank B, the mixer and MIDI controls](docs/images/song.png)
 
 [Build from source](#build-from-source) · [Controls](#play-your-first-pattern) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Licensing](NOTICE.md)
 
 ## Play your first pattern
+
+![Acid A with active notes, accent and slide markers](docs/images/freebirth.png)
 
 1. Open **Audio setup**, check the output device and start at low speaker volume. **Space** starts the loop. The amber step number follows playback.
 2. Try **Square**, turn up **Resonance**, then sweep **Cutoff**. **Env mod** sets the amount of filter movement and **Decay** sets how quickly it fades.
@@ -27,6 +29,12 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.5.0** opens on
 
 | Key | Action |
 | --- | --- |
+| F1 | Keyboard reference, device load, reported xruns and Copy diagnostics |
+| F6 / Shift + F6 | Jump forward or back between sections |
+| Tab / Shift + Tab | Move between controls |
+| Enter / Backspace | Activate or type a value / reset the focused slider |
+| Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
+| Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
 | 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
 | T | Open or close Song and MIDI controls |
 | F | Switch between the step editor and master effects |
@@ -45,11 +53,15 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.5.0** opens on
 
 Use **Clear** to start with rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
+The white outline marks keyboard focus. Use **F6** to jump to tempo, the editor, Song, Save, the selected bank and the track fader. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
+
+![Keyboard shortcuts and audio diagnostics](docs/images/help.png)
+
 Drag controls, click values to type or double-click the control to reset. **440 Hz** temporarily replaces the mix with a reference tone. The separate JUCE device test button bypasses the app's mute and gain.
 
 ## Program a beat
 
-![Kit 909 with the ride selected and the stereo mixer visible](docs/images/kit.png)
+![Kit 909 with the step editor and stereo mixer visible](docs/images/kit.png)
 
 - Select a track at the top. Each **M** mutes its track while playback advances. The transport's **Mute** silences all four.
 - Click a drum cell to add or remove a hit. Shift-click to accent it. Choose a row by name and use **[** and **]** to select a step without toggling it.
@@ -103,7 +115,7 @@ The Song view has a 128-entry history for scenes, MIDI assignments, channel gain
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.5 opens 0.3 and 0.4 projects in Pattern mode. Saving upgrades to schema 3. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.6 keeps the 0.5 project format and opens 0.3 and 0.4 projects in Pattern mode. Saving upgrades to schema 3. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 
@@ -135,6 +147,7 @@ ctest --test-dir build-engine -C Release --output-on-failure
 
 ## Inside the project
 
+- [Desktop checks, profiling and known limitations](docs/RELEASE.md)
 - [Signal path and real-time boundaries](docs/ARCHITECTURE.md)
 - [Swing, probability, locks and automation](docs/SEQUENCER_SPEC.md)
 - [Synthesis, gate and slide behavior](docs/DSP_SPEC.md)

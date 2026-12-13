@@ -15,3 +15,11 @@ Use host SDKs/system libraries (Linux ALSA, X11, fontconfig, FreeType) from the 
 CI uses [actions/checkout 6.0.2](https://github.com/actions/checkout/blob/v6.0.2/LICENSE), MIT, pinned to de0fac2e4500dabe0009e67214ff5f5447ce83dd. Retain its copyright and license if redistributing the action. It is not linked or bundled. Runner images and host packages are environment inputs. Optional smoke test utilities are listed in [the test plan](TEST_PLAN.md) and installed by the tester.
 
 Release CI uses [actions/upload-artifact 6.0.0](https://github.com/actions/upload-artifact/blob/v6.0.0/LICENSE), MIT, pinned to b7c566a772e6b6bfb58ed0dc250532a479d7789f. Preserve its license with copies of the action. It runs only in CI. Desktop archives include the original source, upstream JUCE, JSON and doctest sources with their notices, and the [AGPLv3 text](../packaging/AGPL-3.0.txt).
+
+## 0.6 desktop audit
+
+The selected route for the combined desktop builds is AGPLv3. This follows the [license at the JUCE 8.0.6 pin](https://raw.githubusercontent.com/juce-framework/JUCE/8.0.6/LICENSE.md) and [GNU AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html). Native platform SDKs and system libraries are provided by their hosts. FreeBirth adds no installer, network service, plugin target, external sample pack or new runtime dependency in this release.
+
+The three FetchContent archives were rehashed against CMakeLists.txt. SHA-256 for JUCE is `95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11` and doctest is `632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186`. JSON's hash appears above. The package check pins the three upstream license texts plus the AGPL text and checks each copied component notice against the shipped source. Keep all dependency source archives intact, including copyright, change records and licenses for optional upstream modules. The bundled JPEG acknowledgment is in NOTICE.md.
+
+The Ubuntu x86-64 Release executable links to host ALSA, fontconfig, FreeType, C++ and C runtime libraries. Dynamic library inventories can differ across hosts. Packaging and manifest verification use Python 3.9+ standard library modules. Local Linux UI checks additionally use tkinter to inspect the clipboard on a private X display. None of the test programs are part of the desktop executable.

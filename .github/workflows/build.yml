@@ -33,9 +33,9 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON
       - name: Build
         run: cmake --build build --config Release
-      - name: Test
+      - name: Test the engine and profile nine render configurations
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Package application, notices and corresponding source
+      - name: Package and verify binaries, licenses, manifest and corresponding source
         run: python packaging/desktop.py
       - name: Upload desktop
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

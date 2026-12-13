@@ -1,27 +1,29 @@
-# FreeBirth 0.5.0 · M5
+# FreeBirth 0.6.0 · M6
 
 ## Implemented
 
-- A looping 16-scene song editor with four independent bank references or rests per scene, capture, one to eight bars per scene, playhead and a single-pass song export. Pattern mode remains the default.
-- MIDI input, channel-specific CC learn for 16 mixer and effect controls, external Start, Stop, Continue, 24 PPQN clock and loss detection. Independent song, mapping and mix undo/redo. See [ADR 007](docs/ADR/007-song.md).
-- Schema 3 with schema 1 and 2 import, automatic recovery and previous-copy fallback. Four aligned stereo float stems with channel processing before the master chain. [Project format](docs/PROJECT_SCHEMA.md) and [controls](README.md).
-- The [foundation review](docs/reviews/foundation-review.md) records the original M5 planning questions. The earlier two synths, two kits, patterns, locks, seeded variations, effects and automation remain available.
+- A resizable desktop panel with keyboard zoom, a high-contrast focus outline, section shortcuts, keyboard drum editing, contextual control names and visible state markers. F1 opens a shortcut reference and a copyable device report.
+- An independent render profiler, checked desktop archives, per-file SHA-256 manifests, upstream notices and bundled sources. See [ADR 008](docs/ADR/008-release.md), the [dependency review](docs/DEPENDENCIES.md) and the [release checklist](docs/RELEASE.md).
+- The two synths, two kits, seeded sequencing, effects, song editor, MIDI clock and CC input, periodic recovery and four aligned stems remain available. No change to the audio engine or [schema 3](docs/PROJECT_SCHEMA.md).
 
 ## Tested
 
-- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer each passed 55 cases and 57,540 assertions.
-- Two offline runs each completed 86,400,000 frames at 48 kHz, 128 frames per block and 137 BPM. Both internal transport and simulated MIDI clock delivered exactly 16,440 consecutive steps. See [test plan](docs/TEST_PLAN.md).
-- Linux Release and Debug with Xvfb, ALSA Pulse and a virtual PipeWire sink at 48 kHz. The GUI reported 44.1 kHz and 512 frames. Verified playback, project restart, stereo WAV, forced shutdown, automatic song recovery and four aligned 480,000-frame stems. A virtual ALSA MIDI source drove the song and mapped channel 3 CC 71 to Acid A gain.
-- The 0.4 demo rendered a byte-identical WAV on Linux. Two offline renders and a desktop export of the new 12-bar song matched. The opencode2 audit prompted a transport retry for a concurrent clock timeout and a short fade-in for stems.
+- Local Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer passed 55 engine cases with 57,540 assertions and the render probe.
+- On a Ryzen 7 5800X3D a local Release run covered 4,608 dense blocks across nine configurations. No intercepted heap or mutex calls, no late blocks. At 48 kHz and 128 frames p99 took 206 µs against a 2,667 µs block budget. This is an offline sample with no device. Timings vary with host load.
+- Linux Release and Debug with Xvfb, ALSA Pulse and a virtual 48 kHz PipeWire sink. The app reported 44.1 kHz and 512 frames. Verified playback, project restart, stereo WAV, forced shutdown, automatic song recovery, four aligned 480,000-frame stems, keyboard edits, zoom and repeated device reports. Five readings over one minute of demo playback showed 1.0–2.2% audio CPU and zero reported xruns. The demo render matched 0.5 byte for byte.
+- Reviewed the panel at 1024×768 and 1920×1080. The opencode2 reviews prompted clearer drum and step labels, checking Help during numeric input and a stronger Linux heap probe self-test. See [test plan](docs/TEST_PLAN.md).
+- The [desktop workflow](https://github.com/wiiii653/free-birth/actions/workflows/build.yml) records each Windows x64, Linux x64 and macOS arm64 build, test and package check. The [release](https://github.com/wiiii653/free-birth/releases/tag/0.6.0) provides the matching run and per-platform measurements in each archive.
 
 ## Partial
 
-MIDI follows one input. No clock output, song position messages, MIDI files or note recording. The song loops at one project tempo and uses whole bars. Undo is scoped to the open editor. Instrument presets and length remain outside history. Recovery runs about every three seconds in the first instance. No power-loss test. No physical listening assessment, hardware underrun measurement, hot unplug or Windows/macOS interactive checks. JUCE may lock or grow buffers before dispatch. Its device test bypasses master mute.
+Small windows reduce target size. Screen reader behavior and interactive Windows and macOS testing remain unverified. Profiling covers selected calls on the engine render thread. JUCE may lock or grow buffers before dispatch. Device test tones bypass master mute. Physical audio and MIDI devices, hot unplug, long hardware runs and latency still need testing.
+
+MIDI follows one input. Songs loop at one project tempo in whole bars. Undo is scoped to the open editor. Instrument presets and length remain outside history. Recovery runs about every three seconds in the first instance. No power-loss test.
 
 ## Blocked
 
-No known M5 release blocker. Native publisher signing, Apple notarization and public name clearance remain open. Community downloads use [detached SSH signatures](packaging/README.md).
+Native publisher signing, Apple notarization and public name clearance remain open. Community downloads use [detached SSH signatures](packaging/README.md).
 
 ## Not started
 
-M6 covers release hardening, accessibility, physical-device profiling, platform evidence, packaging and license review. Microtiming and alternative track resolutions remain future sequencing work.
+Next validation work is hands-on testing with assistive technology and physical interfaces across the three platforms. MIDI clock output, song position messages, MIDI files, note recording, microtiming and alternative track resolutions remain future work.

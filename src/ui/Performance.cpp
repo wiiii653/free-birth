@@ -57,6 +57,8 @@ void Panel::syncStepTools() {
     const int values[]{step.probability, step.ratchets, step.lockA, step.lockB};
     for (int i = 0; i < 4; ++i)
         tools[i].setValue(values[i], dontSendNotification);
+    tools[2].setTitle(isKit() ? "Pitch lock, percent" : "Cutoff lock, percent");
+    tools[3].setTitle(isKit() ? "Decay lock, percent" : "Resonance lock, percent");
     tools[2].setTooltip(isKit() ? "Pitch from -12 to +12 semitones. Double-click for Off."
                                 : "Cutoff from 40 Hz to 10 kHz. Double-click for Off.");
     tools[3].setTooltip(isKit() ? "Decay from 20% to 200%. Double-click for Off."
@@ -66,6 +68,7 @@ void Panel::syncStepTools() {
 void Panel::showTimeline(bool visible) {
     if (!timelineView || visible == timelineView->isVisible()) return;
     if (visible) showEffects(false);
+    group = -1;
     editor().endDrag();
     for (auto* child : getChildren())
         if (child != timelineView.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
@@ -81,6 +84,7 @@ void Panel::showTimeline(bool visible) {
 void Panel::showEffects(bool visible) {
     showTimeline(false);
     if (!performance || visible == performance->isVisible()) return;
+    group = -1;
     editor().endDrag();
     for (auto* child : getChildren())
         if (child != performance.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
@@ -111,6 +115,7 @@ Performance::Performance(Panel& parent) : panel(parent), effects(parent.device.e
     addAndMakeVisible(division);
     division.setBounds(674, 12, 118, 31);
     division.addItemList({"1/16", "1/8", "Dotted 1/8", "1/4"}, 1);
+    division.setTitle("Delay time");
     division.setTooltip("Ping-pong delay time relative to the straight beat.");
     division.onChange = [this] { effects.division.store(division.getSelectedId()); };
     button(bypass, {805, 10, 98, 35}, amber);
@@ -198,6 +203,9 @@ void Performance::sync() {
         const int value = effects.lanes[lane][i].load();
         const bool active = value != fx::manual;
         any |= active;
+        const auto name = String(fx::ranges[lane].name) + " step " + String(i + 1);
+        switches[i].setTitle(name + (active ? ", automated" : ", manual"));
+        points[i].setTitle(name + " value");
         switches[i].setToggleState(active, dontSendNotification);
         points[i].setValue(active ? value : effects.values[lane].load(), dontSendNotification);
         points[i].setColour(Slider::thumbColourId, active ? violet : dim);

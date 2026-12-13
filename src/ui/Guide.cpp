@@ -1,0 +1,144 @@
+#include "Panel.h"
+
+namespace fb {
+using namespace juce;
+namespace {
+const Colour base{0xff121417}, surface{0xff202328}, mint{0xff63ebc1}, amber{0xffffb24f},
+             bright{0xfff0f3f5}, dim{0xffbec6d1}, rim{0xff525c6c};
+
+class Guide final : public Component, private Timer {
+public:
+    explicit Guide(Device& d) : device(d) {
+        setTitle("FreeBirth keyboard and audio guide");
+        setSize(670, 490);
+        label(title, "Keyboard shortcuts", 24, 16, 390, 34, 23, bright);
+        label(version, "FreeBirth " FREEBIRTH_VERSION, 503, 18, 142, 30, 16, mint);
+        const char* keys[]{"F6 / Shift + F6", "Tab / Shift + Tab", "Enter", "Arrows / Backspace",
+                           "1 through 4", "[  ]    /    G", "A / S       Z / X", "T / F", "Space / M",
+                           "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E", "Ctrl + plus / minus / 0"};
+        const char* actions[]{"Jump between sections, forward or back", "Move through individual controls",
+                              "Press a button or type a slider value", "Adjust a slider or reset it to default",
+                              "Select a track. Up and Down change drum rows", "Select a step or toggle its note or hit",
+                              "Accent / synth slide, lower or raise synth note", "Song and MIDI or effects. Esc returns to steps",
+                              "Play or stop  /  mute or unmute", "Undo in this view. Add Shift to redo",
+                              "Undo song and mix edits from any view", "New, open, save or export a WAV",
+                              "Enlarge, shrink or restore the window"};
+        for (int i = 0; i < 13; ++i) {
+            String key = keys[i];
+#if JUCE_MAC
+            key = key.replace("Ctrl", "Cmd").replace("Alt", "Option");
+#endif
+            const int y = 60 + i * 22;
+            label(shortcuts[i], key, 25, y, 195, 22, 15, mint);
+            label(details[i], actions[i], 220, y, 427, 22, 15, bright);
+        }
+        label(audio, "AUDIO OUTPUT", 26, 364, 215, 25, 14, amber);
+        label(route, "", 26, 391, 619, 25, 16, bright);
+        label(load, "", 26, 425, 446, 30, 15, dim);
+        addAndMakeVisible(copy);
+        copy.setBounds(479, 426, 162, 34);
+        copy.setTooltip("Copy app version, audio device, rate, buffer size, CPU load and xrun count.");
+        copy.setColour(TextButton::buttonColourId, Colour{0xff246457});
+        copy.onClick = [this] {
+            SystemClipboard::copyTextToClipboard(version.getText() + "\n" + route.getText() + "\n" + load.getText());
+            copy.setButtonText("Copied");
+            copied = 4;
+        };
+        timerCallback();
+        startTimerHz(2);
+    }
+
+    void paint(Graphics& g) override {
+        g.fillAll(base);
+        g.setColour(surface);
+        g.fillRoundedRectangle(12, 356, 646, 121, 9);
+        g.setColour(rim);
+        g.drawHorizontalLine(54, 25, 645);
+    }
+
+private:
+    void label(Label& l, const String& text, int x, int y, int w, int h, float height, Colour c) {
+        addAndMakeVisible(l);
+        l.setBounds(x, y, w, h);
+        l.setColour(Label::textColourId, c);
+        l.setFont(FontOptions(height, Font::bold));
+        l.setText(text, dontSendNotification);
+    }
+    void timerCallback() override {
+        auto& m = device.manager;
+        if (auto* out = m.getCurrentAudioDevice(); out && device.ready()) {
+            const auto info = m.getCurrentAudioDeviceType() + "   /   " + out->getName()
+                            + "   /   " + String(roundToInt(out->getCurrentSampleRate())) + " Hz   /   "
+                            + String(out->getCurrentBufferSizeSamples()) + " frames";
+            route.setText(info, dontSendNotification);
+            route.setTooltip(info);
+            load.setText("Audio CPU   " + String(100.0 * m.getCpuUsage(), 1) + "%      /      Reported xruns   "
+                         + String(m.getXRunCount()), dontSendNotification);
+            load.setTooltip("JUCE callback load and reported overruns or underruns. Device reporting varies.");
+        } else {
+            route.setText("No active output. Choose a device in Audio setup.", dontSendNotification);
+            route.setTooltip({});
+            load.setText("Audio statistics unavailable", dontSendNotification);
+        }
+        if (copied > 0 && --copied == 0) copy.setButtonText("Copy diagnostics");
+    }
+    Device& device;
+    Label title, version, audio, route, load;
+    std::array<Label, 13> shortcuts, details;
+    TextButton copy{"Copy diagnostics"};
+    int copied = 0;
+};
+}
+
+void Panel::showGuide() {
+    if (dialog != nullptr) {
+        dialog->setVisible(true);
+        dialog->toFront(true);
+        return;
+    }
+    DialogWindow::LaunchOptions options;
+    options.content.setOwned(new Guide(device));
+    options.dialogTitle = "FreeBirth help";
+    options.dialogBackgroundColour = base;
+    options.componentToCentreAround = this;
+    options.resizable = false;
+    dialog = options.launchAsync();
+}
+
+void Panel::globalFocusChanged(Component*) {
+    repaint();
+}
+
+void Panel::paintOverChildren(Graphics& g) {
+    auto* focused = Component::getCurrentlyFocusedComponent();
+    if (!focused || !isParentOf(focused)) return;
+    if (auto* slider = focused->findParentComponentOfClass<Slider>()) focused = slider;
+    const auto area = getLocalArea(focused, focused->getLocalBounds()).toFloat().reduced(1.f);
+    g.setColour(Colours::black);
+    g.drawRoundedRectangle(area, 5, 5);
+    g.setColour(Colours::white);
+    g.drawRoundedRectangle(area, 5, 2);
+}
+
+void Panel::jump(bool backwards) {
+    const int count = 6;
+    if (group < 0 && backwards) group = 0;
+    group = (group + count + (backwards ? -1 : 1)) % count;
+    switch (group) {
+        case 0:
+            if (tempo.isEnabled()) tempo.grabKeyboardFocus();
+            else stop.grabKeyboardFocus();
+            break;
+        case 1:
+            if (timelineView->isVisible()) timelineView->focusEditor();
+            else if (performance->isVisible()) performance->focusEditor();
+            else if (isKit()) grid().focusHit();
+            else columns[selected % Clock::steps].pitch.grabKeyboardFocus();
+            break;
+        case 2: showSong.grabKeyboardFocus(); break;
+        case 3: save.grabKeyboardFocus(); break;
+        case 4: bankButtons[device.engine.tracks[track].selected()].grabKeyboardFocus(); break;
+        case 5: channelGain[track].grabKeyboardFocus(); break;
+    }
+}
+}

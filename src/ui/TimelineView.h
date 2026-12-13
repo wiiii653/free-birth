@@ -13,6 +13,7 @@ public:
     void history(bool redo);
     void reset();
     void refresh();
+    void focusEditor() { mode.grabKeyboardFocus(); }
     void visibilityChanged() override;
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;

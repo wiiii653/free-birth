@@ -140,10 +140,13 @@ void TimelineView::refresh() {
         auto& col = cells[i];
         col[0].setButtonText(String(i + 1).paddedLeft('0', 2));
         col[5].setButtonText(String(song.scenes[i].bars));
+        col[5].setTitle("Scene " + String(i + 1) + " length in bars, " + col[5].getButtonText());
         for (int t = 0; t < 4; ++t) {
             const int clip = song.scenes[i].clips[t];
             auto& b = col[t + 1];
             b.setButtonText(clip == Scene::rest ? "-" : String::charToString('A' + clip));
+            b.setTitle("Scene " + String(i + 1) + ", " + tracks[t] + ", "
+                       + (clip == Scene::rest ? String("rest") : "bank " + b.getButtonText()));
             b.setToggleState(clip != Scene::rest && i < song.length, dontSendNotification);
             const auto c = t < 2 ? mint : violet;
             b.setColour(TextButton::buttonOnColourId, c.darker(clip * 0.18f));
@@ -267,7 +270,7 @@ void TimelineView::paint(Graphics& g) {
     label("SONG", 19, 14, 80, bright, 18);
     const auto song = engine.timeline.read();
     String time = String(song.bars()) + " bars";
-    if (position >= 0) time += "    /    Scene " + String(position + 1) + "  ·  Bar " + String(bar + 1);
+    if (position >= 0) time += "    /    Scene " + String(position + 1) + "  /  Bar " + String(bar + 1);
     label(time, 360, 14, 219, position >= 0 ? amber : dim);
     label("Capture", 19, 65, 80, dim);
     for (int i = 0; i < 4; ++i) label(tracks[i], 19, 104 + i * 39, 80, i < 2 ? mint : violet);

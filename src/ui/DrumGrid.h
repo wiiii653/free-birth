@@ -16,6 +16,8 @@ public:
     Step selectedHit() const { return kit.lanes[row].pattern.get(step); }
     void setPosition(int position, int length);
     void moveStep(int offset);
+    void moveRow(int delta) { select((row + delta + kit.size()) % kit.size(), step); }
+    void focusHit() { cells[row][step % Clock::steps].grabKeyboardFocus(); }
     int page() const { return step / Clock::steps; }
     void setPage(int p) { select(row, p * Clock::steps + step % Clock::steps); }
     PatternEditor& lane(int i) { return *history[i]; }

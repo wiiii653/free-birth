@@ -34,6 +34,7 @@ void Panel::setupWorkspace() {
         addAndMakeVisible(box);
         box.setBounds(bounds);
         box.setName(name);
+        box.setTitle(name);
         box.setTooltip(name);
         box.setColour(ComboBox::backgroundColourId, ink);
         box.setColour(ComboBox::outlineColourId, rim);
@@ -100,7 +101,9 @@ void Panel::setupWorkspace() {
         solo[i].onClick = [this, i] { device.engine.tracks[i].solo.store(solo[i].getToggleState()); };
         addSlider(channelGain[i], {964, y + 32, 144, 30}, "Gain", -60, 6, 0, " dB");
         channelGain[i].setSkewFactorFromMidPoint(-12);
+        channelGain[i].setTitle(tabs[i].getButtonText() + " gain");
         addSlider(pan[i], {1111, y + 32, 119, 30}, "Pan", -100, 100, 0, "");
+        pan[i].setTitle(tabs[i].getButtonText() + " pan");
         pan[i].setTooltip("Pan from -100 (left) to +100 (right). Double-click to centre.");
         channelGain[i].onValueChange = [this, i] {
             device.engine.tracks[i].gain.store(roundToInt(channelGain[i].getValue()));
