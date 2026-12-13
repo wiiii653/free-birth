@@ -4,27 +4,27 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.18.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, share MIDI routing presets, split notes and clock between two MIDI outputs, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.19.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.18.0](https://github.com/wiiii653/free-birth/releases/tag/0.18.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.19.0](https://github.com/wiiii653/free-birth/releases/tag/0.19.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.18.0/FreeBirth-0.18.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.18.0/FreeBirth-0.18.0-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.19.0/FreeBirth-0.19.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.19.0/FreeBirth-0.19.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.18.0/FreeBirth-0.18.0-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.19.0/FreeBirth-0.19.0-Demo.mid)
 
-![Copper Sky split between two virtual MIDI receivers](docs/images/song.png)
+![Signal Lake split between two virtual MIDI receivers](docs/images/song.png)
 
 ## Send MIDI to a synth or DAW
 
 1. Press **T** and stop playback. Check the volume on both devices. In **MIDI out**, select the receiving device. The lower **Scan** disconnects the current output immediately, even during playback, and refreshes the list. If you have enabled **Follow clock**, press Stop first.
 2. Enable the parts you want to send. Choose a channel from **1–16** below each track. Picking an occupied channel swaps the two assignments, even if one part is off. For example, give the 808 channel 2 and Acid B moves to 10. Turn all four off for clock alone. The local mix still plays.
 3. Enable **Clock** if FreeBirth should start and stop the other device. Set that device to receive MIDI clock. Press **Space**. Notes follow your groove, while the clock ticks evenly at 24 pulses per quarter. Count-in stays local.
-4. To align a synth, play matching short notes on both devices. If the external synth sounds late, stop and try **Offset** at −3 ms. If it sounds early, try +3 ms. Repeat in small steps. The setting moves all outgoing notes and clock together. **Lead** estimates how far ahead FreeBirth schedules events. **Min lead** means you have reached the 1 ms floor.
-5. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. **Reset** restores channels 1, 2, 10 and 11 and zero offset while keeping the track and clock switches. Choose **Output off** to disconnect.
+4. To align a synth, play matching short notes on both devices. If the external synth sounds late, stop and try **Offset** at −3 ms. If it sounds early, try +3 ms. Repeat in small steps. By default this moves notes and clock together on both outputs. **Lead** estimates how far ahead FreeBirth schedules events. **Min lead** means you have reached the 1 ms floor.
+5. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. **Reset** restores channels 1, 2, 10 and 11 and links both offsets at zero while keeping the track and clock switches. Choose **Output off** to disconnect.
 
 Only the sequencer and Live drum fills send notes. Playing Keys or connecting an input does not echo your notes back to your controller. Recorded edits can play on the next pass. The output follows gates, shifts, ratchets and same-pitch ties. Synth patches, continuous glide, effects and mixer levels stay local. Drum hits have 30 ms gates. If a cable is unplugged mid-note, you may need to stop notes at the receiver.
 
@@ -37,15 +37,24 @@ Output starts disconnected. Opening a project disconnects both devices and disar
 3. Choose **Output 1**, **Output 2** or **Both** for transport and clock. Click **Apply**. **Cancel** leaves the previous setup untouched. In Song, **Acid A / 1** means output 1. The number underneath is the MIDI channel. **Clk 1+2** sends clock to both devices when enabled. Leave it off for notes alone.
 4. To return to a single device, choose **Off** for output 2 and apply. This moves all enabled parts to output 1 and turns Clock off. **Scan** disconnects both immediately. Losing either connection closes the pair without redirecting the missing parts.
 
-Both outputs share the offset. A slow driver can delay either one. Changing channels, resetting or recalling a routing preset keeps each part on its chosen output. Device choices and the split are temporary. See [dual MIDI outputs](docs/ADR/020-dual-output.md).
+Both outputs start with linked timing. A slow driver can delay either one. Changing channels, resetting or recalling a routing preset keeps each part on its chosen output. Device choices and the split are temporary. See [dual MIDI outputs](docs/ADR/020-dual-output.md).
 
 ![Split MIDI dialog with synths on output 1, drums on output 2 and clock set to both](docs/images/split.png)
+
+### Align two devices
+
+1. Stop playback. In **Split MIDI**, choose output 2. Click **Linked** to switch to **Independent**. Each output now has its own offset from −40 to +100 ms.
+2. Start with both offsets at zero. If the second device sounds late, try −3 ms on output 2. If it sounds early, try +3 ms. **Lead** estimates how far ahead the worker schedules each device. **Min lead** means a further advance would go below 1 ms.
+3. Choose **Apply** and play the same pattern again. **Cancel** discards the edits. With independent timing, the Song slider reads **Offset 1**. The two lead values are in output order. Each offset moves notes and clock for that device together.
+4. To share timing again, click **Independent** to return to **Linked**, then **Apply**. Output 2 follows output 1. **Reset** in Song restores the default channels and links both offsets at zero.
+
+Routing presets store the primary offset. Recall leaves an independent second offset alone. Disabling output 2 or disconnecting clears its override. The [timing design](docs/ADR/021-independent-midi-timing.md) explains why the actual first audio block can change the effective lead.
 
 ### Save a routing setup
 
 Stop playback, use internal tempo and press **T**. Set up your four tracks, then choose **Routing presets**. You can do this with the output disconnected.
 
-- Type a name and click **Save new**. FreeBirth remembers up to 32 setups on this computer, including the channel of each disabled track and the timing offset.
+- Type a name and click **Save new**. FreeBirth remembers up to 32 setups on this computer, including the channel of each disabled track and the primary timing offset.
 - Select a setup to compare **Selected** with **Current**. Click **Recall** to apply it. Your devices, split and **Clock** settings stay as they are.
 - **Rename** only changes the name. **Update** replaces the selected setup with the current settings. **Delete** removes it. Both Update and Delete ask for confirmation.
 
@@ -55,7 +64,7 @@ Saved setups survive a restart. Choose one manually when you need it. The [local
 
 ### Move presets between computers
 
-1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/free-birth/releases/download/0.18.0/FreeBirth-0.18.0-DemoPack.zip).
+1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/free-birth/releases/download/0.19.0/FreeBirth-0.19.0-DemoPack.zip).
 2. On the receiving computer, press **T** while stopped, then choose **Routing presets → Import**. Pick a file. Compare each incoming setup with your current routing. Matching copies are skipped. Conflicting names get a number.
 3. Check the setups you want. **Previous** and **Next** preserve your choices. **Select all** and **Clear all** affect every page. When all the new setups fit, they start checked. If there are too few slots, they start unchecked.
 4. Choose **Add** to save the checked setups in file order. **Cancel** leaves your library untouched. Select a saved setup and click **Recall** to use it. If needed, choose your MIDI destination separately.
@@ -64,7 +73,7 @@ Try **Clear all** with the eight setups in **Stage.fbroutes**. Check **Drums onl
 
 ![Choosing individual MIDI setups across pages](docs/images/import.png)
 
-![Copper Sky in the four-voice piano roll](docs/images/roll.png)
+![Signal Lake in the four-voice piano roll](docs/images/roll.png)
 
 ## Play a chord
 
@@ -94,7 +103,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Copper Sky.rbnext** for a 16-bar arrangement at 125 BPM or **02 After Hours.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Signal Lake.rbnext** for a 16-bar arrangement at 125 BPM or **02 Orbit Lines.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 
@@ -251,7 +260,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.18 opens projects from 0.3 through 0.17. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.19 opens projects from 0.3 through 0.18. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

@@ -11,16 +11,20 @@ void Output::send(Message message) noexcept {
         cancel();
         return;
     }
-    queue[index % capacity] = {stamp + (Time(sample)*1000000 + rate/2)/rate, session, message};
+    queue[index % capacity] = {stamp + (Time(sample)*1000000 + rate/2)/rate, session, message, lead};
     write.store(index+1,std::memory_order_release);
 }
 
-bool Output::pop(Time now, Event& e) noexcept {
+bool Output::peek(unsigned ahead, Event& e) noexcept {
     const auto index = read.load(std::memory_order_relaxed);
-    if (index == write.load(std::memory_order_acquire)) return false;
-    e = queue[index % capacity];
-    if (e.generation == epoch() && e.micros > now) return false;
-    read.store(index+1,std::memory_order_release);
+    if (ahead >= write.load(std::memory_order_acquire)-index) return false;
+    e = queue[(index+ahead) % capacity];
+    return true;
+}
+
+bool Output::pop(Time now, Event& e) noexcept {
+    if (!peek(0,e) || (e.generation == epoch() && e.micros > now)) return false;
+    retire(1);
     return true;
 }
 

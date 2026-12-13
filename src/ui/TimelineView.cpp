@@ -171,17 +171,18 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     panel.addSlider(offset,{101,457,237,27},"MIDI output offset",
                     midi::Routing::earliest,midi::Routing::latest,0," ms");
     addAndMakeVisible(offset);
-    offset.setTooltip("Negative sends notes and clock earlier. Positive sends later. Minimum lead 1 ms.");
+    offset.setTooltip("Shift output 1 and any linked output. Negative sends earlier. Minimum lead 1 ms.");
     offset.onValueChange = [this] {
         if (!canRoute()) return showRouting();
         routing.setOffset(roundToInt(offset.getValue()));
         updateRouting();
     };
-    button(defaults,347,457,67,amber,"Reset output channels and offset. Leave track and clock switches alone.");
+    button(defaults,347,457,67,amber,"Reset channels, zero both offsets and link them. Keep track and clock destinations.");
     defaults.setSize(67,27);
     defaults.onClick = [this] {
         if (!canRoute()) return;
         routing = {};
+        output.linkOffsets();
         updateRouting();
     };
     showRouting();
@@ -597,11 +598,19 @@ void TimelineView::paint(Graphics& g) {
     label(learning ? "Move a MIDI controller..." : key < 0 ? String("Unassigned")
           : "Channel " + String(key / 128 + 1) + "    /    CC " + String(key % 128),
           528, 384, 203, key < 0 ? dim : violet);
-    label("Offset",19,454,80,dim);
+    const auto secondOffset = output.split().offsetMs;
+    label(secondOffset ? "Offset 1" : "Offset",19,454,80,dim);
     if (baseLead) {
         const auto lead = routing.leadMicros(baseLead);
         const bool limited = lead > baseLead + 1000*routing.offsetMs();
-        label(String(limited ? "Min lead   " : "Lead   ") + String(lead/1000.0,1) + " ms",
+        if (secondOffset) {
+            midi::Routing other;
+            other.setOffset(*secondOffset);
+            const auto next = other.leadMicros(baseLead);
+            const bool floor = next > baseLead + 1000 * *secondOffset;
+            label("Lead " + String(lead/1000.0,1) + " / " + String(next/1000.0,1) + " ms",
+                  737,454,168,limited || floor ? amber : mint,14);
+        } else label(String(limited ? "Min lead   " : "Lead   ") + String(lead/1000.0,1) + " ms",
               744,454,157,limited ? amber : output.connected() ? mint : dim,15);
     }
 }

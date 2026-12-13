@@ -57,6 +57,7 @@ public:
         Time micros{};
         unsigned generation{};
         Message data;
+        int baseLead{}; // actual first-block lookahead for independent output timing
     };
     // Port owner only. Change routing while stopped.
     void route(unsigned selection, const Routing& setup) noexcept {
@@ -82,6 +83,12 @@ public:
     bool pop(Time now, Event& event) noexcept;
 
 private:
+    friend class SplitSender;
+    // One consumer may inspect later entries, but only retire a common prefix.
+    bool peek(unsigned ahead, Event& event) noexcept;
+    void retire(unsigned count) noexcept {
+        read.store(read.load(std::memory_order_relaxed)+count,std::memory_order_release);
+    }
     std::array<Event,capacity> queue{};
     std::atomic<unsigned> write{}, read{}, generation{1}, settings{};
     Routing routing;
@@ -116,17 +123,22 @@ public:
                 }
     }
     template<class Send> void pump(Output& output, Output::Time now, Send&& send) {
-        auto check = [&] {
-            auto current = output.epoch();
-            if (current != session) {
-                flush(send);
-                session = current;
-            }
-        };
-        check();
+        pumpFrom(output,send,[&](Output::Event& e) { return output.pop(now,e); });
+    }
+private:
+    friend class SplitSender;
+    template<class Send> void check(Output& output, Send&& send) {
+        const auto current = output.epoch();
+        if (current != session) {
+            flush(send);
+            session = current;
+        }
+    }
+    template<class Send,class Next> void pumpFrom(Output& output, Send&& send, Next&& next) {
+        check(output,send);
         Output::Event e;
-        for (unsigned i = 0; i < Output::capacity && output.pop(now,e); ++i) {
-            check();
+        for (unsigned i = 0; i < Output::capacity && next(e); ++i) {
+            check(output,send);
             if (e.generation != session) continue;
             const auto m = e.data;
             send(m);
@@ -134,9 +146,8 @@ public:
             if (m.status < 0xf0)
                 active[m.status & 15][m.note] = (m.status & 0xf0) == 0x90;
         }
-        check(); // Stop may have arrived while the driver was sending.
+        check(output,send); // Stop may have arrived while the driver was sending.
     }
-private:
     unsigned session{};
     bool clock{};
     std::array<std::array<bool,128>,16> active{};

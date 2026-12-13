@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 · Independent MIDI timing
+
+- Adjust output 2 separately or keep it linked to output 1. Compare both estimated leads in Split MIDI before applying changes.
+- Keep an independent second offset when recalling a preset. Reset restores linked timing at zero. The audio timeline and file exports stay unchanged.
+- Try Signal Lake and Orbit Lines in the demo pack.
+
 ## 0.18.0 · Dual MIDI outputs
 
 - Route each part to one of two MIDI devices. Send clock to either or both with the same offset.

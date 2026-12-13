@@ -9,10 +9,10 @@ const Colour mint{0xff63ebc1}, violet{0xffb7a4ff}, amber{0xffffb24f}, dim{0xffb8
 
 class OutputSplit final : public Component {
 public:
-    using Apply = std::function<bool(const MidiDeviceInfo*,midi::Split)>;
-    OutputSplit(const MidiDeviceInfo& first, const String& second, midi::Split current, Apply fn)
-        : firstName(first.name), layout(current), apply(std::move(fn)), wasDual(second.isNotEmpty()) {
-        setSize(600,370);
+    using Apply = std::function<bool(const MidiDeviceInfo*,midi::Split,int)>;
+    OutputSplit(const MidiDeviceInfo& first, const String& second, midi::Split current, int primary, int lead, Apply fn)
+        : firstName(first.name), layout(current), apply(std::move(fn)), wasDual(second.isNotEmpty()), baseLead(lead) {
+        setSize(600,500);
         addAndMakeVisible(ports);
         ports.setBounds(124,92,454,34);
         ports.setName("Second MIDI output");
@@ -48,13 +48,42 @@ public:
             button(clocks[i],124+153*i,225,148,dim,"Send Start, clock and Stop to " + name);
             clocks[i].onClick = [this,i] { layout.clock = unsigned(i+1); refresh(); };
         }
-        button(save,22,316,160,mint,"Apply output assignments");
-        button(cancel,456,316,122,dim,"Close without changes");
+        button(link,411,270,166,violet,"Keep output 2 at the same offset as output 1");
+        link.onClick = [this] {
+            if (layout.offsetMs) layout.offsetMs.reset();
+            else layout.offsetMs = primaryOffset();
+            refresh();
+        };
+        for (int i = 0; i < 2; ++i) {
+            auto& slider = offsets[i];
+            addAndMakeVisible(slider);
+            slider.setName("Output " + String(i+1) + " timing offset");
+            slider.setBounds(122,306+i*40,304,34);
+            slider.setSliderStyle(Slider::LinearHorizontal);
+            slider.setTextBoxStyle(Slider::TextBoxRight,false,72,29);
+            slider.setTextValueSuffix(" ms");
+            slider.setRange(midi::Routing::earliest,midi::Routing::latest,1);
+            slider.setDoubleClickReturnValue(true,0);
+            slider.setColour(Slider::thumbColourId,i ? violet : mint);
+            slider.setColour(Slider::trackColourId,i ? violet : mint);
+            slider.setColour(Slider::backgroundColourId,rim);
+            slider.setColour(Slider::textBoxBackgroundColourId,ink);
+            slider.setColour(Slider::textBoxTextColourId,bright);
+            slider.setColour(Slider::textBoxOutlineColourId,rim);
+            slider.setValue(i ? layout.offsetMs.value_or(primary) : primary,dontSendNotification);
+            slider.onValueChange = [this,i] {
+                if (i && layout.offsetMs) layout.offsetMs = roundToInt(offsets[1].getValue());
+                refresh();
+            };
+        }
+        button(save,22,446,160,mint,"Apply output assignments and timing");
+        button(cancel,456,446,122,dim,"Close without changes");
         cancel.onClick = [this] { close(); };
         save.onClick = [this] {
             const int index = ports.getSelectedId()-2;
             if (index < -1 || index >= devices.size()) return;
-            if (apply(index < 0 ? nullptr : &devices.getReference(index),layout)) close();
+            for (auto& slider : offsets) slider.hideTextBox(false);
+            if (apply(index < 0 ? nullptr : &devices.getReference(index),layout,primaryOffset())) close();
             else {
                 failed = true;
                 save.setEnabled(false);
@@ -77,12 +106,28 @@ public:
         label("Output 2",22,94,100,violet);
         label("Track destinations",22,135,300,bright);
         label("Clock",22,227,100,amber);
-        if (failed) label("Could not apply. Cancel, check the devices and scan again.",22,270,556,amber);
-        else if (devices.isEmpty()) label("Connect another MIDI output and reopen this window.",22,270,556,amber);
-        else if (ports.getSelectedId() == 1 && wasDual) label("Turning off output 2 routes all parts to 1 and disarms Clock.",22,270,556,amber);
-        else label("Clock follows the Song switch. Both outputs share one offset.",22,270,556,dim);
+        label("Timing offsets",22,271,300,bright);
+        for (int i = 0; i < 2; ++i) {
+            const int y = 307+i*40;
+            const auto colour = i ? violet : mint;
+            label("Output " + String(i+1),22,y,96,colour);
+            if (i && ports.getSelectedId() <= 1) continue;
+            if (baseLead > 0) {
+                midi::Routing timing;
+                timing.setOffset(roundToInt(offsets[i].getValue()));
+                const int lead = timing.leadMicros(baseLead);
+                const bool limited = lead > baseLead + 1000*timing.offsetMs();
+                label(String(limited ? "Min lead " : "Lead ") + String(lead/1000.0,1) + " ms",
+                      446,y,138,limited ? amber : colour,15);
+            }
+        }
+        if (failed) label("Could not apply. Cancel, check the devices and scan again.",22,400,556,amber);
+        else if (devices.isEmpty()) label("Connect another MIDI output and reopen this window.",22,400,556,amber);
+        else if (ports.getSelectedId() == 1 && wasDual) label("Turning off output 2 routes all parts to 1 and disarms Clock.",22,400,556,amber);
+        else label("Negative sends earlier. Positive sends later. Minimum lead is 1 ms.",22,400,556,dim);
     }
 private:
+    int primaryOffset() const { return roundToInt(offsets[0].getValue()); }
     void close() {
         if (auto* dialog = findParentComponentOfClass<DialogWindow>()) dialog->exitModalState(0);
     }
@@ -101,6 +146,12 @@ private:
             clocks[i].setToggleState((dual ? layout.clock : 1u) == unsigned(i+1),dontSendNotification);
             clocks[i].setEnabled(dual);
         }
+        const bool linked = !dual || !layout.offsetMs;
+        link.setEnabled(dual);
+        link.setButtonText(linked ? "Linked" : "Independent");
+        link.setToggleState(linked,dontSendNotification);
+        offsets[1].setEnabled(!linked);
+        offsets[1].setValue(linked ? primaryOffset() : *layout.offsetMs,dontSendNotification);
         save.setEnabled(!failed && ports.getSelectedId()>0);
         repaint();
     }
@@ -108,6 +159,9 @@ private:
     midi::Split layout;
     Apply apply;
     const bool wasDual;
+    const int baseLead;
+    std::array<Slider,2> offsets;
+    TextButton link;
     bool failed{};
     Array<MidiDeviceInfo> devices;
     ComboBox ports;
@@ -120,13 +174,19 @@ private:
 void TimelineView::showSplit() {
     const int index = outPorts.getSelectedId()-2;
     if (!canRoute() || panel.dialog || !output.connected() || index < 0 || index >= outputs.size()) return;
-    auto content = std::make_unique<OutputSplit>(outputs[index],output.secondId(),output.split(),
-        [safe = SafePointer<TimelineView>(this)](const MidiDeviceInfo* port,midi::Split layout) {
+    auto content = std::make_unique<OutputSplit>(outputs[index],output.secondId(),output.split(),routing.offsetMs(),baseLead,
+        [safe = SafePointer<TimelineView>(this)](const MidiDeviceInfo* port,midi::Split layout,int primary) {
             if (!safe || !safe->canRoute() || !safe->output.connected()) return false;
             auto flags = safe->selection;
             if (!port && safe->output.dual()) flags &= midi::Output::all;
-            const bool ok = safe->output.setSplit(port,layout,flags,safe->routing);
-            if (ok) safe->selection = flags;
+            auto routing = safe->routing;
+            routing.setOffset(primary);
+            const bool ok = safe->output.setSplit(port,layout,flags,routing);
+            if (ok) {
+                safe->selection = flags;
+                safe->routing = routing;
+                safe->showRouting();
+            }
             safe->showSplitLabels();
             if (!safe->output.connected()) safe->disconnectOutput();
             safe->outputControls();

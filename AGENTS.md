@@ -31,6 +31,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M16 portable routing | Export one or all setups, preview, cancel and merge a conflicting file. Verify backups, capacity, Unicode names and explicit recall on a virtual receiver. |
 | M17 selective import | Choose rows across pages from an over-capacity file. Verify cancellation, slot limits, order, backup, export and explicit recall on a virtual receiver. |
 | M18 dual MIDI outputs | Split parts across two isolated receivers. Check clock selection, stale device choices, port changes, old-channel releases, Panic and return to one output. |
+| M19 independent MIDI timing | Measure delay and advance on two receivers. Check linked defaults, Cancel, Reset, minimum lead, queue wrap, overflow and Panic before a delayed Start. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 

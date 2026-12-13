@@ -20,6 +20,7 @@ public:
     bool connected() const { return device != nullptr; }
     bool dual() const { return second != nullptr; }
     Split split() const { return layout; }
+    void linkOffsets() { layout.offsetMs.reset(); } // Recompute map on the next route().
     juce::String secondId() const { return second ? second->getIdentifier() : juce::String{}; }
     bool available() const {
         const auto found = juce::MidiOutput::getAvailableDevices();
@@ -59,11 +60,10 @@ public:
         try {
             closing.store(false);
             thread = std::thread([this] {
-                Sender sender;
-                auto send = [this](Output::Message m) {
+                SplitSender sender(map);
+                auto send = [this](unsigned targets, Output::Message m) {
                     const juce::uint8 bytes[]{juce::uint8(m.status),juce::uint8(m.note),juce::uint8(m.velocity)};
                     const juce::MidiMessage message(bytes,m.status >= 0xf0 ? 1 : 3);
-                    const auto targets = map.destinations(m);
                     if (targets & 1) device->sendMessageNow(message);
                     if (targets & 2) second->sendMessageNow(message);
                 };
