@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.24)
+project(FreeBirth VERSION 0.1.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(CTest)
+include(FetchContent)
+add_library(engine src/audio/Engine.cpp src/transport/Clock.cpp)
+target_include_directories(engine PUBLIC src)
+
+option(BUILD_APP "Build the JUCE desktop application" ON)
+if(BUILD_APP)
+    FetchContent_Declare(JUCE
+        URL https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.6
+        URL_HASH SHA256=95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11)
+    FetchContent_MakeAvailable(JUCE)
+    juce_add_gui_app(FreeBirth PRODUCT_NAME "FreeBirth" BUNDLE_ID "local.freebirth.standalone")
+    target_sources(FreeBirth PRIVATE src/app/Main.cpp src/ui/Panel.cpp src/audio/Device.cpp)
+    target_compile_definitions(FreeBirth PRIVATE FREEBIRTH_VERSION="${PROJECT_VERSION}"
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_MODAL_LOOPS_PERMITTED=0 JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0)
+    target_link_libraries(FreeBirth PRIVATE engine juce::juce_audio_utils)
+endif()
+
+if(BUILD_TESTING)
+    # Header only. Bypass upstream CMake 3.0 policies, removed in CMake 4.
+    FetchContent_Declare(doctest
+        SOURCE_SUBDIR doctest
+        URL https://codeload.github.com/doctest/doctest/tar.gz/refs/tags/v2.4.11
+        URL_HASH SHA256=632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186)
+    FetchContent_MakeAvailable(doctest)
+    add_executable(engine_tests tests/main.cpp tests/unit/Clock.cpp tests/audio/Engine.cpp)
+    target_link_libraries(engine_tests PRIVATE engine)
+    target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
+    add_test(NAME engine_tests COMMAND engine_tests)
+endif()
