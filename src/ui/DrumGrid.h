@@ -13,6 +13,8 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     const char* rowName() const { return kit.sound(row).name; }
+    int selectedRow() const { return row; }
+    void selectRow(int i) { select(i, step); }
     int selectedStep() const { return step; }
     Step selectedHit() const { return kit.lanes[row].pattern.get(step); }
     void setPosition(int position, int length);

@@ -1,6 +1,8 @@
 #include "Wave.h"
 #include "project/AtomicFile.h"
 #include <bit>
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <random>
 
@@ -37,6 +39,7 @@ bool Wave::stems(const Project& p, const std::filesystem::path& folder, const st
 
 bool Wave::write(const Project& p, const std::filesystem::path& file, const std::atomic<bool>* cancel,
                  std::atomic<int>* progress, int stem) const {
+    if (p.missing()) throw std::runtime_error("Relink or clear missing samples in Sampler before exporting.");
     const int duration = p.song.enabled ? p.song.bars() : bars;
     if ((rate != 44100 && rate != 48000 && rate != 96000) || (bits != 16 && bits != 24 && bits != 32)
         || duration < 1 || duration > 128 || p.tempo < Clock::minBpm || p.tempo > Clock::maxBpm)

@@ -38,6 +38,7 @@ public:
     std::atomic<int> cycle{0};
     midi::Input midiIn;
     midi::Player player;
+    drums::Preview listen;
     bool recordNotes(bool count) noexcept {
         if (midiIn.external() || timeline.read().enabled) return false;
         auto state = command.load();

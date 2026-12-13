@@ -49,13 +49,27 @@ click 377 108
 xdotool key ctrl+a 1 5 0 Return
 click 510 92 # Reference tone
 click 95 108  # Play
+# Device start and the monitor stream may lag the UI, especially in Debug.
+# Start the timed interval when audio arrives. Keep the span/frequency checks below.
+python3 - "$tmp/audio.raw" <<'PYTHON'
+from array import array
+import sys,time
+with open(sys.argv[1], 'rb') as f:
+    for _ in range(250):
+        data = f.read()
+        if data and max(array('f',data[:len(data)//4*4]),default=0) > .02:
+            break
+        time.sleep(.02)
+    else:
+        sys.exit("No test tone reached the isolated monitor")
+PYTHON
 sleep 0.7
 click 880 108 # Mute
 sleep 0.45
 click 880 108
 sleep 0.6
 click 202 108 # Stop
-sleep 0.5
+sleep 0.85
 kill "$rec"
 wait "$rec" || true
 rec=
@@ -547,6 +561,66 @@ assert len(hits(d,2,0))==len(hits(d,2,1))==1
 assert hits(d,2,0)[0][1]>hits(d,2,1)[0][1]
 assert hits(d,1,0)!=hits(loaded,1,0)
 PY
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+launch
+# Load a WAV, trim it, restore the built-in voice, undo and exchange the kit.
+python3 - "$tmp" <<'PY'
+import sys,wave,math,struct
+from pathlib import Path
+with wave.open(str(Path(sys.argv[1])/'Test Hit.wav'),'wb') as w:
+ w.setparams((2,2,32000,0,'NONE',''))
+ w.writeframes(b''.join(struct.pack('<hh',int(22000*math.sin(0.06*i)),0) for i in range(12000)))
+PY
+xdotool windowfocus "$win" key b
+sleep .35
+click 340 187
+sleep .2
+xdotool key Down Return
+sleep .35
+click 337 607
+choose_file 'Load sample' "$tmp/Test Hit.wav"
+sleep .25
+xdotool mousemove --window "$win" 890 389 mousedown 1 mousemove --window "$win" 733 387 mouseup 1
+sleep .25
+click 644 612
+click 545 613
+click 804 615
+sleep .25
+xdotool key ctrl+z
+sleep .3
+click 594 188
+choose_file 'Save kit' "$tmp/Custom.fbkit"
+click 820 613
+sleep .25
+click 490 189
+choose_file 'Load kit' "$tmp/Custom.fbkit"
+sleep .4
+xdotool windowfocus "$win" key ctrl+shift+s
+choose_file 'Save project' "$tmp/KitSong.rbnext"
+python3 - "$tmp" <<'PY'
+from pathlib import Path
+import json,sys
+path=Path(sys.argv[1])
+kit=json.loads((path/'Custom.fbkit').read_bytes())
+song=json.loads((path/'KitSong.rbnext').read_bytes())
+assert song['schemaVersion']==6 and len(kit['assetReferences'])==13
+assert song['assetReferences']==kit['assetReferences']
+hit=kit['assetReferences'][0]
+print('Sampler kit round trip',hit)
+assert hit['name']=='Test Hit.wav' and 6800<hit['end']<7200 and hit['normalize']
+assert kit['tones'][0][-1] and song['instruments']['kits'][0]==kit['tones']
+assert (path/'FreeBirth Samples'/(str(hit['id'])+'.wav')).is_file()
+(path/'Test Hit.wav').unlink()
+PY
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$tmp/KitSong.rbnext"
+xdotool windowfocus "$win" key ctrl+e
+choose_file 'Export WAV' "$tmp/Collected.wav"
+for i in {1..100}; do [[ -s "$tmp/Collected.wav" ]] && break; sleep .1; done
+test -s "$tmp/Collected.wav"
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=

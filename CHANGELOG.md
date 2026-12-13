@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 · Sampler and custom drum kits
+
+- Press B to browse, search, preview and favorite WAVs. Drop a file on a drum pad in Keys or Sampler. Try two original kits, Ember and Prism.
+- Trim the waveform, zoom and pan. Adjust attack, fade, pitch, decay, gain and level. Reverse and normalize without changing the original WAV. Undo or redo a pad edit or whole kit.
+- Exchange reusable 808 and 909 kits. Sample projects use schema 6 and collect audio beside the project in FreeBirth Samples. Relink missing files. Projects without custom samples still write schema 5.
+- The demo pack includes two editable songs with their samples, kits and WAV and MIDI renders.
+
 ## 0.9.0 · Live playing and MIDI recording
 
 - Press R for a two-octave piano and velocity-sensitive drum pads. Play using the computer keyboard, mouse or a MIDI controller.

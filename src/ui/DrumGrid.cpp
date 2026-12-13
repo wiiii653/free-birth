@@ -129,6 +129,9 @@ void DrumGrid::reset() {
 
 void DrumGrid::refresh() {
     for (int i = 0; i < kit.size(); ++i) {
+        const auto& sample = kit.custom()[i];
+        names[i].setButtonText(String(sample.missing() ? "! " : sample.assigned() ? "+ " : "") + kit.sound(i).name);
+        names[i].setTooltip(sample.assigned() ? String::fromUTF8(sample.name.c_str()) : String(kit.sound(i).name));
         names[i].setToggleState(i == row, dontSendNotification);
         for (int j = 0; j < Clock::steps; ++j) {
             const int index = page() * Clock::steps + j;
@@ -157,8 +160,8 @@ void DrumGrid::refresh() {
     level.setValue(tone.level, dontSendNotification);
     trim.setValue(tone.trim, dontSendNotification);
     reverse.setToggleState(tone.reverse, dontSendNotification);
-    trim.setVisible(kit.sampled(row));
-    reverse.setVisible(kit.sampled(row));
+    trim.setVisible(kit.sampled(row) && !kit.custom()[row].assigned());
+    reverse.setVisible(trim.isVisible());
     level.setDoubleClickReturnValue(true, kit.sound(row).level);
     if (changed) changed();
     repaint();
@@ -194,7 +197,8 @@ void DrumGrid::paint(Graphics& g) {
             g.drawText(s->getName(), s->getX() + 6, 360, 135, 28, Justification::centredLeft);
     if (!trim.isVisible()) {
         g.setColour(mint);
-        g.drawText(kit.sound(row).name, 708, 392, 196, 38, Justification::centredLeft);
+        const auto& s = kit.custom()[row];
+        g.drawText(s.assigned() ? String::fromUTF8(s.name.c_str()) : String(kit.sound(row).name), 708, 392, 196, 38, Justification::centredLeft);
     }
 }
 }
