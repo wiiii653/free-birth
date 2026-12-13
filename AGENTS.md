@@ -23,6 +23,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M8 sound design and dynamics | Voice layers, filter modulation, distortion, chorus and linked compression. Check legacy audio, master bypass, stereo timing and dry stems. |
 | M9 playing and MIDI recording | Keyboard, pads, external note input, count-in, groove, overdub and take undo. Reopen recorded patterns and verify MIDI import, MIDI export and WAV rendering. |
 | M10 sampler and custom kits | Import and preview WAVs, edit samples, exchange kits, move and relink collected projects and verify deterministic mix and stem exports. |
+| M11 piano roll and arrangement | Edit, transpose, resize and repeat tied notes. Reorder scenes with exact lengths and carry. Verify undo, save, reopen and swung MIDI and WAV boundaries. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 

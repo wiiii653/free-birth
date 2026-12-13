@@ -52,14 +52,59 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     for (int i = 0; i < Song::capacity; ++i) {
         for (int r = 0; r < 6; ++r) {
             auto& cell = cells[i][r];
-            String help = r == 0 ? "Copy the four current bank selections into this scene."
+            if (r == 0) { cell.view = this; cell.column = i; }
+            String help = r == 0 ? "Select this scene. Drag its number to move it."
                         : r == 5 ? "Length in bars or recorded sixteenths (s). Shift-click to decrease."
-                        : String(tracks[r - 1]) + " bank A through D or rest. Shift-click to go back.";
+                        : String(tracks[r - 1]) + " bank A through D or rest. Shift-click to go back. Ctrl/Cmd-click to edit this bank.";
             button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
                    "Scene " + String(i + 1) + ". " + help);
             cell.onClick = [this, i, r] { edit(i, r); };
         }
     }
+    combo(sceneNumber, 17, 303, 115, "Selected scene");
+    sceneNumber.onChange = [this] { pick(sceneNumber.getSelectedId() - 1); };
+    button(capture, 138, 302, 87, mint, "Capture the four selected banks into this scene");
+    button(duplicate, 228, 302, 99, mint, "Insert a copy after this scene using the first inactive slot");
+    button(earlier, 331, 302, 59, mint, "Move the selected scene one place earlier");
+    button(later, 392, 302, 62, mint, "Move the selected scene one place later");
+    button(remove, 459, 302, 78, amber, "Remove this scene and close the gap");
+    button(carry, 549, 302, 79, violet, "Keep unchanged tracks running on entry. The first scene always restarts.");
+    panel.addSlider(duration, {703, 303, 198, 31}, "Scene length in sixteenth notes", 1, 128, 16, "");
+    addAndMakeVisible(duration);
+    duration.setChangeNotificationOnlyOnRelease(true);
+    duration.onValueChange = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (a.duration(roundToInt(duration.getValue()))) arrange(a);
+    };
+    duplicate.onClick = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (a.duplicate()) arrange(a);
+    };
+    remove.onClick = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (a.remove()) arrange(a);
+    };
+    earlier.onClick = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (a.moveTo(selected - 1)) arrange(a);
+    };
+    later.onClick = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (a.moveTo(selected + 1)) arrange(a);
+    };
+    carry.onClick = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (!a.valid()) return;
+        auto& scene = a.song.scenes[selected];
+        scene.carry = !scene.carry;
+        arrange(a);
+    };
+    capture.onClick = [this] {
+        Arrangement a{engine.timeline.read(), selected};
+        if (!a.valid()) return;
+        for (int t = 0; t < 4; ++t) a.song.scenes[selected].clips[t] = engine.tracks[t].selected();
+        arrange(a);
+    };
     combo(ports, 101, 365, 241, "MIDI input port");
     ports.onChange = [this] { connect(); };
     button(refreshPorts, 347, 364, 67, mint, "Disconnect and scan for MIDI inputs");
@@ -95,13 +140,57 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
 
 TimelineView::~TimelineView() { input.reset(); }
 
+void TimelineView::Cell::mouseUp(const MouseEvent& event) {
+    if (view && event.mouseWasDraggedSinceMouseDown()) {
+        const auto point = event.getEventRelativeTo(view).getPosition();
+        Arrangement a{view->engine.timeline.read(), column};
+        for (int i = 0; i < a.song.length; ++i) {
+            if (view->cells[i][0].getBounds().contains(point) && a.moveTo(i)) {
+                view->arrange(a);
+                break;
+            }
+        }
+    }
+    TextButton::mouseUp(event);
+}
+
+void TimelineView::pick(int column) {
+    if (column < 0 || column >= engine.timeline.read().length) return;
+    selected = column;
+    refresh();
+}
+
+void TimelineView::arrange(Arrangement a) {
+    if (!a.valid()) return;
+    changes.record(engine);
+    engine.timeline.apply(a.song);
+    pick(a.index);
+}
+
+void TimelineView::openClip(int column, int row) {
+    const auto scene = engine.timeline.read().scenes[column];
+    const int track = row - 1;
+    const int bank = scene.clips[track];
+    if (bank == Scene::rest) return;
+    panel.showTimeline(false);
+    engine.selectSlot(track, bank);
+    panel.selectTrack(track);
+    panel.selectPage(0);
+    if (track < 2) panel.showRoll(true);
+}
+
 void TimelineView::edit(int column, int row) {
     auto song = engine.timeline.read();
+    if (column >= song.length) return;
+    pick(column);
+    if (!row) return;
+    if (row <= 4 && ModifierKeys::getCurrentModifiers().isCommandDown()) {
+        openClip(column, row);
+        return;
+    }
     auto& scene = song.scenes[column];
     const int delta = ModifierKeys::getCurrentModifiers().isShiftDown() ? -1 : 1;
-    if (row == 0) {
-        for (int t = 0; t < 4; ++t) scene.clips[t] = engine.tracks[t].selected();
-    } else if (row == 5) {
+    if (row == 5) {
         if (scene.duration) {
             scene.duration = (scene.duration - 1 + delta + 128) % 128 + 1;
             scene.bars = (scene.duration + 15) / 16;
@@ -121,6 +210,7 @@ void TimelineView::showMapping() {
 }
 
 void TimelineView::reset() {
+    selected = 0;
     learning = false;
     idle = 0;
     engine.midiIn.clear();
@@ -134,6 +224,20 @@ void TimelineView::refresh() {
     mode.setButtonText(song.enabled ? "Song on" : "Pattern");
     mode.setToggleState(song.enabled, dontSendNotification);
     length.setSelectedId(song.length, dontSendNotification);
+    selected = jlimit(0, song.length - 1, selected);
+    if (sceneNumber.getNumItems() != song.length) {
+        sceneNumber.clear(dontSendNotification);
+        for (int i = 1; i <= song.length; ++i) sceneNumber.addItem("Scene " + String(i), i);
+    }
+    sceneNumber.setSelectedId(selected + 1, dontSendNotification);
+    const auto& active = song.scenes[selected];
+    duration.setValue(active.steps(), dontSendNotification);
+    duplicate.setEnabled(song.length < Song::capacity);
+    earlier.setEnabled(selected > 0);
+    later.setEnabled(selected + 1 < song.length);
+    remove.setEnabled(song.length > 1);
+    carry.setEnabled(selected > 0);
+    carry.setToggleState(selected > 0 && active.carry, dontSendNotification);
     if (panel.bars.isEnabled()) patternBars = panel.bars.getSelectedId();
     if (song.enabled) {
         const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
@@ -147,6 +251,9 @@ void TimelineView::refresh() {
         auto& col = cells[i];
         col[0].setButtonText(String(i + 1).paddedLeft('0', 2));
         const auto& scene = song.scenes[i];
+        col[0].setColour(TextButton::buttonColourId, i == selected ? Colour{0xff366456} : Colour{0xff343941});
+        col[0].setTitle("Scene " + String(i + 1) + (i == selected ? ", selected" : "") +
+                         (i && scene.carry ? ", carry" : ", restart"));
         col[5].setButtonText(scene.duration ? String(scene.duration) + "s" : String(scene.bars));
         col[5].setTitle("Scene " + String(i + 1) + " length " + String(scene.steps()) + " sixteenths");
         for (int t = 0; t < 4; ++t) {
@@ -296,11 +403,15 @@ void TimelineView::paint(Graphics& g) {
     String time = song.steps() % 16 ? String(song.steps()) + " steps" : String(song.bars()) + " bars";
     if (position >= 0) time += "    /    Scene " + String(position + 1) + "  /  Bar " + String(bar + 1);
     label(time, 360, 14, 219, position >= 0 ? amber : dim);
-    label("Capture", 19, 65, 80, dim);
+    label("Scene", 19, 65, 80, dim);
     for (int i = 0; i < 4; ++i) label(tracks[i], 19, 104 + i * 39, 80, i < 2 ? mint : violet);
     label("Length", 19, 260, 80, dim);
-    label("Length in bars or sixteenths (s). Shift-click reverses. A dash means rest. Click a scene number to capture banks.",
-          19, 298, 881, dim, 14);
+    label("Steps", 648, 302, 55, dim);
+    g.setColour(mint);
+    g.drawRoundedRectangle(float(xOf(selected) - 1), 62.f, 47.f, 234.f, 5.f, 1.5f);
+    g.setColour(violet);
+    for (int i = 1; i < song.length; ++i)
+        if (song.scenes[i].carry) g.fillRoundedRectangle(float(xOf(i) + 10), 56.f, 25.f, 3.f, 1.f);
     g.setColour(rim);
     g.drawHorizontalLine(342, 19, 901);
     label("MIDI", 19, 364, 80, bright, 17);

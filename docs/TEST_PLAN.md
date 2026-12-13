@@ -68,4 +68,10 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - Run tests/audio/Sampler.cpp through CTest. Cover malformed chunks, PCM and float, stereo fold-down, bounds, signed zero, pitch, reverse, trim and level shaping. Exercise both reader ownership and concurrent updates. Check hat priority, choke, stopped preview, mute, panic, missing assets and independent stems.
 - In the Linux script, apply Ember, import a stereo WAV, trim the end, normalize, reverse, restore and undo. Save and reload a kit, inspect all 13 assignments, remove the original file, reopen the collected project and export.
 - Drop a WAV from a file manager onto a drum pad in Keys. Check the target drum in Sampler and in the saved project. Browse a folder, filter, audition and star a file. Verify Stars after restart. Pan a zoomed waveform using the arrow keys. Move a collected file away, reopen, check the missing indicator and relink the original. Verify the edits survive.
-- Rebuild from the bundled sources. Extract the entire demo pack and compare Signal Fire WAV and MIDI exports on the same platform. Test a pre-sampler song to detect changes to built-in voices. Repeat with physical speakers at a safe level before making listening claims.
+- Rebuild from the bundled sources. Extract the entire demo pack and compare Counterpoint WAV and MIDI exports on the same platform. Test a pre-sampler song to detect changes to built-in voices. Repeat with physical speakers at a safe level before making listening claims.
+
+## Piano roll and arrangement
+
+- Check ties across pages, sparse selection, collision rollback, bounds, scale snapping, ratchets, lock retention, undo in different banks, inactive scenes and concurrent song publication. Compare reopened WAV and MIDI bytes. At 75% swing a one-step song ends at tick 3600 with 9600 PPQ, including the final note-off.
+- The Linux script draws a sustained note, transposes, repeats, undoes and redoes, pastes across banks, duplicates a scene, sets Carry and 23 steps, drags it to fourth place and opens its bank. It checks the saved project and reopens it.
+- Manually compare both synth banks in Ghost mode at all widths. Check Follow across pages, keyboard navigation, selection with Q, velocity editing and announcements with assistive technology. Test slow storage during recovery and interaction during playback.

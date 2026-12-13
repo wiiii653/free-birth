@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include <filesystem>
 
 namespace fb {
 using namespace juce;
@@ -144,6 +145,7 @@ void Panel::syncPages() {
 }
 
 void Panel::selectPage(int i) {
+    if (roll && roll->isVisible()) { roll->page(i); return; }
     showEffects(false);
     editor().endDrag();
     if (isKit()) grid().setPage(i);
@@ -406,6 +408,7 @@ void Panel::processFile(Action action, const File& file) {
 }
 
 void Panel::install(Project state, File file) {
+    showRoll(false);
     showPlaying(false);
     playingView->reset();
     sampler->reset();

@@ -53,3 +53,7 @@ Project replacement removes the application callback under JUCE's audio callback
 ## Drum samples
 
 [ADR 012](ADR/012-sampler.md) covers the WAV decoder, sample readers, three-slot handoff, preview bus and collected files. Browser operations decode off the audio and message threads. Each drum hit uses the same sequencer and voice slot as the built-in source. A project snapshot keeps its immutable samples alive for offline renders, including when a new kit is loaded during export.
+
+## Piano roll and arrangement
+
+[ADR 013](ADR/013-piano-roll.md) defines note grouping, gesture commits and bounded song publication. The roll and step grid share bank storage and history. Song edits copy complete scenes, including clip references, carry and duration. The audio thread retains its previous snapshot when a write overlaps a boundary. The MIDI tempo track and instrument tracks use the swung endpoint, including partial bars.

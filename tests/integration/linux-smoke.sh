@@ -26,9 +26,11 @@ END
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" &
 pid=$!
-win=$(xdotool search --sync --onlyvisible --name '^FreeBirth$' | head -1)
-xdotool windowfocus "$win"
+# JUCE can replace its initial X11 peer during startup. Focus the settled window.
+xdotool search --sync --onlyvisible --name '^FreeBirth$' >/dev/null
 sleep 0.6
+win=$(xdotool search --sync --onlyvisible --name '^FreeBirth$' | sed -n '1p')
+xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys
 sink, pid = sys.argv[1:]
@@ -116,18 +118,18 @@ click 237 464
 click 883 615
 sleep 0.6
 click 202 108
-sleep 0.4
+sleep 0.85 # Allow the same monitor drain time as the tone pass.
 kill "$rec"
 wait "$rec" || true
 rec=
 click 868 34
-setup=$(xdotool search --sync --onlyvisible --name '^Audio setup$' | head -1)
+setup=$(xdotool search --sync --onlyvisible --name '^Audio setup$' | sed -n '1p')
 sleep 0.4
 xdotool windowfocus "$setup" key Escape
 sleep 0.4
 choose_file() {
     local dialog
-    dialog=$(xdotool search --onlyvisible --sync --name "^$1$" | head -1)
+    dialog=$(xdotool search --onlyvisible --sync --name "^$1$" | sed -n '1p')
     sleep 0.4
     xdotool windowfocus "$dialog" mousemove --window "$dialog" 263 435 click 1 key ctrl+a
     xdotool type --delay 8 "$2"
@@ -326,11 +328,11 @@ launch
 # Exercise the keyboard while the UI is scaled down, then read the live device report.
 xdotool windowfocus "$win" key ctrl+minus
 sleep 0.3
-xdotool getwindowgeometry --shell "$win" | grep -q '^WIDTH=1134$'
+xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1134$' >/dev/null
 xdotool key F6 Return
 sleep 0.2
 xdotool key ctrl+a 1 4 5 F1
-guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | head -1)
+guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | sed -n '1p')
 sleep 0.4
 xdotool windowfocus "$guide" key Escape
 sleep 0.35
@@ -340,12 +342,12 @@ xdotool key 3 F6 F6 Down bracketright a
 sleep 0.4
 xdotool key ctrl+0
 sleep 0.5
-xdotool getwindowgeometry --shell "$win" | grep -q '^WIDTH=1260$'
+xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1260$' >/dev/null
 xdotool key space
 sleep 1
 for i in 1 2; do
     xdotool windowfocus "$win" key F1
-    guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | head -1)
+    guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | sed -n '1p')
     sleep 0.5
     xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
     sleep 0.4
@@ -538,6 +540,10 @@ choose_file 'Export MIDI' "$tmp/take.mid"
 xdotool windowfocus "$win" key 2
 sleep .25
 click 699 619
+# A slow export dialog can consume the first click after a track switch.
+if ! timeout 2 xdotool search --onlyvisible --sync --name '^Import MIDI$' >/dev/null; then
+    click 699 619
+fi
 choose_file 'Import MIDI' "$tmp/take.mid"
 sleep .4
 xdotool windowfocus "$win" key ctrl+shift+s
@@ -621,6 +627,60 @@ xdotool windowfocus "$win" key ctrl+e
 choose_file 'Export WAV' "$tmp/Collected.wav"
 for i in {1..100}; do [[ -s "$tmp/Collected.wav" ]] && break; sleep .1; done
 test -s "$tmp/Collected.wav"
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+launch
+# A three-step note, octave transpose, repeat, history and cross-bank paste.
+xdotool windowfocus "$win" key ctrl+n
+sleep .5
+xdotool key p
+sleep .35
+click 1096 226
+sleep .25
+xdotool mousemove --window "$win" 126 366 mousedown 1 sleep .12 mousemove --window "$win" 240 366 sleep .18 mouseup 1
+sleep .3
+xdotool key shift+Up ctrl+d ctrl+z ctrl+shift+z ctrl+c
+sleep .3
+click 1147 227
+xdotool key ctrl+v
+sleep .25
+xdotool key t
+sleep .3
+click 142 281
+click 299 477
+click 611 479
+xdotool mousemove --window "$win" 895 480 click --repeat 2 1
+sleep .2
+xdotool key ctrl+a 2 3 Return
+sleep .3
+xdotool mousemove --window "$win" 192 242 mousedown 1 sleep .14 mousemove --window "$win" 287 242 sleep .2 mouseup 1
+sleep .25
+xdotool key ctrl+z ctrl+shift+z
+sleep .3
+xdotool keydown ctrl
+click 290 282
+xdotool keyup ctrl
+sleep .35
+xdotool key ctrl+shift+s
+choose_file 'Save project' "$tmp/Roll.rbnext"
+python3 - "$tmp/Roll.rbnext" <<'END'
+import json,sys
+d=json.load(open(sys.argv[1]))
+a=d['patterns'][0]
+assert a['selected']==1
+b,c=[bank['lanes'][0] for bank in a['banks'][1:3]]
+assert b[:3]==b[3:6]==c[:3] and not c[3][3]
+assert all(s[0]==48 and s[3] for s in b[:6])
+assert [s[5] for s in b[:3]]==[True,True,False] and 50<=b[2][2]<=60
+song=d['song']
+assert song['length']==5
+assert song['scenes'][3]=={'bars':2,'carry':True,'steps':23,'clips':[1,0,0,0]}
+print('Roll draw, transpose, repeat, undo, paste and 23-step scene reorder passed')
+END
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$tmp/Roll.rbnext"
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=
