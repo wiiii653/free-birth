@@ -2,6 +2,7 @@
 #include <array>
 #include <fstream>
 #include <random>
+#include <stdexcept>
 #ifdef _WIN32
 #include <io.h>
 #include <windows.h>
@@ -17,7 +18,15 @@ AtomicFile::AtomicFile(const fs::path& path) : destination(path), temporary(path
 #ifdef _WIN32
     stream = _wfopen(temporary.c_str(), L"wbx");
 #else
-    stream = std::fopen(temporary.c_str(), "wbx");
+    // Keep private sessions private, including staging files and backups.
+    const int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd >= 0) {
+        stream = fdopen(fd, "wb");
+        if (!stream) {
+            close(fd);
+            unlink(temporary.c_str());
+        }
+    }
 #endif
     if (!stream) throw std::runtime_error("Cannot create a temporary file. Check directory permissions.");
 }

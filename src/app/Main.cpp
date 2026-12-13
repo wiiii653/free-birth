@@ -19,9 +19,14 @@ public:
         setContentOwned(frame, true);
         centreWithSize(getWidth(), getHeight());
         setVisible(true);
+        panel->grabKeyboardFocus();
     }
 
     std::unique_ptr<Panel> panel;
+    bool keyPressed(const juce::KeyPress& key) override {
+        return panel->keyPressed(key) || DocumentWindow::keyPressed(key);
+    }
+
     void closeButtonPressed() override {
         juce::JUCEApplication::getInstance()->systemRequestedQuit();
     }

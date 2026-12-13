@@ -44,17 +44,23 @@ public:
     void set(int i, Step s, int slot) noexcept {
         if (i < 0 || i >= capacity || slot < 0 || slot >= slots)
             return;
-        const unsigned word = std::clamp(s.note, minNote, maxNote)
+        data[slot][i].store(pack(s), std::memory_order_relaxed);
+    }
+
+    static unsigned pack(Step s) noexcept {
+        return std::clamp(s.note, minNote, maxNote)
             | (std::clamp(s.velocity, 1, 127) << 8) | (std::clamp(s.gate, 1, 100) << 16)
             | (s.enabled << 24) | (s.accent << 25) | (s.slide << 26);
-        data[slot][i].store(word, std::memory_order_relaxed);
     }
 
     Step get(int i) const noexcept { return get(i, editing); }
     Step get(int i, int slot) const noexcept {
         if (i < 0 || i >= capacity || slot < 0 || slot >= slots)
             return {};
-        const auto w = data[slot][i].load(std::memory_order_relaxed);
+        return unpack(data[slot][i].load(std::memory_order_relaxed));
+    }
+
+    static Step unpack(unsigned w) noexcept {
         return {int(w & 255), int(w >> 8 & 255), int(w >> 16 & 255),
                 bool(w & (1u << 24)), bool(w & (1u << 25)), bool(w & (1u << 26))};
     }

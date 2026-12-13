@@ -20,14 +20,10 @@ void Panel::setupWorkspace() {
     addButton(open, {1023, 42, 62, 30}, mint);
     addButton(save, {1086, 42, 60, 30}, mint);
     addButton(saveAs, {1147, 42, 80, 30}, mint);
-    empty.onClick = [this] {
-        confirmDiscard([this] {
-            auto blank = Project::capture(*std::make_unique<Engine>());
-            for (auto& t : blank.tracks)
-                for (auto& lane : t.banks[0].lanes) lane = {};
-            install(std::move(blank), {});
-        });
-    };
+    blank = saved;
+    for (auto& t : blank.tracks)
+        for (auto& lane : t.banks[0].lanes) lane = {};
+    empty.onClick = [this] { confirmDiscard([this] { install(blank, {}); }); };
     open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
     save.onClick = [this] {
         if (currentFile == File{}) choose(Action::save);
@@ -57,8 +53,12 @@ void Panel::setupWorkspace() {
     bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
     bounce.setTooltip("Render from step one with the current mix, including mutes and solos.");
     bounce.onClick = [this] {
-        if (worker.joinable()) cancel.store(true);
-        else choose(Action::wave);
+        if (worker.joinable() && !complete.load()) {
+            cancel.store(true);
+            return;
+        }
+        if (worker.joinable()) pollWorkspace();
+        choose(Action::wave);
     };
     combo(patches, {1040, 172, 186, 30}, "Apply a factory sound to this instrument");
     patches.onChange = [this] {
@@ -221,6 +221,8 @@ void Panel::pollWorkspace() {
     if (worker.joinable()) {
         if (complete.load()) {
             worker.join();
+            empty.setEnabled(true);
+            open.setEnabled(true);
             bounce.setButtonText("Export WAV");
             message = exportError.isEmpty() ? "Exported" : "";
             if (exportError == "Cancelled") message = exportError;
@@ -310,6 +312,7 @@ void Panel::install(Project state, File file) {
     device.replace(state);
     saved = std::move(state);
     currentFile = file;
+    clipboard = {};
     dirty = false;
     message.clear();
     for (auto& ed : editors) ed.reset();
@@ -350,5 +353,7 @@ void Panel::startExport(File file) {
         }
         complete.store(true);
     });
+    empty.setEnabled(false);
+    open.setEnabled(false);
 }
 }

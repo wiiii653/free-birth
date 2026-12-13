@@ -12,10 +12,11 @@ public:
     void edit(int index, Step step) {
         if (index < 0 || index >= Pattern::capacity || pattern.get(index) == step)
             return;
-        if (!grouped || dragIndex != index) {
+        if (!grouped || dragIndex != index || dragSlot != pattern.editing) {
             remember();
             grouped = dragging;
             dragIndex = index;
+            dragSlot = pattern.editing;
         }
         pattern.set(index, step);
     }
@@ -35,18 +36,25 @@ public:
 
 private:
     using Snapshot = std::array<Step, Pattern::capacity>;
-    using History = std::deque<Snapshot>;
+    using Packed = std::array<unsigned, Pattern::capacity>;
+    using History = std::deque<Packed>;
     Pattern& pattern;
     std::array<History, Pattern::slots> undoStack, redoStack;
     History& past() { return undoStack[pattern.editing]; }
     History& future() { return redoStack[pattern.editing]; }
     bool dragging = false, grouped = false;
-    int dragIndex = -1;
+    int dragIndex = -1, dragSlot = -1;
 
     static Snapshot snapshot(const Pattern& data) {
         Snapshot result;
         for (int i = 0; i < Pattern::capacity; ++i)
             result[i] = data.get(i);
+        return result;
+    }
+    Packed packed() const {
+        Packed result;
+        for (int i = 0; i < Pattern::capacity; ++i)
+            result[i] = Pattern::pack(pattern.get(i));
         return result;
     }
     void apply(const Snapshot& data) {
@@ -56,7 +64,7 @@ private:
     void remember() {
         if (past().size() == 128)
             past().pop_front();
-        past().push_back(snapshot(pattern));
+        past().push_back(packed());
         future().clear();
     }
     void replace(const Snapshot& data) {
@@ -70,8 +78,9 @@ private:
         grouped = false; // A physical drag may continue after a keyboard undo.
         if (from.empty())
             return;
-        to.push_back(snapshot(pattern));
-        apply(from.back());
+        to.push_back(packed());
+        for (int i = 0; i < Pattern::capacity; ++i)
+            pattern.set(i, Pattern::unpack(from.back()[i]));
         from.pop_back();
     }
 };

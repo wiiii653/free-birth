@@ -9,9 +9,10 @@
 
 ## Tested
 
-- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer passed 37 cases and 36,834 assertions.
+- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer passed 37 cases and 36,837 assertions.
 - Linux Release and Debug with Xvfb, ALSA Pulse plugin and a virtual PipeWire sink. Created a variation, saved, closed the process, reopened, played stereo and exported 307,200 frames at 48 kHz, 24-bit. The GUI reported 44.1 kHz and 512 frames on the default virtual output. [Test details](docs/TEST_PLAN.md).
 - Verified deterministic render, invalid file rejection, interrupted writes and a failed backup. A malformed large integer exposed a signed conversion problem, now covered by regression tests.
+- OpenCode 2 review prompted compact undo snapshots, stricter project checks, private POSIX writes and reuse of the initial sounds on New. Project changes clear the clipboard and wait for an export to finish or be cancelled. A 1024 × 650 keyboard check exposed missing shortcuts at launch. The integration test now reopens with Ctrl+O before any click.
 
 ## Partial
 

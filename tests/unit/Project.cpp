@@ -179,6 +179,13 @@ TEST_CASE("backup and abandoned writes preserve the last committed version") {
     auto invalid = first;
     invalid.tracks[0].pan = -101;
     CHECK_THROWS(invalid.save(file));
+    invalid = first;
+    invalid.tracks[0].banks[3].length = 65;
+    CHECK_THROWS(invalid.apply(e));
+    invalid = first;
+    invalid.tracks[1].selected = -1;
+    CHECK_THROWS(invalid.apply(e));
+    CHECK(first == Project::capture(e));
     CHECK(Project::load(file) == first);
     auto next = first;
     next.tempo = 100;
