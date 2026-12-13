@@ -39,3 +39,7 @@ Stem export uses four deterministic passes over the frozen snapshot, one tap per
 ## Live performance
 
 [ADR 009](ADR/009-live.md) extends bank switching, per-lane timing and scene durations. The engine converts the master phase to local integer deadlines, reads the next column before its earliest possible hit and dispatches only tracks with a due event. All lane state and take storage are fixed-size. The message thread owns mutation, its undo snapshots and committing a completed take to Song.
+
+## Sound editor
+
+The [Sound design decision](ADR/010-sound.md) defines the voice layers, master chain and control handoff. Sound and Song use the same message-thread session snapshots. The original automated Drive stays upstream of the new distortion. The master chain runs once per stereo frame. Aligned stems retain synth settings and skip the master chain. The reduction meter reads an atomic block-end value. See the [DSP specification](DSP_SPEC.md).

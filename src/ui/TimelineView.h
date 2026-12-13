@@ -11,12 +11,15 @@ public:
     void paint(juce::Graphics&) override;
     void poll();
     void history(bool redo);
+    bool canUndo() { return changes.canUndo() || idle; }
+    bool canRedo() { return changes.canRedo(); }
     void reset();
     void refresh();
     void focusEditor() { mode.grabKeyboardFocus(); }
     void visibilityChanged() override;
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;
+    int destination() const { return juce::jlimit(0, midi::Mapping::targets - 1, destinations.getSelectedId() - 1); }
     void showMapping();
     void scan();
     void connect();

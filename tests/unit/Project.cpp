@@ -144,7 +144,10 @@ TEST_CASE("invalid data is rejected before the session changes") {
         CHECK_THROWS(Project::load(file).apply(e));
         CHECK(Project::capture(e) == state);
     };
-    reject("\"schemaVersion\":4", "\"schemaVersion\":5");
+    reject("\"schemaVersion\":5", "\"schemaVersion\":6");
+    reject("\"bus\":[9", "\"bus\":[31");
+    reject("\"voices\":[[0,0,8,50", "\"voices\":[[0,0,8,14");
+    reject("\"voices\":[[0,0,8,50", "\"voices\":[[0,0,8,50,50");
     reject("\"resolution\":0", "\"resolution\":4");
     reject("\"steps\":0", "\"steps\":129");
     reject("-1,-1,0,false]", "-1,-1,13,false]");
@@ -297,7 +300,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
         REQUIRE(start != std::string::npos);
         text.replace(start, key.size(), replacement);
     };
-    replace("\"schemaVersion\":4", "\"schemaVersion\":1");
+    replace("\"schemaVersion\":5", "\"schemaVersion\":1");
     replace("\"appVersion\":\"" FREEBIRTH_VERSION "\"", "\"appVersion\":\"0.3.0\"");
     replace(",\"seed\":338,\"swing\":50", "");
     const auto start = text.find("\"automation\":");
@@ -420,7 +423,7 @@ TEST_CASE("schema 2 migrates with no song or mapped MIDI controls") {
     auto state = Project::capture(engine);
     state.save(file);
     auto text = bytes(file);
-    text.replace(text.find("\"schemaVersion\":4"), 17, "\"schemaVersion\":2");
+    text.replace(text.find("\"schemaVersion\":5"), 17, "\"schemaVersion\":2");
     auto remove = [&](std::string key, std::string next) {
         auto begin = text.find(key);
         auto end = text.find(next);
@@ -467,4 +470,39 @@ TEST_CASE("recorded scenes preserve nudges, protection and partial swung bars th
     CHECK(result.size() == 44 + 31800 * 6);
     REQUIRE(render.stems(loaded, folder.dir / "stems"));
     CHECK(fs::file_size(folder.dir / "stems/01-Acid-A.wav") == 58 + 31800 * 8);
+}
+
+TEST_CASE("schema 4 opens dry and schema 5 retains layers on stems but master effects only on the mix") {
+    Folder folder;
+    auto file = folder.dir / "sound.rbnext";
+    Engine engine;
+    auto state = Project::capture(engine);
+    state.save(file);
+    auto text = bytes(file);
+    text.replace(text.find("\"schemaVersion\":5"), 17, "\"schemaVersion\":4");
+    auto begin = text.find(",\"sound\":");
+    auto end = text.find(",\"transport\":");
+    REQUIRE(begin < end);
+    text.erase(begin, end - begin);
+    std::ofstream(file, std::ios::binary) << text;
+    auto legacy = Project::load(file);
+    CHECK(legacy == state);
+    Wave render{48000, 24, 1};
+    REQUIRE(render.render(legacy, folder.dir / "old.wav"));
+    REQUIRE(render.render(state, folder.dir / "clean.wav"));
+    CHECK(bytes(folder.dir / "old.wav") == bytes(folder.dir / "clean.wav"));
+    preset(engine, 0, 5);
+    auto layered = Project::capture(engine);
+    auto wet = layered;
+    wet.effects.sound = {12, 68, 34, 7, 42, 66, -22, 8, 8, 135, 3, 70, 2};
+    wet.save(file);
+    auto loaded = Project::load(file);
+    CHECK(loaded == wet);
+    REQUIRE(render.render(loaded, folder.dir / "wet.wav"));
+    REQUIRE(render.render(layered, folder.dir / "layers.wav"));
+    CHECK(bytes(folder.dir / "wet.wav") != bytes(folder.dir / "layers.wav"));
+    CHECK(bytes(folder.dir / "clean.wav") != bytes(folder.dir / "layers.wav"));
+    REQUIRE(render.stems(loaded, folder.dir / "wet"));
+    REQUIRE(render.stems(layered, folder.dir / "layers"));
+    CHECK(bytes(folder.dir / "wet/01-Acid-A.wav") == bytes(folder.dir / "layers/01-Acid-A.wav"));
 }

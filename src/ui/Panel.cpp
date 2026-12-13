@@ -69,7 +69,7 @@ void Panel::Style::drawRotarySlider(Graphics& g, int x, int y, int w, int h,
         g.strokePath(path, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
     };
     arc(end, ink);
-    arc(angle, mint);
+    arc(angle, slider.isEnabled() ? slider.findColour(Slider::thumbColourId) : rim);
     const auto face = Rectangle<float>(cx - radius, cy - radius, 2 * radius, 2 * radius).reduced(5);
     g.setGradientFill(ColourGradient(Colour{0xff454b55}, cx, face.getY(), base,
                                      cx, face.getBottom(), false));
@@ -206,7 +206,8 @@ void Panel::setupTracks() {
 }
 
 void Panel::selectTrack(int i, bool stay) {
-    if (!stay) showEffects(false);
+    const bool editingSound = sound && sound->isVisible() && i < 2;
+    if (!stay && !editingSound) showEffects(false);
     editor().endDrag();
     if (!isKit())
         selections[track] = selected;
@@ -232,14 +233,11 @@ void Panel::selectTrack(int i, bool stay) {
     restore.setTooltip(isKit() ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");
     if (!isKit()) {
         selected = selections[track];
-        const auto patch = bass().synth.read();
-        for (int j = 0; j < acid::square; ++j)
-            knobs[j].setValue(patch[j], dontSendNotification);
-        saw.setToggleState(!patch[acid::square], dontSendNotification);
-        square.setToggleState(patch[acid::square] != 0, dontSendNotification);
+        syncVoice();
     }
     syncWorkspace();
     refreshEditor();
+    if (editingSound) sound->sync();
 }
 
 void Panel::refreshEditor() {
@@ -248,6 +246,16 @@ void Panel::refreshEditor() {
     else
         selectStep(selected);
     repaint();
+}
+
+void Panel::syncVoice() {
+    if (isKit()) return;
+    const auto patch = bass().synth.read();
+    for (int j = 0; j < acid::square; ++j)
+        knobs[j].setValue(patch[j], dontSendNotification);
+    saw.setToggleState(!patch[acid::square], dontSendNotification);
+    square.setToggleState(patch[acid::square] != 0, dontSendNotification);
+    square.setButtonText(patch[acid::width] == 50 ? "Square" : "Pulse");
 }
 
 void Panel::setupVoice() {
@@ -386,6 +394,7 @@ void Panel::editStep(Step step) {
 Panel::~Panel() {
     Desktop::getInstance().removeFocusChangeListener(this);
     stopTimer();
+    sound.reset();
     live.reset();
     timelineView.reset();
     if (recovery != File{}) recoveryLock.exit();
@@ -437,7 +446,7 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
         return false;
     if (key.getModifiers().isCommandDown() && letter == 'Z') {
-        if (timelineView->isVisible() || key.getModifiers().isAltDown()) {
+        if (sound->isVisible() || timelineView->isVisible() || key.getModifiers().isAltDown()) {
             live->finish();
             timelineView->history(key.getModifiers().isShiftDown());
             return true;
@@ -464,6 +473,8 @@ bool Panel::keyPressed(const KeyPress& key) {
         return false;
     if (key == KeyPress::spaceKey)
         togglePlayback();
+    else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
+        showSound(!sound->isVisible());
     else if (letter == 'L' || (key == KeyPress::escapeKey && live->isVisible()))
         showLive(!live->isVisible());
     else if (letter == 'T' || (key == KeyPress::escapeKey && timelineView->isVisible()))
@@ -475,7 +486,7 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (live->isVisible()) return live->shortcut(key);
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
-    else if (performance->isVisible() || timelineView->isVisible()) return false;
+    else if (sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key == KeyPress::upKey || key == KeyPress::downKey) {
@@ -522,6 +533,7 @@ void Panel::showSettings() {
 void Panel::timerCallback() {
     live->poll();
     timelineView->poll();
+    if (sound->isVisible()) sound->poll();
     pollWorkspace();
     if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
@@ -558,16 +570,18 @@ void Panel::paint(Graphics& g) {
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
-    if (live->isVisible()) {
-        label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 744, 32, 15, dim);
+    if (sound->isVisible()) {
+        label(g, "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps.", 24, 653, 676, 32, 15, dim);
+    } else if (live->isVisible()) {
+        label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 676, 32, 15, dim);
     } else if (timelineView->isVisible()) {
-        label(g, "Song on plays the scene chain. Pattern plays the banks selected in the editor.", 24, 653, 744, 32, 15, dim);
+        label(g, "Song on plays the scene chain. Pattern plays the banks selected in the editor.", 24, 653, 676, 32, 15, dim);
     } else if (performance->isVisible()) {
-        label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 744, 32, 15, dim);
+        label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 676, 32, 15, dim);
     } else {
         const char* names[]{"Chance", "Ratchet", isKit() ? "Pitch lock" : "Cut lock", isKit() ? "Decay lock" : "Res lock"};
         for (int i = 0; i < 4; ++i)
-            label(g, names[i], 24 + 193 * i, 652, 76, 32, 14, i < 2 ? dim : lilac);
+            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, i < 2 ? dim : lilac);
     }
     box(g, {20, 66, 920, 82}, surface, rim);
     label(g, "BPM", 410, 88, 48, 38, 14, dim);
@@ -593,7 +607,8 @@ void Panel::paint(Graphics& g) {
 
     box(g, {20, 354, 920, 294}, surface, rim);
     label(g, "PATTERN", 40, 364, 95, 30, 17, bright);
-    label(g, String(current.steps()) + " steps   /   1/16", 142, 364, 210, 30, 15, dim);
+    constexpr const char* divisions[]{"1/16", "1/8", "1/16T", "1/32"};
+    label(g, String(current.steps()) + " steps   /   " + divisions[jlimit(0, 3, current.resolution.load())], 142, 364, 210, 30, 15, dim);
     label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);
     label(g, step < 0 ? String("--") : String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
     label(g, "/ " + String(current.steps()), 877, 364, 50, 30, 18, dim);

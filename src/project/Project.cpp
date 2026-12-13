@@ -31,7 +31,7 @@ void setPatch(acid::Controls& controls, const acid::Patch& patch) {
 }
 
 Json encode(const Project& p) {
-    Json j = {{"schemaVersion", 4}, {"appVersion", FREEBIRTH_VERSION},
+    Json j = {{"schemaVersion", 5}, {"appVersion", FREEBIRTH_VERSION},
               {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
               {"effects", {{"values", p.effects.values}, {"division", p.effects.division},
                            {"bypass", p.effects.bypass}}},
@@ -42,9 +42,13 @@ Json encode(const Project& p) {
         j["song"]["scenes"].push_back({{"clips", scene.clips}, {"bars", scene.bars},
                                        {"steps", scene.duration}, {"carry", scene.carry}});
     j["midiCC"] = p.mapping.keys;
+    j["sound"]["bus"] = p.effects.sound;
     for (const auto& patch : p.synths) {
         Json values = Json::array();
-        for (double value : patch) values.push_back(int(value));
+        for (int i = 0; i < acid::sub; ++i) values.push_back(int(patch[i]));
+        Json layers = Json::array();
+        for (int i = acid::sub; i < acid::count; ++i) layers.push_back(int(patch[i]));
+        j["sound"]["voices"].push_back(std::move(layers));
         j["instruments"]["acid"].push_back(std::move(values));
     }
     for (const auto& kit : p.kits) {
@@ -73,7 +77,8 @@ Json encode(const Project& p) {
 }
 
 Project decode(const Json& j) {
-    const bool live = j.at("schemaVersion") == 4;
+    const bool sound = j.at("schemaVersion") == 5;
+    const bool live = sound || j.at("schemaVersion") == 4;
     const bool legacy = j.at("schemaVersion") == 1;
     check(j.at("schemaVersion").is_number_integer() && (live || legacy || j.at("schemaVersion") == 2 || j.at("schemaVersion") == 3),
           "Unsupported project version. Open this file with its original version of FreeBirth.");
@@ -83,6 +88,25 @@ Project decode(const Json& j) {
     check(j.at("routing") == "stereo", "Unsupported routing.");
     check(j.at("assetReferences") == Json::array(), "External assets are unsupported.");
     Project p;
+    for (auto& patch : p.synths)
+        for (int i = acid::sub; i < acid::count; ++i) patch[i] = acid::ranges[i].initial;
+    if (sound) {
+        const auto& bus = j.at("sound").at("bus");
+        arraySize(bus, fx::bus::count);
+        for (int i = 0; i < fx::bus::count; ++i) {
+            const auto& spec = fx::bus::specs[i];
+            p.effects.sound[i] = number(bus[i], spec.low, spec.high);
+        }
+        const auto& voices = j.at("sound").at("voices");
+        arraySize(voices, 2);
+        for (int i = 0; i < 2; ++i) {
+            arraySize(voices[i], acid::count - acid::sub);
+            for (int k = acid::sub; k < acid::count; ++k) {
+                const auto& spec = acid::ranges[k];
+                p.synths[i][k] = number(voices[i][k - acid::sub], spec.low, spec.high);
+            }
+        }
+    }
     if (live || j.at("schemaVersion") == 3) {
         const auto& song = j.at("song");
         p.song.enabled = song.at("enabled").get<bool>();
@@ -142,8 +166,8 @@ Project decode(const Json& j) {
     arraySize(synths, 2);
     arraySize(kits, 2);
     for (int i = 0; i < 2; ++i) {
-        arraySize(synths[i], acid::count);
-        for (int a = 0; a < acid::count; ++a) {
+        arraySize(synths[i], acid::sub);
+        for (int a = 0; a < acid::sub; ++a) {
             auto r = acid::ranges[a];
             p.synths[i][a] = number(synths[i][a], r.low, r.high);
         }
@@ -355,10 +379,16 @@ void loadLaunchBanks(Engine& e) {
 
 void preset(Engine& e, int track, int index) {
     static constexpr acid::Patch sounds[] = {
-        {380,72,62,185,65,75,0,30,85,0}, {750,72,62,96,65,75,0,30,52,1},
-        {160,48,36,380,42,150,-5,50,82,1}, {1200,88,78,130,80,40,7,66,68,0}
+        {380,72,62,185,65,75,0,30,85,0, 0,0,8,50,20,0},
+        {750,72,62,96,65,75,0,30,52,1, 0,0,8,50,20,0},
+        {160,48,36,380,42,150,-5,50,82,1, 0,0,8,50,20,0},
+        {1200,88,78,130,80,40,7,66,68,0, 0,0,8,50,20,0},
+        {230,45,46,325,72,89,0,23,82,1, 78,18,-6,39,7,18},
+        {880,68,45,256,51,124,3,18,65,0, 21,90,13,50,18,37},
+        {450,83,75,117,86,38,0,60,74,1, 24,27,-21,23,42,23},
+        {1200,47,19,400,43,145,0,22,55,1, 8,72,7,68,4,74}
     };
-    if (track < 0 || track >= 4 || index < 0 || index >= 4) return;
+    if (track < 0 || track >= 4 || index < 0 || index >= (track < 2 ? 8 : 4)) return;
     if (track < 2) {
         setPatch(e.bass[track].synth, sounds[index]);
     } else {

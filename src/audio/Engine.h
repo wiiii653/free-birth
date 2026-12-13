@@ -65,6 +65,7 @@ public:
     };
     std::atomic<int> swing{50}, seed{338};
     fx::Controls effects;
+    std::atomic<float> reductionDb{0};
     std::array<Bass, 2> bass;
     std::array<drums::Machine, 2> kits{drums::Machine(drums::Kit::round),
                                         drums::Machine(drums::Kit::punch)};

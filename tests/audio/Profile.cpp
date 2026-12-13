@@ -97,6 +97,12 @@ bool profile(std::ostream& out, int rate, int frames) {
                 kit.lanes[row].pattern.set(i, {36, 100, 60, true, true, false, 100, 4});
     for (int i = 0; i < fb::fx::count; ++i) e.effects.values[i].store(fb::fx::ranges[i].high);
     for (int i = 0; i < 4; ++i) e.tracks[i].resolution.store(i);
+    e.effects.sound.apply({24, 81, 70, 31, 95, 80, -24, 8, 3, 240, 6, 90, 2});
+    for (auto& synth : e.bass) {
+        synth.synth.set(fb::acid::layer, 90);
+        synth.synth.set(fb::acid::sub, 55);
+        synth.synth.set(fb::acid::lfoDepth, 92);
+    }
     if (!e.record()) return false;
     e.gestures.store(15);
     std::array<double, blocks> times{};

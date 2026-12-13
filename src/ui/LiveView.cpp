@@ -12,12 +12,7 @@ String bank(int i) { return String::charToString('A' + i); }
 void Panel::showLive(bool visible) {
     if (!live || visible == live->isVisible()) return;
     if (visible) showEffects(false);
-    group = -1;
-    editor().endDrag();
-    for (auto* child : getChildren())
-        if (child != live.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
-            child->setEnabled(!visible);
-    for (auto& s : tools) s.setVisible(!visible);
+    coverEditor(visible);
     liveButton.setToggleState(visible, dontSendNotification);
     liveButton.setButtonText(visible ? "Back" : "Live");
     live->setVisible(visible);

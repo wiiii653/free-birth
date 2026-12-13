@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 · Sound design and dynamics
+
+- Press V to edit either synth. Add a sine sub, blend a detuned second saw, shape the pulse and modulate cutoff. Four new voice presets keep the current sequence.
+- Choose soft saturation, hard clipping or wavefolding. Add stereo chorus and parallel compression. Five master presets include a clean setting.
+- Monitor gain reduction, compare the whole rack with bypass and undo changes from Sound or Song.
+- Save schema 5 projects. Schemas 1–4 open with the new layers and processors dry. Existing Drive automation and MIDI assignments keep their original destinations.
+
 ## 0.7.0 · Live performance and groove
 
 - Press L for 16 launch pads with playable startup variations, four launch boundaries and visible pending changes.

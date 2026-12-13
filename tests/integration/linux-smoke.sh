@@ -135,10 +135,10 @@ click 138 475
 click 1131 435
 # Step locks, probability and ratchet on the second page.
 click 188 441
-click 125 668
-click 337 668
-click 517 668
-click 719 668
+click 108 668
+click 310 668
+click 450 668
+click 635 668
 click 879 666
 click 327 187
 click 63 525
@@ -186,7 +186,7 @@ assert p['transport']['bpm'] == 150 and track['selected'] == 1
 bank = track['banks'][1]
 assert bank['length'] == 32 and not bank['lanes'][0][16][3]
 assert p['mixer']['tracks'][0]['pan'] < 0
-assert p['schemaVersion'] == 4 and p['transport']['swing'] > 50
+assert p['schemaVersion'] == 5 and p['transport']['swing'] > 50
 chance, count, a, b = bank['lanes'][0][17][6:10]
 assert 0 < chance < 100 and count == 4 and a > 0 and b > 0, (chance, count, a, b)
 delay, low = p['automation'][4], p['automation'][1]
@@ -416,6 +416,55 @@ assert row[0][11] and row[1][10]==-10
 with wave.open(str(folder/'live.wav')) as w:
     assert w.getnframes()==sum(s['steps'] for s in scenes)*6000
     print('Recorded, reopened and rendered three scenes,', w.getnframes(), 'frames')
+PY
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+# Enter Sound from a kit, edit voice B and the shared mix, then reopen.
+launch
+xdotool windowfocus "$win" key 4 v
+sleep .35
+click 172 214
+click 172 247
+click 284 289
+xdotool key ctrl+a 6 3 Return
+sleep .25
+click 748 289
+xdotool key ctrl+a 3 period 7 Return
+sleep .25
+click 516 453
+xdotool key ctrl+a 4 2 Return
+sleep .25
+click 864 618
+xdotool key ctrl+a 7 9 Return
+sleep .3
+xdotool key ctrl+z
+sleep .35
+xdotool key ctrl+shift+z
+sleep .35
+click 75 213
+xdotool key space
+sleep .5
+xdotool key space
+sleep .35
+xdotool key ctrl+s
+choose_file 'Save project' "$tmp/sound.rbnext"
+xdotool key ctrl+o
+choose_file 'Open project' "$tmp/sound.rbnext"
+xdotool key ctrl+shift+s
+choose_file 'Save project' "$tmp/reopened.rbnext"
+python3 - "$tmp" <<'PY'
+import json,sys
+from pathlib import Path
+folder=Path(sys.argv[1])
+project=json.loads((folder/'sound.rbnext').read_bytes())
+assert project==json.loads((folder/'reopened.rbnext').read_bytes())
+sound=project['sound']
+print('Reopened Sound settings', sound)
+assert sound['voices'][0][0]==0 and sound['voices'][1][0]==63
+assert sound['voices'][1][4]==37
+assert sound['bus'][2]==42 and sound['bus'][11]==79
 PY
 "$tmp/close-window" "$win"
 wait "$pid"

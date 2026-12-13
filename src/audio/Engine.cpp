@@ -194,6 +194,7 @@ void Engine::prepare(int sampleRate) noexcept {
     amplitude = target = delta = 0;
     currentStep.store(0);
     heldPeak.store(0);
+    reductionDb.store(0);
 }
 
 static void publishPeak(std::atomic<float>& meter, float value) noexcept {
@@ -369,6 +370,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
     if (!running)
         for (auto& track : tracks)
             track.position.store(0);
+    reductionDb.store(running && stem < 0 ? rack.reduction() : 0.f);
     currentStep.store(clock.step());
     // Only the UI can change this between load and CAS, and only to zero.
     publishPeak(heldPeak, peakValue);
