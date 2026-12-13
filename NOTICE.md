@@ -1,0 +1,12 @@
+# FreeBirth licensing notice
+
+Copyright © 2026 Ognjen. The [MIT license](LICENSE) applies to the original FreeBirth source and documentation. Keep that copyright and license notice with copies or substantial portions.
+
+## JUCE desktop application
+
+JUCE is fetched at build time and retains its [own license and notices](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md). The MIT grant does not cover JUCE or relicense a combined executable. Distribution of an application linked with JUCE requires compliance with the applicable license.
+
+- Under [GNU AGPLv3](https://spdx.org/licenses/AGPL-3.0-only.html), distribute the combined work under AGPLv3, preserve notices, provide corresponding source including build scripts as required, and observe applicable network interaction provisions.
+- Alternatively, obtain and follow appropriate [JUCE licensing terms](https://juce.com/get-juce/).
+
+The portable engine builds without JUCE using `-DBUILD_APP=OFF`. The test executable uses doctest under MIT. See the [dependency register](docs/DEPENDENCIES.md) for exact versions and third-party notices.

@@ -6,7 +6,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
 include(FetchContent)
-add_library(engine src/audio/Engine.cpp src/transport/Clock.cpp)
+add_library(engine src/audio/Engine.cpp src/transport/Clock.cpp src/instruments/acid/Acid.cpp)
 target_include_directories(engine PUBLIC src)
 
 option(BUILD_APP "Build the JUCE desktop application" ON)
@@ -30,7 +30,7 @@ if(BUILD_TESTING)
         URL https://codeload.github.com/doctest/doctest/tar.gz/refs/tags/v2.4.11
         URL_HASH SHA256=632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186)
     FetchContent_MakeAvailable(doctest)
-    add_executable(engine_tests tests/main.cpp tests/unit/Clock.cpp tests/audio/Engine.cpp)
+    add_executable(engine_tests tests/main.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp)
     target_link_libraries(engine_tests PRIVATE engine)
     target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
     add_test(NAME engine_tests COMMAND engine_tests)

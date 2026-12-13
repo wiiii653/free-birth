@@ -42,20 +42,42 @@ parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --for
 rec=$!
 click() { xdotool mousemove --window "$win" "$1" "$2" click 1; }
 sleep 1
-click 362 170
+click 377 108
 xdotool key ctrl+a 1 5 0 Return
-click 95 185  # Play
+click 510 106 # Reference tone
+click 95 108  # Play
 sleep 0.7
-click 787 119 # Mute
+click 880 108 # Mute
 sleep 0.45
-click 787 119
+click 880 108
 sleep 0.6
-click 213 180 # Stop
+click 202 108 # Stop
 sleep 0.5
 kill "$rec"
 wait "$rec" || true
 rec=
-click 790 42
+click 510 106 # Acid A
+parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/acid.raw" &
+rec=$!
+sleep 0.4
+click 95 108
+sleep 0.55
+click 262 185 # Square
+click 189 475 # Enable step 02
+click 189 502 # Accent
+click 189 529 # Slide
+click 265 610 # Change note
+sleep 0.6
+click 514 377 # Clear while playing
+sleep 0.7
+xdotool key ctrl+z
+sleep 0.9
+click 202 108
+sleep 0.5
+kill "$rec"
+wait "$rec" || true
+rec=
+click 868 34
 setup=$(xdotool search --sync --onlyvisible --name '^Audio setup$' | head -1)
 sleep 0.4
 xdotool windowfocus "$setup" key Escape
@@ -63,7 +85,7 @@ sleep 0.4
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=
-python3 - "$tmp/audio.raw" <<'PY'
+python3 - "$tmp/audio.raw" "$tmp/acid.raw" <<'PY'
 from array import array
 import sys
 audio = array('f', open(sys.argv[1], 'rb').read())
@@ -85,4 +107,25 @@ for start, end in spans:
     hz = sum(x < 0 <= y for x, y in zip(section, section[1:])) / 0.4
     print(hz, 'Hz')
     assert abs(hz - 440) <= 3
+
+acid = array('f', open(sys.argv[2], 'rb').read())
+assert acid[::2] == acid[1::2]
+signal = acid[::2]
+assert max(map(abs, signal[:9600])) < 0.00001
+assert max(map(abs, signal[-9600:])) < 0.00001
+assert 0.004 < max(map(abs, signal)) < 0.032
+# Clearing the running pattern must silence a sustained run of blocks.
+middle = signal[72000:-72000]
+window = 480
+longest = quiet = 0
+for i in range(0, len(middle), window):
+    quiet = quiet + 1 if max(map(abs, middle[i:i+window])) < 0.00001 else 0
+    longest = max(quiet, longest)
+assert longest >= 30, longest
+print('Clear silence (10 ms units):', longest)
+for segment in (signal[28800:43200], signal[-52800:-38400]):
+    assert max(map(abs, segment)) > 0.003
+    crossings = sum(x < 0 <= y for x, y in zip(segment, segment[1:]))
+    print('Acid A positive crossings in 300 ms:', crossings)
+    assert crossings > 0 and abs(crossings - 132) > 5
 PY

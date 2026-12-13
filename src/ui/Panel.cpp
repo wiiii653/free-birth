@@ -6,7 +6,11 @@ namespace fb {
 using namespace juce;
 namespace {
 const Colour base{0xff121417}, surface{0xff202328}, rim{0xff373b42}, ink{0xff090c0e},
-             bright{0xfff0f3f5}, dim{0xffa9b1bd}, mint{0xff63ebc1}, amber{0xffffb24f};
+             bright{0xfff0f3f5}, dim{0xffa9b1bd}, mint{0xff63ebc1}, amber{0xffffb24f},
+             lilac{0xffb7a4ff}, key{0xff343941};
+
+int columnX(int i) { return 116 + 50 * i + 6 * (i / 4); }
+String noteName(int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); }
 
 void label(Graphics& g, String text, int x, int y, int w, int h, float size, Colour colour,
            Justification align = Justification::centredLeft) {
@@ -50,65 +54,211 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
 
 Label* Panel::Style::createSliderTextBox(Slider& s) {
     auto* l = LookAndFeel_V4::createSliderTextBox(s);
-    l->setFont(FontOptions(s.getName() == "Tempo" ? 40.f : 16.f, Font::bold));
+    l->setFont(FontOptions(s.getName() == "Tempo" ? 23.f : 15.f, Font::bold));
     return l;
 }
 
-Panel::Panel(Device& d) : device(d) {
-    setSize(880, 452);
+void Panel::Style::drawRotarySlider(Graphics& g, int x, int y, int w, int h,
+                                    float position, float start, float end, Slider& slider) {
+    const float cx = x + w * 0.5f, cy = y + h * 0.5f, radius = jmin(w, h) * 0.5f - 5;
+    const float angle = start + position * (end - start);
+    auto arc = [&](float finish, Colour colour) {
+        Path path;
+        path.addCentredArc(cx, cy, radius, radius, 0, start, finish, true);
+        g.setColour(colour);
+        g.strokePath(path, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    };
+    arc(end, ink);
+    arc(angle, mint);
+    const auto face = Rectangle<float>(cx - radius, cy - radius, 2 * radius, 2 * radius).reduced(5);
+    g.setGradientFill(ColourGradient(Colour{0xff454b55}, cx, face.getY(), base,
+                                     cx, face.getBottom(), false));
+    g.fillEllipse(face);
+    g.setColour(slider.hasKeyboardFocus(true) ? bright : rim);
+    g.drawEllipse(face, 1);
+    g.setColour(bright);
+    const auto centre = face.getCentre();
+    g.drawLine({centre.getPointOnCircumference(radius * 0.32f, angle),
+                centre.getPointOnCircumference(radius - 7, angle)}, 2.5f);
+}
+
+void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
+    addAndMakeVisible(b);
+    b.setLookAndFeel(&style);
+    b.setBounds(bounds);
+    b.setColour(TextButton::buttonColourId, &b == &play ? mint : key);
+    b.setColour(TextButton::buttonOnColourId, on);
+    b.setWantsKeyboardFocus(true);
+}
+
+void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
+                      int low, int high, int initial, const String& unit, bool rotary) {
+    addAndMakeVisible(s);
+    s.setName(name);
+    s.setLookAndFeel(&style);
+    s.setSliderStyle(rotary ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
+    s.setWantsKeyboardFocus(true);
+    s.setColour(Slider::thumbColourId, mint);
+    s.setColour(Slider::trackColourId, mint.darker(0.2f));
+    s.setColour(Slider::backgroundColourId, ink);
+    s.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    s.setColour(Slider::textBoxTextColourId, bright);
+    s.setRange(low, high, 1);
+    s.setTextBoxStyle(rotary ? Slider::TextBoxBelow : Slider::TextBoxRight,
+                      false, rotary ? 90 : unit.isEmpty() ? 52 : 64, 26);
+    s.setTextValueSuffix(unit);
+    s.setDoubleClickReturnValue(true, initial);
+    s.setValue(initial, dontSendNotification);
+    s.setBounds(bounds);
+    s.setTooltip(name + "   " + String(low) + " to " + String(high) + unit
+                 + ". Type a value or double-click the control to reset.");
+}
+
+Panel::Panel(Device& d) : device(d), editor(d.engine.pattern) {
+    setSize(960, 692);
     setOpaque(true);
     setWantsKeyboardFocus(true);
-    for (auto* b : {&play, &stop, &mute, &settings}) {
-        addAndMakeVisible(b);
-        b->setLookAndFeel(&style);
-        b->setColour(TextButton::buttonColourId, b == &play ? mint : Colour{0xff343941});
-        b->setColour(TextButton::buttonOnColourId, amber);
-        b->setWantsKeyboardFocus(true);
-    }
-    play.setBounds(44, 153, 114, 64);
-    stop.setBounds(164, 153, 110, 64);
-    mute.setBounds(746, 100, 88, 36);
-    settings.setBounds(725, 19, 131, 40);
+    addButton(settings, {810, 14, 130, 38}, mint);
+    addButton(play, {36, 83, 106, 48}, mint);
+    addButton(stop, {147, 83, 100, 48}, mint);
+    addButton(monitor, {470, 88, 85, 38}, amber);
+    addButton(mute, {846, 88, 78, 38}, amber);
     mute.setClickingTogglesState(true);
+    monitor.setClickingTogglesState(true);
     play.onClick = [this] { if (device.ready()) device.engine.play(); };
     stop.onClick = [this] { device.engine.stop(); };
     mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
+    monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); };
     settings.onClick = [this] { showSettings(); };
-    play.setTooltip("Start the stopped clock. Space toggles playback.");
+    play.setTooltip("Start playback. Space toggles transport.");
     stop.setTooltip("Stop and rewind to step 01.");
     mute.setTooltip("Silence the output without stopping the clock (M).");
-    settings.setTooltip("Choose output device, sample rate and buffer size.");
-
-    tempo.setName("Tempo");
-    gain.setName("Gain");
-    for (auto* s : {&tempo, &gain}) {
-        addAndMakeVisible(s);
-        s->setLookAndFeel(&style);
-        s->setSliderStyle(Slider::LinearHorizontal);
-        s->setWantsKeyboardFocus(true);
-        s->setColour(Slider::thumbColourId, mint);
-        s->setColour(Slider::trackColourId, mint.darker(0.2f));
-        s->setColour(Slider::backgroundColourId, ink);
-        s->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-        s->setColour(Slider::textBoxTextColourId, bright);
-    }
-    tempo.setRange(Clock::minBpm, Clock::maxBpm, 1);
-    tempo.setTextBoxStyle(Slider::TextBoxAbove, false, 114, 49);
-    tempo.setDoubleClickReturnValue(true, Engine::defaultTempo);
-    tempo.setValue(Engine::defaultTempo, dontSendNotification);
-    tempo.setBounds(300, 144, 116, 84);
+    monitor.setTooltip("Replace the bassline with a 440 Hz reference tone. Press again to return.");
+    addSlider(tempo, {262, 87, 144, 40}, "Tempo", Clock::minBpm, Clock::maxBpm,
+              Engine::defaultTempo, "");
     tempo.onValueChange = [this] { device.engine.setTempo(roundToInt(tempo.getValue())); };
-    tempo.setTooltip("40 to 300 BPM. Click the number to type, double-click the slider to reset.");
-    gain.setRange(Engine::minGain, Engine::maxGain, 1);
-    gain.setTextBoxStyle(Slider::TextBoxRight, false, 74, 30);
-    gain.setTextValueSuffix(" dB");
-    gain.setDoubleClickReturnValue(true, Engine::defaultGain);
-    gain.setValue(Engine::defaultGain, dontSendNotification);
-    gain.setBounds(520, 190, 316, 40);
+    addSlider(gain, {578, 101, 250, 32}, "Master gain", Engine::minGain, Engine::maxGain,
+              Engine::defaultGain, " dB");
     gain.onValueChange = [this] { device.engine.setGain(roundToInt(gain.getValue())); };
-    gain.setTooltip("Peak gain in dB. Double-click the slider to reset to -30 dB.");
+    setupVoice();
+    setupPattern();
     timerCallback();
     startTimerHz(30);
+}
+
+void Panel::setupVoice() {
+    addButton(saw, {156, 169, 74, 32}, mint);
+    addButton(square, {233, 169, 84, 32}, mint);
+    saw.setToggleState(true, dontSendNotification);
+    for (auto* b : {&saw, &square}) {
+        b->setTooltip("Select the oscillator waveform.");
+        b->onClick = [this, b] {
+            const bool pulse = b == &square;
+            saw.setToggleState(!pulse, dontSendNotification);
+            square.setToggleState(pulse, dontSendNotification);
+            device.engine.synth.set(acid::square, pulse);
+        };
+    }
+    for (int i = 0; i < acid::square; ++i) {
+        const auto& spec = acid::ranges[i];
+        auto& knob = knobs[i];
+        addSlider(knob, {34 + i * 100, 228, 92, 102}, spec.name,
+                  spec.low, spec.high, spec.initial, spec.unit, true);
+        if (i == acid::cutoff || i == acid::decay || i == acid::slideTime)
+            knob.setSkewFactorFromMidPoint(spec.initial * 2);
+        knob.onValueChange = [this, i] {
+            device.engine.synth.set(acid::Param(i), roundToInt(knobs[i].getValue()));
+        };
+    }
+}
+
+void Panel::updateHistory() {
+    undo.setEnabled(editor.canUndo());
+    redo.setEnabled(editor.canRedo());
+}
+
+void Panel::setupPattern() {
+    addButton(undo, {314, 363, 74, 30}, mint);
+    addButton(redo, {391, 363, 74, 30}, mint);
+    addButton(clear, {480, 363, 76, 30}, mint);
+    addButton(restore, {559, 363, 84, 30}, mint);
+    undo.setTooltip("Undo the last pattern edit (Ctrl/Cmd + Z).");
+    redo.setTooltip("Redo a pattern edit (Ctrl/Cmd + Shift + Z).");
+    clear.setTooltip("Reset the 16 steps to rests. Undo restores your pattern.");
+    restore.setTooltip("Load the starter pattern. Keep current synth settings.");
+    undo.onClick = [this] { editor.undo(); selectStep(selected); };
+    redo.onClick = [this] { editor.redo(); selectStep(selected); };
+    clear.onClick = [this] { editor.clear(); selectStep(0); };
+    restore.onClick = [this] { editor.restore(); selectStep(0); };
+    for (int i = 0; i < Clock::steps; ++i) {
+        const int x = columnX(i);
+        auto& c = columns[i];
+        addButton(c.pitch, {x, 422, 46, 38}, mint);
+        addButton(c.on, {x, 463, 46, 24}, mint);
+        addButton(c.accent, {x, 490, 46, 24}, amber);
+        addButton(c.slide, {x, 517, 46, 24}, lilac);
+        const auto id = "Step " + String(i + 1);
+        c.pitch.setTooltip(id + " - select to edit pitch, velocity and gate.");
+        c.on.setTooltip(id + " - play or rest (G).");
+        c.accent.setTooltip(id + " - accent (A).");
+        c.slide.setTooltip(id + " - hold into the next step (S).");
+        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide}) {
+            b->setTitle(b->getTooltip());
+            b->onClick = [this, i, b] {
+                auto& col = columns[i];
+                auto step = device.engine.pattern.get(i);
+                if (b == &col.on) step.enabled = !step.enabled;
+                if (b == &col.accent) step.accent = !step.accent;
+                if (b == &col.slide) step.slide = !step.slide;
+                selectStep(i);
+                if (b != &col.pitch)
+                    editStep(step);
+            };
+        }
+    }
+    addSlider(note, {160, 593, 236, 36}, "MIDI note", Pattern::minNote, Pattern::maxNote, 36, "");
+    addSlider(velocity, {420, 593, 232, 36}, "Velocity", 1, 127, 100, "");
+    addSlider(gate, {676, 593, 240, 36}, "Gate", 1, 100, 60, "%");
+    for (auto* s : {&note, &velocity, &gate}) {
+        s->onDragStart = [this] { editor.beginDrag(); };
+        s->onDragEnd = [this] { editor.endDrag(); };
+        s->onValueChange = [this, s] {
+            auto step = device.engine.pattern.get(selected);
+            const auto value = roundToInt(s->getValue());
+            if (s == &note) step.note = value;
+            if (s == &velocity) step.velocity = value;
+            if (s == &gate) step.gate = value;
+            editor.edit(selected, step);
+            updateHistory();
+            columns[selected].pitch.setButtonText(noteName(step.note));
+            repaint();
+        };
+    }
+    selectStep(0);
+}
+
+void Panel::selectStep(int i) {
+    updateHistory();
+    selected = i;
+    const auto step = device.engine.pattern.get(i);
+    note.setValue(step.note, dontSendNotification);
+    velocity.setValue(step.velocity, dontSendNotification);
+    gate.setValue(step.gate, dontSendNotification);
+    for (int j = 0; j < Clock::steps; ++j) {
+        auto& c = columns[j];
+        const auto data = device.engine.pattern.get(j);
+        c.pitch.setButtonText(noteName(data.note));
+        c.pitch.setToggleState(j == i, dontSendNotification);
+        c.on.setToggleState(data.enabled, dontSendNotification);
+        c.accent.setToggleState(data.accent, dontSendNotification);
+        c.slide.setToggleState(data.slide, dontSendNotification);
+    }
+    repaint();
+}
+
+void Panel::editStep(Step step) {
+    editor.edit(selected, step);
+    selectStep(selected);
 }
 
 Panel::~Panel() {
@@ -127,10 +277,33 @@ void Panel::togglePlayback() {
 }
 
 bool Panel::keyPressed(const KeyPress& key) {
+    if (dynamic_cast<TextEditor*>(Component::getCurrentlyFocusedComponent()) != nullptr)
+        return false;
+    const auto letter = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
+    if (key.getModifiers().isCommandDown() && letter == 'Z') {
+        if (key.getModifiers().isShiftDown()) editor.redo();
+        else editor.undo();
+        selectStep(selected);
+        return true;
+    }
+    if (key.getModifiers().isAnyModifierKeyDown())
+        return false;
     if (key == KeyPress::spaceKey)
         togglePlayback();
-    else if (key.isKeyCode('M'))
+    else if (letter == 'M')
         mute.triggerClick();
+    else if (letter == 'Z' || letter == 'X') {
+        auto step = device.engine.pattern.get(selected);
+        step.note = jlimit(Pattern::minNote, Pattern::maxNote, step.note + (letter == 'X' ? 1 : -1));
+        editStep(step);
+    } else if (letter == 'A' || letter == 'S' || letter == 'G') {
+        auto step = device.engine.pattern.get(selected);
+        if (letter == 'A') step.accent = !step.accent;
+        if (letter == 'S') step.slide = !step.slide;
+        if (letter == 'G') step.enabled = !step.enabled;
+        editStep(step);
+    } else if (key.isKeyCode('[') || key.isKeyCode(']'))
+        selectStep((selected + (key.isKeyCode('[') ? 15 : 1)) % Clock::steps);
     else
         return false;
     return true;
@@ -174,47 +347,48 @@ void Panel::paint(Graphics& g) {
         g.fillRoundedRectangle(26.f + 7 * i, 39 - h / 2, 4.f, h, 2.f);
     }
     label(g, "FreeBirth", 70, 18, 188, 42, 30, bright);
-    label(g, status, 240, 20, 466, 38, 15, device.ready() ? dim : amber, Justification::centredRight);
-
-    box(g, {24, 80, 414, 172}, surface, rim);
-    label(g, "TRANSPORT", 46, 99, 125, 34, 15, dim);
-    g.setColour(running ? mint : dim);
-    g.fillEllipse(180, 112, 8, 8);
-    label(g, running ? "Playing" : "Stopped", 196, 99, 86, 34, 15, running ? mint : dim);
-    g.setColour(rim);
-    g.drawVerticalLine(286, 101, 231);
-    label(g, "TEMPO / BPM", 298, 99, 120, 34, 14, dim, Justification::centred);
-
-    box(g, {454, 80, 402, 172}, surface, rim);
-    label(g, "TEST OSCILLATOR", 476, 101, 156, 34, 15, dim);
-    Path wave;
-    wave.startNewSubPath(630, 118);
-    for (int i = 1; i <= 30; ++i)
-        wave.lineTo(630.f + i, 118.f - 7.f * std::sin(i * MathConstants<float>::twoPi / 30));
-    g.setColour(mint);
-    g.strokePath(wave, PathStrokeType(2));
-    label(g, "440 Hz", 669, 101, 70, 34, 16, bright);
+    label(g, status, 232, 14, 556, 38, 15, device.ready() ? dim : amber, Justification::centredRight);
+    box(g, {20, 66, 920, 82}, surface, rim);
+    label(g, "BPM", 410, 88, 48, 38, 14, dim);
     const float db = Decibels::gainToDecibels(meter);
-    for (int i = 0; i < 40; ++i) {
-        g.setColour(db >= -65 + i * 1.65f ? mint : ink);
-        g.fillRoundedRectangle(476 + i * 9.f, 156, 7, 16, 1.5f);
+    for (int i = 0; i < 30; ++i) {
+        g.setColour(db >= -65 + i * 2.1f ? mint : ink);
+        g.fillRoundedRectangle(586 + i * 8.f, 85, 6, 9, 1);
     }
-    label(g, "Gain", 476, 189, 50, 42, 16, dim);
 
-    box(g, {24, 268, 832, 160}, surface, rim);
-    label(g, "STEP CLOCK", 46, 284, 115, 36, 15, dim);
-    label(g, "1/16", 160, 284, 70, 36, 16, bright);
-    label(g, String(step + 1).paddedLeft('0', 2), 730, 280, 56, 42, 30, amber, Justification::centredRight);
-    label(g, "/ 16", 793, 284, 46, 36, 18, dim);
+    box(g, {20, 160, 920, 182}, surface, rim);
+    label(g, "ACID   /   A", 40, 169, 106, 32, 18, mint);
+    if (monitor.getToggleState())
+        label(g, "Reference tone active", 605, 170, 312, 30, 16, amber, Justification::centredRight);
+    for (int i = 0; i < acid::square; ++i)
+        label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);
+
+    box(g, {20, 354, 920, 294}, surface, rim);
+    label(g, "PATTERN", 40, 364, 95, 30, 17, bright);
+    label(g, "16 steps   /   1/16", 142, 364, 210, 30, 15, dim);
+    label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);
+    label(g, String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
+    label(g, "/ 16", 877, 364, 50, 30, 18, dim);
+    label(g, "Note", 40, 422, 70, 38, 15, dim);
+    label(g, "On", 40, 463, 70, 24, 15, mint);
+    label(g, "Accent", 40, 490, 70, 24, 15, amber);
+    label(g, "Slide", 40, 517, 70, 24, 15, lilac);
     for (int i = 0; i < Clock::steps; ++i) {
-        const int x = 46 + i * 49 + (i / 4) * 4;
-        const bool active = i == step;
-        box(g, {float(x), 336, 41, 68}, active && running ? amber : i % 4 == 0 ? Colour{0xff383c43} : Colour{0xff2a2e34},
-            active ? amber : Colour{0xff484c52}, 5);
-        g.setColour(active ? (running ? ink : amber) : base);
-        g.fillRoundedRectangle(float(x + 8), 346, 25, 5, 2);
-        label(g, String(i + 1).paddedLeft('0', 2), x, 360, 41, 34, 18,
-              active ? (running ? ink : amber) : bright, Justification::centred);
+        const int x = columnX(i);
+        if (running && i == step)
+            box(g, {float(x + 2), 396, 42, 23}, amber, amber, 4);
+        label(g, String(i + 1).paddedLeft('0', 2), x, 396, 46, 23, 15,
+              running && i == step ? ink : i % 4 == 0 ? bright : dim, Justification::centred);
     }
+    g.setColour(rim);
+    g.drawHorizontalLine(555, 40, 920);
+    label(g, "STEP  " + String(selected + 1).paddedLeft('0', 2), 42, 569, 100, 24, 15, dim);
+    label(g, noteName(roundToInt(note.getValue())), 42, 594, 110, 32, 26, mint);
+    label(g, "MIDI note", 166, 569, 200, 24, 15, dim);
+    label(g, "Velocity", 426, 569, 200, 24, 15, dim);
+    label(g, "Gate", 682, 569, 200, 24, 15, dim);
+    label(g, "Space   Play / stop     [  ]   Step     Z / X   Pitch     G   On     A   Accent     S   Slide",
+          24, 652, 600, 36, 14, dim);
+    label(g, "Vibecoded by Ognjen. December 2026.", 610, 652, 326, 36, 14, dim, Justification::centredRight);
 }
 }

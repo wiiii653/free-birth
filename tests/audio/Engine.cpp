@@ -9,6 +9,7 @@ using fb::Engine;
 TEST_CASE("stereo smoke: 440 Hz, bounded level, variable blocks and no DC") {
     for (int rate : {44100, 48000, 96000}) {
         Engine engine;
+        engine.monitor(true);
         engine.prepare(rate);
         engine.setGain(-20);
         engine.play();
@@ -42,6 +43,7 @@ TEST_CASE("stereo smoke: 440 Hz, bounded level, variable blocks and no DC") {
 
 TEST_CASE("mute advances time, fast restart rewinds and stop fades to exact silence") {
     Engine engine;
+    engine.monitor(true);
     float samples[6500];
     float* plane[]{samples};
     engine.prepare(48000);
@@ -77,6 +79,7 @@ TEST_CASE("mute advances time, fast restart rewinds and stop fades to exact sile
 
 TEST_CASE("block changes preserve a partial sixteenth and select the correct sample") {
     Engine engine;
+    engine.monitor(true);
     engine.prepare(48000);
     engine.play();
     float samples[3000];
@@ -94,6 +97,7 @@ TEST_CASE("block changes preserve a partial sixteenth and select the correct sam
 
 TEST_CASE("peak survives a silent block until read and gain clamps at the low end") {
     Engine engine;
+    engine.monitor(true);
     engine.prepare(48000);
     engine.setGain(-100);
     engine.play();
@@ -108,6 +112,7 @@ TEST_CASE("peak survives a silent block until read and gain clamps at the low en
 
 TEST_CASE("tempo bounds, repeated commands, empty buffers and wrap through the engine") {
     Engine engine;
+    engine.monitor(true);
     engine.prepare(48000);
     engine.play();
     engine.setTempo(1000);

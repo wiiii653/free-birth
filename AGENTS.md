@@ -4,7 +4,7 @@
 
 Read README.md, IMPLEMENTATION_STATUS.md, docs/ARCHITECTURE.md and the relevant decisions under docs/ADR/. Check `git status --short` before editing. Preserve existing work. Read the actual source and tests before relying on an earlier report.
 
-FreeBirth is a provisional name for an independent, offline, standalone electronic groovebox. Keep the workflow focused on fast pattern programming and performance. Use original DSP, visuals and sounds. Do not copy proprietary artwork, code or samples. No public name clearance or distribution license is implied.
+FreeBirth is a provisional name for an independent, offline, standalone electronic groovebox. Keep the workflow focused on fast pattern programming and performance. Use original DSP, visuals and sounds. Do not copy proprietary artwork, code or samples. Original code is MIT. Keep LICENSE and NOTICE.md together and verify JUCE distribution terms. Public name clearance is pending.
 
 ## Scope and milestones
 

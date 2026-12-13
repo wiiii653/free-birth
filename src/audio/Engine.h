@@ -1,5 +1,5 @@
 #pragma once
-#include "transport/Clock.h"
+#include "instruments/acid/Acid.h"
 #include <atomic>
 
 namespace fb {
@@ -18,6 +18,9 @@ public:
     void setTempo(int bpm) noexcept;
     void setGain(int db) noexcept;
     void mute(bool value) noexcept { muted.store(value); }
+    Pattern pattern;
+    acid::Controls synth;
+    void monitor(bool value) noexcept { testTone.store(value); }
     int step() const noexcept { return currentStep.load(); }
     float takePeak() noexcept { return heldPeak.exchange(0); }
 
@@ -31,6 +34,12 @@ private:
     std::atomic<float> level{0}, heldPeak{0};
     unsigned generation = 0;
     Clock clock;
+    acid::Voice voice;
+    Step active;
+    std::atomic<int> testTone{0};
+    int rate = 48000;
+    float blend = 0, lastSample = 0, restartTail = 0;
+    int tailFrames = 0;
     double phase = 0, increment = 0;
     int rampLength = 1, remaining = 0;
     float amplitude = 0, target = 0, delta = 0;
