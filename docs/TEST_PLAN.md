@@ -95,3 +95,9 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - At 44.1, 48 and 96 kHz, check offset bounds, pulse and gate deadlines, variable callback sizes and stall recovery. Compare both previous demo WAVs and verify MIDI file channels remain 1, 2, 10 and 11.
 - The optional ALSA test adds a pass between the two M13 routes. Send Acid A to 16, move the 808 to 2, turn off Acid B and enter +100 ms. Confirm the first pulse waits at least 100 ms from the play request, the receiver observes 16, 2 and 11, and Reset restores the original map without changing switches.
 - On hardware, compare matching transients on a local and external recording. Sweep the offset in both directions. Check the lead floor, clock drift and disconnect recovery on each platform.
+
+## M15 · MIDI routing presets
+
+- Run [the storage tests](../tests/unit/Presets.cpp). Check offset limits, disabled channels, both Clock states, malformed files, duplicate names and keys, 24-code-point UTF-8 names, capacity, stale edits, backups, failed writes and all-or-nothing recall.
+- The optional ALSA test saves the M14 custom route with Clock enabled, renames it and inspects both files. After restart verify the default map first, then recall while connected and measure the custom route. Keep the M14 Reset and disconnect checks.
+- With a disposable settings folder, compare two setups side by side. Cancel Update and Delete before confirming each. Check the current routing stays unchanged until Recall. Verify the control is unavailable in playback and Follow clock. Try a second instance with the library open. Check invalid files are preserved. Repeat with keyboard navigation and a screen reader on each platform.

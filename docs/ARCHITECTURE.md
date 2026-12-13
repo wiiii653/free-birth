@@ -67,3 +67,5 @@ Project replacement removes the application callback under JUCE's audio callback
 [ADR 015](ADR/015-midi-output.md) adds an optional path from engine dispatch through a fixed ring to a JUCE port worker. The worker owns the sent-note ledger and handles Stop independently of audio callbacks. The Song view manages routing, port lifetime and removal checks on the message thread. A fresh offline engine has no connected output. The project schema and file export remain unchanged.
 
 [ADR 016](ADR/016-live-routing.md) describes the packed live channel map and timing offset. The sender records delivered pitches by wire channel so cancellation always addresses the original destination. The output delay changes queued deadlines without shifting the audio timeline.
+
+[ADR 017](ADR/017-routing-presets.md) adds a local MIDI routing library. The Song dialog compares the current settings with a saved setup. File reads, validation and atomic edits run on the message thread. Recall uses the existing stopped routing controls and preserves the current connection and Clock switch.
