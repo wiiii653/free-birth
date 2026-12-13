@@ -22,4 +22,6 @@ No known M4 release blocker. Native publisher signing, Apple notarization and pu
 
 ## Not started
 
+The [foundation review](docs/reviews/foundation-review.md) records open questions about MIDI clock ownership, stem routing and song regression tests.
+
 M5 covers arrangement, MIDI, clock sync, recovery, broader undo and stems. Per-step microtiming and alternative track resolutions remain future sequencing work. M6 covers release hardening.
