@@ -29,13 +29,19 @@ bool Output::pop(Time now, Event& e) noexcept {
 void Output::schedule(Time micros, int frames, bool reset) noexcept {
     const Time span = Time(frames)*1000000;
     if (reset) {
-        lead = std::clamp<Time>(span/rate,4000,40000);
+        lead = Routing::baseLead(frames,rate);
         nextStamp = micros + lead;
+        driftFraction = 0;
         remainder = 0;
     }
     const Time target = micros + lead;
     const Time drift = target > nextStamp ? target-nextStamp : nextStamp-target;
-    const Time limit = std::min<Time>(100,span/rate/200);
+    // Carry fractional microseconds of the 0.5% drift budget so very
+    // short callbacks still correct the clock. Never bank unused whole units.
+    const Time budget = span + driftFraction;
+    const Time divisor = Time(rate)*200;
+    const Time limit = std::min<Time>(100,budget/divisor);
+    driftFraction = unsigned(budget%divisor);
     const Time correction = std::min(limit,drift/128);
     if (nextStamp < micros) {
         // A stall consumed the lookahead. Re-anchor instead of bursting late events.
@@ -47,17 +53,25 @@ void Output::schedule(Time micros, int frames, bool reset) noexcept {
     }
     nextStamp = stamp + (span+remainder)/rate;
     remainder = (span+remainder)%rate;
+    // Shift only the outgoing deadlines. A delayed route must not hide a
+    // stalled callback, and advancing the output must not reset clock phase.
+    const int shift = routing.leadMicros(lead) - lead;
+    if (shift >= 0) stamp += Time(shift);
+    else stamp -= std::min(stamp,Time(-shift));
 }
 
 void Output::block(unsigned id, Time micros, int sampleRate, int frames, unsigned audible,
                    bool internal, const std::array<int,2>& parts) noexcept {
     // Stop normally invalidates before the next block. Also cover a direct
     // switch to external sync or rendering a stem on this same engine.
+    if (sampleRate <= 0 || frames <= 0) internal = false;
     if (!internal && routes && session == id) cancel();
-    routes = internal && !fault.load() ? mask.load() : 0;
+    const unsigned word = internal && !fault.load() ? settings.load() : 0;
+    routes = word & (all | clockBit);
     if (!routes) return;
     sample = 0;
     rate = sampleRate;
+    if (session != id) routing.unpack(word);
     schedule(micros,frames,session != id);
     if (session != id) {
         session = id;
@@ -110,7 +124,7 @@ void Output::release(int t, int r) noexcept {
     if (t < 2)
         for (int i = 0; i < Poly::count; ++i)
             if (held[t][i] == note) return;
-    send({0x80 + channels[t]-1,note});
+    send({0x80 + routing.channel(t)-1,note});
 }
 
 void Output::press(int t, int r, int note, int velocity) noexcept {
@@ -118,11 +132,11 @@ void Output::press(int t, int r, int note, int velocity) noexcept {
     if (t < 2)
         for (int i = 0; i < Poly::count; ++i)
             if (held[t][i] == note) {
-                send({0x80 + channels[t]-1,note});
+                send({0x80 + routing.channel(t)-1,note});
                 break;
             }
     held[t][r] = note;
-    send({0x90 + channels[t]-1,note,velocity});
+    send({0x90 + routing.channel(t)-1,note,velocity});
 }
 
 void Output::synth(int t, int r, Step s) noexcept {

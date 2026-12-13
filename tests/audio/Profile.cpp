@@ -109,7 +109,11 @@ bool profile(std::ostream& out, int rate, int frames) {
     auto samples = fb::drums::factory(0);
     samples[0].normalize = true;
     e.kits[0].assign(samples);
-    e.midiOut.route(fb::midi::Output::all | fb::midi::Output::clockBit);
+    fb::midi::Routing routing;
+    routing.assign(0,16);
+    routing.assign(2,2);
+    routing.setOffset(25);
+    e.midiOut.route(fb::midi::Output::all | fb::midi::Output::clockBit,routing);
     if (!e.record()) return false;
     e.gestures.store(15);
     std::array<double, blocks> times{};

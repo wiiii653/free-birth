@@ -12,14 +12,14 @@ class Port {
 public:
     explicit Port(Output& queue) : output(queue) {}
     ~Port() { close(); }
-    bool open(const juce::MidiDeviceInfo& port, unsigned selection) {
+    bool open(const juce::MidiDeviceInfo& port, unsigned selection, const Routing& routing) {
         close();
         device = juce::MidiOutput::openDevice(port.identifier);
         if (!device || device->getName() != port.name) {
             device.reset();
             return false;
         }
-        output.route(selection);
+        output.route(selection,routing);
         try {
             closing.store(false);
             thread = std::thread([this] {
@@ -41,7 +41,7 @@ public:
         return true;
     }
     void close() {
-        output.route(0);
+        output.route(0,{});
         if (thread.joinable()) {
             closing.store(true);
             thread.join();

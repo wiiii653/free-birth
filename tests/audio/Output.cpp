@@ -32,7 +32,7 @@ TEST_CASE("MIDI out stays opt-in, follows straight clock at uneven block sizes a
         Out::Event event;
         CHECK_FALSE(e.midiOut.pop(~Time{},event));
         e.stop();
-        e.midiOut.route(Out::clockBit);
+        e.midiOut.route(Out::clockBit,{});
         e.play();
         const Time lookahead = Time(513)*1000000/rate;
         int pulses = 0;
@@ -59,7 +59,7 @@ TEST_CASE("MIDI out stays opt-in, follows straight clock at uneven block sizes a
 TEST_CASE("MIDI out preserves tied pitches, independent gates, shifts, chance and ratchets") {
     Engine e;
     e.prepare(48000);
-    e.midiOut.route(1);
+    e.midiOut.route(1,{});
     emptyAcid(e);
     e.bass[0].toggle();
     auto& a = e.bass[0];
@@ -89,7 +89,7 @@ TEST_CASE("MIDI out balances unisons, drops disabled voices and restores a route
     emptyAcid(e);
     e.bass[1].toggle();
     e.prepare(48000);
-    e.midiOut.route(2);
+    e.midiOut.route(2,{});
     for (int i = 0; i < 2; ++i) e.bass[1].lane(i).set(0,{50,90+i,100,true});
     e.bass[1].lane(3).set(0,{60,95,100,true});
     e.play();
@@ -114,7 +114,7 @@ TEST_CASE("MIDI out balances unisons, drops disabled voices and restores a route
 TEST_CASE("MIDI out silences notes on mute and solo and cancels future sends without another callback") {
     Engine e;
     e.prepare(48000);
-    e.midiOut.route(3|Out::clockBit);
+    e.midiOut.route(3|Out::clockBit,{});
     emptyAcid(e);
     for (auto& a : e.bass) a.pattern.set(0,{42,100,100,true});
     e.play();
@@ -143,7 +143,7 @@ TEST_CASE("MIDI out silences notes on mute and solo and cancels future sends wit
 TEST_CASE("MIDI out uses drum channels, closed hat priority, choke and a finite drum gate") {
     Engine e;
     e.prepare(48000);
-    e.midiOut.route(12);
+    e.midiOut.route(12,{});
     for (auto& kit : e.kits)
         for (auto& row : kit.lanes) row.pattern.loadStarter({});
     auto& kit = e.kits[0];
@@ -174,7 +174,7 @@ TEST_CASE("MIDI out uses drum channels, closed hat priority, choke and a finite 
 TEST_CASE("MIDI out skips count-in, external clock, audition and stem rendering") {
     Engine e;
     e.prepare(48000);
-    e.midiOut.route(31);
+    e.midiOut.route(31,{});
     Receiver r;
     e.player.select(0);
     e.player.post(48,100,0);
@@ -208,7 +208,7 @@ TEST_CASE("MIDI out skips count-in, external clock, audition and stem rendering"
 TEST_CASE("MIDI out overflow flushes delivered notes and rejects stale events after port change") {
     Out port;
     Receiver r;
-    port.route(31);
+    port.route(31,{});
     port.block(port.epoch(),0,48000,128,15,true,{1,1});
     port.frame(0,120,false);
     port.synth(0,0,{42,100,100,true});
@@ -217,10 +217,10 @@ TEST_CASE("MIDI out overflow flushes delivered notes and rejects stale events af
     CHECK(port.overloaded());
     r.read(port);
     CHECK(r.messages == std::vector<Msg>{{0xfa},{0xf8},{0x90,42,100},{0xfc},{0x80,42}});
-    port.route(1);
+    port.route(1,{});
     port.block(port.epoch(),10,48000,128,15,true,{1,1});
     port.synth(0,0,{48,80,100,true});
-    port.route(0);
+    port.route(0,{});
     r.read(port);
     CHECK(r.messages.size() == 5);
     CHECK_FALSE(port.overloaded());
@@ -229,7 +229,7 @@ TEST_CASE("MIDI out overflow flushes delivered notes and rejects stale events af
 TEST_CASE("MIDI out stops on direct sync changes and cancellation during device send") {
     Engine e;
     e.prepare(48000);
-    e.midiOut.route(1|Out::clockBit);
+    e.midiOut.route(1|Out::clockBit,{});
     e.play();
     Receiver r;
     e.render(nullptr,0,1);
@@ -252,7 +252,7 @@ TEST_CASE("MIDI out stops on direct sync changes and cancellation during device 
 TEST_CASE("MIDI out rejects invalid pitches and releases a zero velocity step") {
     Out port;
     Receiver r;
-    port.route(1);
+    port.route(1,{});
     port.block(port.epoch(),0,48000,128,1,true,{1,1});
     port.synth(0,0,{0,99,100,true});
     port.synth(0,0,{64,100,100,true});
@@ -264,7 +264,7 @@ TEST_CASE("MIDI out rejects invalid pitches and releases a zero velocity step") 
 TEST_CASE("MIDI out absorbs uneven callback arrival and reanchors after a stall") {
     Engine e;
     e.prepare(48000);
-    e.midiOut.route(Out::clockBit);
+    e.midiOut.route(Out::clockBit,{});
     e.play();
     Time previous = 0;
     int count = 0;
@@ -289,4 +289,185 @@ TEST_CASE("MIDI out absorbs uneven callback arrival and reanchors after a stall"
     REQUIRE(e.midiOut.pop(~Time{},event));
     CHECK(event.micros >= 3010000);
     CHECK(event.micros < 3040000);
+}
+
+TEST_CASE("Live MIDI channel edits swap occupied slots and never change file channels") {
+    midi::Routing setup;
+    for (int i = 0; i < 4; ++i) CHECK(setup.channel(i) == midi::channels[i]);
+    setup.assign(0,11);
+    setup.assign(1,16);
+    setup.assign(2,1);
+    setup.assign(3,10);
+    setup.assign(-1,4);
+    setup.assign(4,4);
+    setup.assign(0,0);
+    setup.assign(3,17);
+    CHECK(setup.channel(0) == 11);
+    CHECK(setup.channel(1) == 16);
+    CHECK(setup.channel(2) == 1);
+    CHECK(setup.channel(3) == 10);
+    CHECK(midi::channels[0] == 1);
+    for (int track = 0; track < 4; ++track) {
+        for (int n = 1; n <= 16; ++n) {
+            setup.assign(track,n);
+            CHECK(setup.channel(track) == n);
+            for (int j = 0; j < track; ++j) CHECK(setup.channel(j) != n);
+        }
+    }
+}
+
+TEST_CASE("Live MIDI maps all four tracks and flushes old channels before a new route") {
+    midi::Routing setup;
+    setup.assign(0,16);
+    setup.assign(1,1);
+    setup.assign(2,7);
+    setup.assign(3,4);
+    Out port;
+    Receiver r;
+    port.route(Out::all,setup);
+    port.block(port.epoch(),0,48000,480,15,true,{1,1});
+    port.frame(0,120,false);
+    for (int t = 0; t < 2; ++t) port.synth(t,0,{36,90,100,true});
+    for (int t = 2; t < 4; ++t) port.drum(t,drums::kick,110);
+    r.read(port,10000);
+    CHECK(r.messages == std::vector<Msg>{{0x9f,36,90},{0x90,36,90},{0x96,36,110},{0x93,36,110}});
+    port.frame(400,120,false);
+    port.synth(0,0,{48,100,100,true}); // queued, never delivered
+    port.cancel();
+    setup.assign(0,3);
+    port.route(1,setup);
+    port.block(port.epoch(),11000,48000,480,15,true,{1,1});
+    port.synth(0,0,{55,80,100,true});
+    r.messages.clear();
+    r.read(port,11000);
+    CHECK(r.messages == std::vector<Msg>{{0x80,36},{0x83,36},{0x86,36},{0x8f,36}});
+    r.read(port);
+    CHECK(r.messages.back() == Msg{0x92,55,80});
+    port.route(0,{});
+    r.read(port);
+    CHECK(r.messages.back() == Msg{0x82,55});
+}
+
+TEST_CASE("MIDI offset shifts Start, clock, note and release equally and clips advances") {
+    for (int rate : {44100,48000,96000}) {
+        for (int ms : {-100,-4,0,9,130}) {
+            midi::Routing setup;
+            setup.setOffset(ms);
+            CHECK(setup.offsetMs() == std::clamp(ms,-40,100));
+            Out port;
+            port.route(1|Out::clockBit,setup);
+            port.block(port.epoch(),0,rate,rate/100,1,true,{1,1});
+            port.frame(0,120,false);
+            port.synth(0,0,{60,110,100,true});
+            const Time first = ms < -4 ? 1000 : ms > 100 ? 110000 : 10000+ms*1000;
+            Receiver r;
+            r.read(port,first-1);
+            CHECK(r.messages.empty());
+            r.read(port,first);
+            CHECK(r.messages == std::vector<Msg>{{0xfa},{0xf8},{0x90,60,110}});
+            port.block(port.epoch(),10000,rate,37,1,true,{1,1});
+            port.frame(23,120,false);
+            port.release(0,0);
+            const auto deadline = first + 10000 + (23000000+rate/2)/rate;
+            r.read(port,deadline-1);
+            CHECK(r.messages.size() == 3);
+            r.read(port,deadline);
+            CHECK(r.messages.back() == Msg{0x80,60});
+            port.cancel();
+            r.read(port,deadline);
+            CHECK(r.messages.back() == Msg{0xfc});
+        }
+    }
+}
+
+TEST_CASE("MIDI offset preserves clock phase across variable blocks, drift and a stall") {
+    Out reference, shifted;
+    midi::Routing setup;
+    setup.setOffset(-40);
+    reference.route(Out::clockBit,{});
+    shifted.route(Out::clockBit,setup);
+    Time now = 0;
+    int count = 0;
+    for (int i = 0; i < 200; ++i) {
+        const int frames = i%2 ? 257 : 480;
+        if (i == 80) now += 90000;
+        for (auto* p : {&reference,&shifted}) {
+            p->block(p->epoch(),now + (i%2 ? 3000 : 0),48000,frames,0,true,{1,1});
+            for (int k = 0; k < frames; ++k) p->frame(k,i < 90 ? 137 : 156,false);
+        }
+        Out::Event a,b;
+        while (reference.pop(~Time{},a)) {
+            REQUIRE(shifted.pop(~Time{},b));
+            CHECK(b.data == a.data);
+            CHECK(b.micros + 9000 == a.micros);
+            ++count;
+        }
+        CHECK_FALSE(shifted.pop(~Time{},b));
+        now += Time(frames)*1000000/48000;
+    }
+    CHECK(count > 80);
+}
+
+TEST_CASE("Delayed messages cannot leak into a restarted session after Panic or overflow") {
+    Out port;
+    Receiver r;
+    midi::Routing setup;
+    setup.assign(2,16);
+    setup.setOffset(100);
+    port.route(4|Out::clockBit,setup);
+    port.block(port.epoch(),0,44100,2048,15,true,{1,1});
+    port.frame(0,120,false);
+    port.drum(2,drums::kick,90);
+    r.read(port,139999);
+    CHECK(r.messages.empty());
+    port.cancel();
+    r.read(port);
+    CHECK(r.messages.empty());
+    port.block(port.epoch(),10000,44100,32,15,true,{1,1});
+    port.frame(0,120,false);
+    port.drum(2,drums::kick,120);
+    r.read(port,114000);
+    for (unsigned i = 0; i < Out::capacity; ++i) port.drum(2,0,110);
+    REQUIRE(port.overloaded());
+    r.read(port);
+    CHECK(r.messages == std::vector<Msg>{{0xfa},{0xf8},{0x9f,36,120},{0xfc},{0x8f,36}});
+}
+
+TEST_CASE("Engine restart uses the new MIDI map and releases the previous destination") {
+    Engine e;
+    Receiver r;
+    e.prepare(48000);
+    midi::Routing setup;
+    setup.assign(0,16);
+    e.midiOut.route(1,setup);
+    e.play();
+    e.render(nullptr,0,480);
+    r.read(e.midiOut);
+    e.stop();
+    setup.assign(0,10);
+    setup.setOffset(25);
+    e.midiOut.route(1,setup);
+    e.play();
+    e.render(nullptr,0,480,-1,10000);
+    r.read(e.midiOut,44999);
+    CHECK(r.messages == std::vector<Msg>{{0x9f,36,116},{0x8f,36}});
+    r.read(e.midiOut,45000);
+    CHECK(r.messages.back() == Msg{0x99,36,116});
+    e.stop();
+    r.read(e.midiOut);
+    CHECK(r.messages.back() == Msg{0x89,36});
+}
+
+TEST_CASE("Sub-200 microsecond blocks retain fractional MIDI drift correction") {
+    Out port;
+    port.route(1,{});
+    for (int i = 0; i <= 100; ++i)
+        port.block(port.epoch(),Time(i)*100 + (i ? 1000 : 0),96000,8,1,true,{1,1});
+    port.synth(0,0,{50,100,100,true});
+    Out::Event event;
+    REQUIRE(port.pop(~Time{},event));
+    // 4000 us lookahead + 800 frames at 96 kHz + floor(808 frames / 200) us.
+    CHECK(event.micros == 4000 + 8333 + 42);
+    port.block(port.epoch(),0,0,8,1,true,{1,1});
+    CHECK_FALSE(port.enabled());
 }

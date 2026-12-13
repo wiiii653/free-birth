@@ -795,13 +795,35 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     sleep 2.3
     click 870 604 # Panic
     sleep .35
-    click 553 605 # Exclude Acid B
+    # Assign Acid A to 16. Give the 808 Acid B's channel 2, moving B to 10.
+    click 501 629
+    sleep .25
+    xdotool key --repeat 15 --delay 50 Down
+    xdotool key Return
+    sleep .35
+    click 655 629
+    sleep .25
+    xdotool key --repeat 8 --delay 50 Up
+    xdotool key Return
+    sleep .35
+    click 553 600 # Exclude Acid B
+    click 324 630
+    sleep .25
+    xdotool key ctrl+a 1 0 0 Return
+    sleep .35
+    python3 -c 'import time; print(time.monotonic_ns()//1000)' > "$tmp/play-time"
+    click 85 105
+    sleep 1.65
+    click 870 600 # Panic with future events still pending
+    sleep .35
+    click 398 630 # Reset channels and offset, preserve track switches and clock
+    sleep .3
     click 85 105
     sleep 1.65
     click 389 605 # Disconnect during playback
     sleep .4
     click 190 105
-    python3 - "$tmp/midi-capture" <<'PY'
+    python3 - "$tmp/midi-capture" "$tmp/play-time" <<'PY'
 from pathlib import Path
 import sys
 channels,clocks,active=[],[],set()
@@ -829,14 +851,15 @@ for line in Path(sys.argv[1]).read_text().splitlines()[2:]:
             assert kind=='off'
             active.remove(key)
 assert not running and not active
-assert channels==[{1,2,10,11},{1,10,11}],channels
+assert channels==[{1,2,10,11},{16,2,11},{1,10,11}],channels
+assert clocks[1][0] - int(Path(sys.argv[2]).read_text()) >= 100000 # +100 ms offset
 for times in clocks:
     assert len(times)>40,len(times)
     intervals=[(b-a)/1000 for a,b in zip(times,times[1:])]
     mean=sum(intervals)/len(intervals)
     print('MIDI clock pulses, mean/min/max interval in ms',len(times),round(mean,3),min(intervals),max(intervals))
     assert 18 < mean < 24,mean  # 120 BPM, 24 clocks per quarter
-print('MIDI output channels, panic, disconnect and balanced notes passed',channels)
+print('MIDI output channels, swap, offset, reset, panic, disconnect and balanced notes passed',channels)
 PY
     "$tmp/close-window" "$win"
     wait "$pid"
