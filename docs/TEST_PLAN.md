@@ -48,3 +48,10 @@ The Linux script also shrinks the window, edits tempo by keyboard, selects the s
 ## Live performance
 
 The Live suite covers replacement and cancellation at four launch boundaries, all track rates in uneven blocks, early and late drum triggers, slide and ratchet collisions, protected mutation, momentary overrides, recording limits and exact replay through a second engine. The project suite checks disk round trips, validation, an odd swung final step and matching stem duration. The Linux smoke script opens Live, changes timing and protection, mutates and undoes, records keyboard and mouse launches, holds a snare roll, reopens the take and checks the exported frame count. During an interactive pass also test changing the device while armed, stopping before a downbeat and returning to the previous song with Undo.
+
+## Sound and dynamics
+
+- Run the audio and project tests. Check pulse DC, the sub octave, exact dry bypass, distinct distortion responses, chorus impulse timing and reset, linked stereo gain, attack and release across sample rates and extreme live changes. Verify malformed schema 5 controls fail before applying any edits.
+- The Linux script enters Sound from a kit, selects Acid B, enters an LFO rate in Hz and edits the shared rack. Undo, redo, switch to A, play, save, reopen and compare the project with a second save.
+- Render the previous release demo with the same Linux toolchain at 48 kHz and 24 bits. Compare WAV bytes. Render the new demo through the desktop and compare it with the offline reference. Stems retain layers and exclude master processing.
+- On physical hardware, check changes in level at the three curve transitions, pitch at narrow pulse widths, mono compatibility at full chorus and compressor pumping at short release times. Compare at matched loudness.

@@ -4,6 +4,7 @@
 #include "Performance.h"
 #include "TimelineView.h"
 #include "LiveView.h"
+#include "SoundView.h"
 #include <optional>
 #include "sequencer/PatternEditor.h"
 #include <array>
@@ -25,6 +26,10 @@ private:
     friend class Performance;
     friend class TimelineView;
     friend class LiveView;
+    friend class SoundView;
+    void coverEditor(bool);
+    void showSound(bool);
+    void syncVoice();
     void showLive(bool);
     juce::TextButton liveButton{"Live"};
     std::unique_ptr<LiveView> live;
@@ -123,6 +128,8 @@ private:
     std::unique_ptr<TimelineView> timelineView;
     std::array<juce::Slider, 4> tools;
     std::unique_ptr<Performance> performance;
+    juce::TextButton soundButton{"Sound"};
+    std::unique_ptr<SoundView> sound;
     juce::TooltipWindow tips{this, 500};
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     juce::String status;

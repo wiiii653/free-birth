@@ -4,21 +4,33 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.7.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.8.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.7.0](https://github.com/wiiii653/free-birth/releases/tag/0.7.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.8.0](https://github.com/wiiii653/free-birth/releases/tag/0.8.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.7.0/FreeBirth-0.7.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.7.0/FreeBirth-0.7.0-Demo.rbnext)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.8.0/FreeBirth-0.8.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.8.0/FreeBirth-0.8.0-Demo.rbnext)
 
-![Live performance with two banks queued and a snare roll held](docs/images/live.png)
+![The Sound editor with two synth layers, master effects and linked compressor](docs/images/sound.png)
 
 [Build from source](#build-from-source) · [Controls](#play-your-first-pattern) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Licensing](NOTICE.md)
 
+## Shape a sound
+
+1. Check **Audio** at low volume and press **Space**. Press **V** for **Sound**. Switch synths with **1** and **2**. From a drum track, Sound opens Acid A.
+2. Select **Sub cellar** on Acid A. Turn up **Sub** for the lower octave. Choose **Pulse** and adjust **Pulse width**. Try **Twin saw** on Acid B, then turn **Detune** while **Saw II** is up. **Filter LFO** sets the sweep amount. Type a rate like 0.5 Hz for a two-second cycle.
+3. Choose **Warm glue** in **Master preset**. Raise **Dirt mix** to hear how gain and tone change the distortion. Switch from **Soft saturation** to **Wavefold** for a brighter edge. Raise **Chorus mix** for stereo movement.
+4. Lower **Threshold** until the meter moves. It shows compressor gain reduction before makeup and blend. A slower attack lets more of each drum hit through. **Comp mix** blends compressed and dry audio.
+5. **Bypass FX** compares the entire master rack, including the effects on **F**. **Clean** resets only distortion, chorus and compression in Sound. **Undo** restores the previous settings. Press **V** or **Esc** to return.
+
+All three new effect mixes start at zero. Sound changes are saved with the project. Automation and MIDI control still target the original eight effects controls. The [22.5-second demo](https://github.com/wiiii653/free-birth/releases/download/0.8.0/FreeBirth-0.8.0-Demo.rbnext) pairs a pulse bass with a detuned lead at 128 BPM.
+
 ## Perform a set
+
+![Live performance with two banks queued and a snare roll held](docs/images/live.png)
 
 1. Check **Audio** at low volume. Press **L** for Live and **Space** to play. The opening set has four playable banks on each instrument. **New** clears all 16 banks.
 2. Choose **Step**, **Beat**, **Bar** or **4 bars**. Press **2** then **B** to launch the second synth’s B pattern. **NEXT** shows the queued bank. **LIVE** marks the sounding one. Click the sounding pad again to cancel a pending switch. Buttons on the right sidebar keep their immediate editor behavior.
@@ -50,6 +62,7 @@ In Live, pick a track by its row name. Use Up and Down for drum rows, brackets f
 | Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
 | Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
 | 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
+| V | Sound, voice presets and master dynamics |
 | L | Live launch pads, recording and groove tools |
 | T | Open or close Song and MIDI controls |
 | F | Switch between the step editor and master effects |
@@ -57,9 +70,9 @@ In Live, pick a track by its row name. Use Up and Down for drum rows, brackets f
 | M | Mute while the clock keeps running |
 | [ and ] | Select the previous or next step |
 | Z / X | On synths, lower or raise pitch by a semitone |
-| Ctrl/Cmd + Z | Undo in the open pattern, automation or song editor |
+| Ctrl/Cmd + Z | Undo in the open pattern, automation, sound or song editor |
 | Ctrl/Cmd + Shift + Z | Redo in the open editor |
-| Ctrl/Cmd + Alt + Z | Undo a song or mixer edit from any view. Add Shift for redo |
+| Ctrl/Cmd + Alt + Z | Undo a sound, song or mixer edit from any view. Add Shift for redo |
 | Ctrl/Cmd + N / O / S | New, open or save a project |
 | Ctrl/Cmd + Shift + S | Save as |
 | Ctrl/Cmd + E | Export WAV or cancel a running render |
@@ -114,7 +127,7 @@ Select a note or drum step. The four controls below the editor belong to that st
 3. Press **Space**. Each track repeats at its own length until the next scene. Hand-built scenes restart all four tracks. Recorded transitions preserve unchanged tracks. An amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
 4. The song loops after its last scene. Editing a clip or its duration affects the next visit. Edit a bank in the step editor to change every scene that references it. **Live** identifies the sounding bank when you return to the editor.
 
-The Song view has a 128-entry history for scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Instrument presets, track length, resolution and global mute are outside these histories.
+Sound and Song share a 128-entry history for synth settings, scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Drum presets, track length, resolution and global mute are outside these histories.
 
 ## Connect a MIDI controller
 
@@ -132,7 +145,7 @@ The Song view has a 128-entry history for scenes, MIDI assignments, channel gain
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.7 opens 0.3 through 0.6 projects. Saving upgrades to schema 4. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.8 opens 0.3 through 0.7 projects. Saving upgrades to schema 5. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

@@ -6,6 +6,7 @@
 namespace fb::fx {
 Settings Controls::read() const noexcept {
     Settings result;
+    result.sound = sound.read();
     result.division = division.load();
     result.bypass = bypass.load();
     for (int i = 0; i < count; ++i) {
@@ -17,6 +18,7 @@ Settings Controls::read() const noexcept {
 }
 
 void Controls::apply(const Settings& settings) noexcept {
+    sound.apply(settings.sound);
     division.store(settings.division);
     bypass.store(settings.bypass);
     for (int i = 0; i < count; ++i) {
@@ -28,6 +30,7 @@ void Controls::apply(const Settings& settings) noexcept {
 
 void Rack::prepare(int sampleRate) noexcept {
     rate = std::clamp(sampleRate, 8000, 768000);
+    processor.prepare(rate);
     speed = 1 - std::exp(-200.f / rate);
     lowCoeff = 1 - std::exp(-2 * std::numbers::pi_v<float> * 240 / rate);
     highCoeff = 1 - std::exp(-2 * std::numbers::pi_v<float> * 2700 / rate);
@@ -37,6 +40,7 @@ void Rack::prepare(int sampleRate) noexcept {
 }
 
 void Rack::block(const Controls& controls, int bpm, bool echo, bool space) noexcept {
+    processor.block(controls.sound.read());
     echoHeld = echo;
     spaceHeld = space;
     for (int i = 0; i < count; ++i) knobs[i] = controls.values[i].load();
@@ -60,6 +64,7 @@ void Rack::edge(const Controls& controls, int step, bool first) noexcept {
     for (int i = 0; i < count; ++i) points[i] = controls.lanes[i][step].load();
     update();
     if (first) {
+        processor.restart();
         current = target;
         wet = enabled;
         distance = interval;
@@ -92,6 +97,7 @@ Stereo Rack::process(Stereo mix) noexcept {
                                + (input - wide[side]) * current[treble];
         mix[side] = current[drive] == 0 ? eq : std::lerp(eq, std::tanh(eq * 5), current[drive]);
     }
+    mix = processor.colour(mix);
     if (current[delay] > 0) {
         const int offset = int(distance);
         Stereo record{};
@@ -123,6 +129,7 @@ Stereo Rack::process(Stereo mix) noexcept {
         room.reset();
         damping = {};
     }
+    mix = processor.compress(mix);
     for (int side = 0; side < 2; ++side)
         mix[side] = std::lerp(dry[side], mix[side], wet);
     return mix;

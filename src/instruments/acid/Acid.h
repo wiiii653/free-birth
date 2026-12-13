@@ -1,9 +1,13 @@
 #pragma once
 #include "sequencer/Pattern.h"
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 
 namespace fb::acid {
-enum Param { cutoff, resonance, depth, decay, accent, slideTime, tune, drive, level, square, count };
+enum Param { cutoff, resonance, depth, decay, accent, slideTime, tune, drive, level, square,
+             sub, layer, detune, width, lfoRate, lfoDepth, count };
 struct Range {
     const char* name;
     int low, high, initial;
@@ -14,7 +18,9 @@ inline constexpr std::array<Range, count> ranges{{
     {"Env mod", 0, 100, 62, "%"}, {"Decay", 20, 1200, 185, " ms"},
     {"Accent", 0, 100, 65, "%"}, {"Slide", 5, 400, 75, " ms"},
     {"Tune", -100, 100, 0, " ct"}, {"Drive", 0, 100, 30, "%"},
-    {"Level", 0, 100, 85, "%"}, {"Square", 0, 1, 0, ""}
+    {"Level", 0, 100, 85, "%"}, {"Square", 0, 1, 0, ""},
+    {"Sub", 0, 100, 0, "%"}, {"Saw II", 0, 100, 0, "%"}, {"Detune", -50, 50, 8, " ct"},
+    {"Pulse width", 15, 85, 50, "%"}, {"LFO rate", 1, 120, 20, " Hz"}, {"Filter LFO", 0, 100, 0, "%"}
 }};
 using Patch = std::array<double, count>;
 
@@ -25,7 +31,7 @@ public:
             values[i].store(ranges[i].initial);
     }
     void set(Param p, int value) noexcept {
-        if (p < count)
+        if (unsigned(p) < count)
             values[p].store(std::clamp(value, ranges[p].low, ranges[p].high), std::memory_order_relaxed);
     }
     Patch read() const noexcept {
@@ -40,7 +46,7 @@ private:
 
 class Oscillator {
 public:
-    double next(double increment, double squareMix) noexcept;
+    double next(double increment, double squareMix, double duty = 0.5) noexcept;
     void advance(double dt) noexcept {
         phase += dt;
         if (phase >= 1)
@@ -69,7 +75,9 @@ public:
     double envelope() const noexcept { return env; }
 
 private:
-    Oscillator osc;
+    Oscillator osc, second;
+    double subPhase = 0, lfoPhase = 0, secondIncrement = 0;
+    void idle() noexcept;
     LowPass filter;
     Patch target{}, params{};
     double rate = 48000, smooth = 0, attack = 0, fall = 0;

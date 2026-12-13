@@ -129,7 +129,7 @@ void Panel::syncWorkspace() {
     patches.clear(dontSendNotification);
     patches.setTextWhenNothingSelected("Load preset...");
     patches.addItemList(isKit() ? StringArray{"Original", "Tight", "Sub room", "High voltage"}
-                                : StringArray{"Acid A", "Acid B", "Deep pulse", "Bright wire"}, 1);
+                                : SoundView::presets(), 1);
     for (int i = 0; i < 4; ++i)
         bankButtons[i].setToggleState(i == device.engine.tracks[track].selected(), dontSendNotification);
     paste.setEnabled(clipboard.lanes.size() == size_t(isKit() ? device.engine.kits[track - 2].size() : 1));

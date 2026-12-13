@@ -9,6 +9,10 @@ int column(int i) { return 18 + i * 55 + i / 4 * 3; }
 }
 
 void Panel::setupStepTools() {
+    addButton(soundButton, {712, 653, 75, 32}, mint);
+    soundButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    soundButton.setTooltip("Voice layers, distortion, chorus and compression (V)");
+    soundButton.onClick = [this] { showSound(!sound->isVisible()); };
     addButton(showSong, {789, 653, 65, 32}, mint);
     showSong.setColour(TextButton::buttonColourId, Colour{0xff246457});
     showSong.setTooltip("Song timeline, MIDI input, mixer undo and stems (T).");
@@ -20,7 +24,7 @@ void Panel::setupStepTools() {
     for (int i = 0; i < 4; ++i) {
         auto& control = tools[i];
         const char* names[]{"Probability", "Hits per step", "First lock", "Second lock"};
-        addSlider(control, {98 + 193 * i, 652, 115, 32}, names[i],
+        addSlider(control, {91 + 172 * i, 652, 103, 32}, names[i],
                   i == 0 ? 0 : i == 1 ? 1 : -1, i == 1 ? 4 : 100, i == 0 ? 100 : i == 1 ? 1 : -1, "");
         control.setColour(Slider::thumbColourId, i < 2 ? mint : violet);
         control.textFromValueFunction = [i](double x) {
@@ -51,6 +55,9 @@ void Panel::setupStepTools() {
     live = std::make_unique<LiveView>(*this);
     addChildComponent(*live);
     live->setBounds(performance->getBounds());
+    sound = std::make_unique<SoundView>(*this);
+    addChildComponent(*sound);
+    sound->setBounds(performance->getBounds());
     syncStepTools();
 }
 
@@ -68,37 +75,39 @@ void Panel::syncStepTools() {
                                 : "Resonance from 0% to 100%. Double-click for Off.");
 }
 
+void Panel::coverEditor(bool covered) {
+    group = -1;
+    editor().endDrag();
+    for (auto* child : getChildren()) {
+        if (child == performance.get() || child == live.get() || child == timelineView.get() || child == sound.get())
+            continue;
+        if (child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
+            child->setEnabled(!covered);
+    }
+    for (auto& s : tools) s.setVisible(!covered);
+    if (!covered) updateHistory();
+}
+
 void Panel::showTimeline(bool visible) {
     if (!timelineView || visible == timelineView->isVisible()) return;
     if (visible) showEffects(false);
-    group = -1;
-    editor().endDrag();
-    for (auto* child : getChildren())
-        if (child != timelineView.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
-            child->setEnabled(!visible);
-    for (auto& s : tools) s.setVisible(!visible);
+    coverEditor(visible);
     showSong.setButtonText(visible ? "Back" : "Song");
     timelineView->setVisible(visible);
     if (visible) timelineView->toFront(false);
-    else updateHistory();
     repaint();
 }
 
 void Panel::showEffects(bool visible) {
+    showSound(false);
     showLive(false);
     showTimeline(false);
     if (!performance || visible == performance->isVisible()) return;
-    group = -1;
-    editor().endDrag();
-    for (auto* child : getChildren())
-        if (child != performance.get() && child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
-            child->setEnabled(!visible);
-    for (auto& s : tools) s.setVisible(!visible);
+    coverEditor(visible);
     showRack.setButtonText(visible ? "Back" : "FX + Swing");
     showRack.setToggleState(visible, dontSendNotification);
     performance->setVisible(visible);
     if (visible) performance->toFront(false);
-    else updateHistory();
     repaint();
 }
 

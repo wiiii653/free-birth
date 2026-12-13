@@ -1,5 +1,6 @@
 #pragma once
 #include "transport/Clock.h"
+#include "Bus.h"
 #include <array>
 #include <atomic>
 #include <memory>
@@ -23,6 +24,7 @@ struct Settings {
             lanes[i].fill(manual);
         }
     }
+    bus::Patch sound = bus::defaults;
     std::array<int, count> values{};
     std::array<Lane, count> lanes{};
     int division = 3;
@@ -32,6 +34,7 @@ struct Settings {
 
 struct Controls {
     Controls() { apply(Settings{}); }
+    bus::Controls sound;
     std::array<std::atomic<int>, count> values{};
     std::array<std::array<std::atomic<int>, Clock::steps>, count> lanes{};
     std::atomic<int> division{3}, bypass{0};
@@ -39,13 +42,13 @@ struct Controls {
     void apply(const Settings&) noexcept;
 };
 
-using Stereo = std::array<float, 2>;
 class Rack {
 public:
     void prepare(int sampleRate) noexcept;
     void block(const Controls&, int bpm, bool echo = false, bool space = false) noexcept;
     void edge(const Controls&, int step, bool first) noexcept;
     Stereo process(Stereo) noexcept;
+    float reduction() const noexcept { return enabled ? processor.reduction() : 0.f; }
 private:
     // Reserve for the largest supported device. Unwritten cells are masked by valid.
     template <int channels, int size> struct History {
@@ -64,6 +67,7 @@ private:
             if (valid < size) ++valid;
         }
     };
+    bus::Processor processor;
     bool echoHeld = false, spaceHeld = false;
     void update() noexcept;
     History<2, 1152002> echoes;

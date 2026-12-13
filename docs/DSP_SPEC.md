@@ -1,8 +1,10 @@
-# Acid A
+# Acid A and B
 
 MIDI 69 is 440 Hz. Free-running phase advances by frequency/rate, capped at 0.45 cycles/sample. Tune offsets pitch in cents. A gated amplitude envelope follows velocity, with 1 ms attack and 3 ms release time constants and an exact silence floor. A fresh note excites a separate exponential filter envelope. Decay is the time to 1/e. Depth spans five octaves. Unaccented steps use 65% of the velocity-scaled amplitude. Full accent raises that to 100% and adds an octave to cutoff. Emphasis relaxes on release. Resonance maps to positive damping from 1.8 to 0.12. Audible controls approach targets with a 5 ms time constant. Silent voices adopt new settings directly. Drive precedes the filter. The voice level scales its bounded output before the master gain.
 
 Step 01 begins at frame zero. A normal gate closes at the first sample at or beyond its percentage of a sixteenth, using the clock's integer phase even across tempo changes. A full gate alone retriggers the next note. Slide holds through the entire source step regardless of the gate setting. An enabled destination glides linearly in semitones from the current pitch over the slide time sampled at its onset, retaining the envelopes. Equal notes tie. Chained slides retarget a glide in progress. Destination velocity and accent apply during legato. Rests release immediately and cancel ties. The last step can slide into the first. Mute keeps advancing the voice. Stop fades the master over 5 ms and rewinds.
+
+Both edges of a variable-duty pulse use polyBLEP correction. Subtract the ideal mean (2 × duty − 1). Blend up to 50% of a second polyBLEP saw detuned by a frequency ratio of 2^(cents/1200), then up to 60% of a sine one octave below the main oscillator. The layers share glide, drive and filter. A free-running sine at 0.1–12 Hz adds up to ±2 octaves to cutoff. Restart resets all phases. A silent oscillator coasts at its last increment.
 
 ## Drum kits
 
@@ -12,10 +14,13 @@ Sine sweeps generate kick and tom bodies. Snare combines a tuned body and first-
 
 ## Stereo effects
 
-All stages process two channels in place with zero added dry-path latency. Processing order is EQ, distortion, delay, reverb, master tanh, monitor crossfade and master gain. All eight continuous controls support [step automation](SEQUENCER_SPEC.md). Bypass crossfades to dry while processing continues. Effects never change the sample count of an export.
+All stages process two channels in place with zero added dry-path latency. Processing order is EQ, Drive, distortion, chorus, delay, reverb, linked compression, master tanh, monitor crossfade and master gain. The eight original FX controls support [step automation](SEQUENCER_SPEC.md). Bypass crossfades to dry while processing continues. Effects never change the sample count of an export.
 
 - EQ splits the signal with one-pole filters at 240 and 2700 Hz. Add the gain correction for the low band, the difference between the filters and the high residual. Neutral gains preserve the input.
 - Drive blends the EQ output with tanh of five times that output. It is a creative saturation effect without oversampling. High settings may alias.
+- Distortion applies 0–30 dB to the wet path. Average the shaped midpoint and current sample, then low-pass the result at 450 × 2^(tone/20) Hz capped at 43% of sample rate. The three curves are tanh, hard clipping at ±1 and triangle folding with period four. Curve changes interpolate between adjacent responses. Strong clipping and folding can still alias.
+- Chorus uses linear interpolation at 12 ms ± a sine excursion up to 7 ms, opposite on left and right. Rate spans 0.1–5 Hz. The blend reaches equal parts direct and delayed at 100%. Each side reads its own signal without feedback. Storage is fixed at 16,384 stereo frames.
 - The delay reads a linearly interpolated tap at 1–4 straight sixteenths. Each channel writes the opposite line through tanh with feedback capped at 85%. Tempo and division edits slew the tap by up to half a sample per frame, producing a pitch bend.
 - The reverb uses four damped feedback lines at approximately 29.7, 34.1, 39.3 and 43.7 ms. Mix each return as half the sum minus that return, an orthogonal reflection. The feedback gain spans 0.32–0.95. Feed alternating channels into the lines, saturate writes and sum two returns per side. Very small filter and feedback values flush to zero.
 - Delay and reverb mix controls add returns to the dry path. Reaching zero clears the corresponding history. Ring storage covers the maximum supported 768 kHz rate and 40 BPM. Resetting the valid-frame counters excludes stale data without clearing memory on the audio thread.
+- Compression takes the larger absolute channel level in dB relative to threshold. For excess x below −3 dB the desired reduction is zero, above 3 dB it is x × (1 − 1/ratio). Inside the knee replace x with (x + 3)² / 12. Smooth the reduction with a one-pole attack when increasing and release when falling. Times specify the interval to close 63.2% of the gap. Multiply both channels by the same gain including makeup, then blend with uncompressed input. At zero mix the detector resets and makeup has no effect.

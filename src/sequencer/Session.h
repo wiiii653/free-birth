@@ -9,12 +9,16 @@ struct Session {
     midi::Mapping mapping;
     std::array<int, 4> gain{}, pan{}, mute{}, solo{};
     std::array<int, fx::count> knobs{};
+    std::array<acid::Patch, 2> synths{};
+    fx::bus::Patch sound = fx::bus::defaults;
     int master{}, tempo{}, swing{}, seed{}, division{}, bypass{};
     bool operator==(const Session&) const = default;
     static Session read(const Engine& e) {
         Session s;
         s.song = e.timeline.read();
         s.mapping = e.mapping;
+        s.sound = e.effects.sound.read();
+        for (int i = 0; i < 2; ++i) s.synths[i] = e.bass[i].synth.read();
         for (int i = 0; i < 4; ++i) {
             s.gain[i] = e.tracks[i].gain.load();
             s.pan[i] = e.tracks[i].pan.load();
@@ -33,6 +37,10 @@ struct Session {
     void apply(Engine& e) const {
         e.timeline.apply(song);
         e.mapping = mapping;
+        e.effects.sound.apply(sound);
+        for (int i = 0; i < 2; ++i)
+            for (int j = 0; j < acid::count; ++j)
+                e.bass[i].synth.set(acid::Param(j), int(synths[i][j]));
         for (int i = 0; i < 4; ++i) {
             e.tracks[i].gain.store(gain[i]);
             e.tracks[i].pan.store(pan[i]);

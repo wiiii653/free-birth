@@ -84,7 +84,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     button(unbind, 436, 409, 74, amber, "Remove this mapping.");
     unbind.onClick = [this] {
         learning = false;
-        engine.mapping.bind(destinations.getSelectedId() - 1, -1);
+        engine.mapping.bind(destination(), -1);
         refresh();
     };
     ports.addItem("MIDI off", 1);
@@ -115,7 +115,7 @@ void TimelineView::showMapping() {
     learn.setToggleState(learning, dontSendNotification);
     learn.setButtonText(learning ? "Cancel" : "Learn");
     learn.setEnabled(input != nullptr);
-    unbind.setEnabled(engine.mapping.keys[destinations.getSelectedId() - 1] >= 0);
+    unbind.setEnabled(engine.mapping.keys[destination()] >= 0);
     repaint();
 }
 
@@ -180,6 +180,8 @@ void TimelineView::history(bool forward) {
     changes.move(engine, forward);
     idle = 0;
     applyControls();
+    panel.syncVoice();
+    panel.sound->sync();
     refresh();
 }
 
@@ -227,7 +229,7 @@ void TimelineView::poll() {
         auto& in = engine.midiIn;
         const int key = in.lastKey();
         if (learning && key >= 0) {
-            engine.mapping.bind(destinations.getSelectedId() - 1, key);
+            engine.mapping.bind(destination(), key);
             learning = false;
             showMapping();
         }
@@ -293,7 +295,7 @@ void TimelineView::paint(Graphics& g) {
     label(!state.enabled ? "Internal tempo" : !state.playing ? "Waiting for Start or Continue"
           : bpm ? "External   /   " + String(bpm) + " BPM" : String("Waiting for clock"),
           582, 364, 317, state.enabled ? amber : dim);
-    const int key = engine.mapping.keys[destinations.getSelectedId() - 1];
+    const int key = engine.mapping.keys[destination()];
     label(learning ? "Move a MIDI controller..." : key < 0 ? String("Unassigned")
           : "Channel " + String(key / 128 + 1) + "    /    CC " + String(key % 128),
           528, 409, 360, key < 0 ? dim : violet);
