@@ -11,6 +11,9 @@ class DrumGrid final : public juce::Component {
 public:
     explicit DrumGrid(drums::Machine&);
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
+    int selectedStep() const { return step; }
+    Step selectedHit() const { return kit.lanes[row].pattern.get(step); }
     void setPosition(int position, int length);
     void moveStep(int offset);
     int page() const { return step / Clock::steps; }

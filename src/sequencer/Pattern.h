@@ -8,6 +8,23 @@ namespace fb {
 struct Step {
     int note = 36, velocity = 100, gate = 60;
     bool enabled = false, accent = false, slide = false;
+    int probability = 100, ratchets = 1, lockA = -1, lockB = -1;
+    bool customized() const noexcept {
+        return probability < 100 || ratchets > 1 || lockA >= 0 || lockB >= 0;
+    }
+    bool fires(int slice) const noexcept { return enabled && slice * ratchets % 12 == 0; }
+    Step decide(unsigned seed, std::uint64_t edge, int track, int row) const noexcept {
+        auto result = *this;
+        if (!enabled || probability == 100) return result;
+        // Stateless 32-bit avalanche. A change to one lane cannot perturb another.
+        unsigned x = seed + unsigned(edge) * 0x9e3779b9u + unsigned(edge >> 32) * 0x632be5abu
+                     + unsigned(16 * track + row) * 0x85ebca6bu;
+        x = (x ^ (x >> 16)) * 0x7feb352du;
+        x = (x ^ (x >> 15)) * 0x846ca68bu;
+        x ^= x >> 16;
+        result.enabled = int((std::uint64_t(x) * 100) >> 32) < probability;
+        return result;
+    }
     bool operator==(const Step&) const = default;
 };
 
@@ -47,10 +64,15 @@ public:
         data[slot][i].store(pack(s), std::memory_order_relaxed);
     }
 
-    static unsigned pack(Step s) noexcept {
+    using Word = std::uint64_t;
+    static Word pack(Step s) noexcept {
         return std::clamp(s.note, minNote, maxNote)
             | (std::clamp(s.velocity, 1, 127) << 8) | (std::clamp(s.gate, 1, 100) << 16)
-            | (s.enabled << 24) | (s.accent << 25) | (s.slide << 26);
+            | (s.enabled << 24) | (s.accent << 25) | (s.slide << 26)
+            | (Word(std::clamp(s.probability, 0, 100)) << 27)
+            | (Word(std::clamp(s.ratchets, 1, 4) - 1) << 34)
+            | (Word(std::clamp(s.lockA, -1, 100) + 1) << 36)
+            | (Word(std::clamp(s.lockB, -1, 100) + 1) << 43);
     }
 
     Step get(int i) const noexcept { return get(i, editing); }
@@ -60,14 +82,16 @@ public:
         return unpack(data[slot][i].load(std::memory_order_relaxed));
     }
 
-    static Step unpack(unsigned w) noexcept {
+    static Step unpack(Word w) noexcept {
         return {int(w & 255), int(w >> 8 & 255), int(w >> 16 & 255),
-                bool(w & (1u << 24)), bool(w & (1u << 25)), bool(w & (1u << 26))};
+                bool(w & (1u << 24)), bool(w & (1u << 25)), bool(w & (1u << 26)),
+                int(w >> 27 & 127), int(w >> 34 & 3) + 1, int(w >> 36 & 127) - 1,
+                int(w >> 43 & 127) - 1};
     }
 
 private:
     Steps initial{};
-    static_assert(std::atomic<unsigned>::is_always_lock_free && sizeof(unsigned) == 4);
-    std::array<std::array<std::atomic<unsigned>, capacity>, slots> data{};
+    static_assert(std::atomic<Word>::is_always_lock_free && sizeof(unsigned) == 4);
+    std::array<std::array<std::atomic<Word>, capacity>, slots> data{};
 };
 }

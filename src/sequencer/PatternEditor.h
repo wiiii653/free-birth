@@ -36,7 +36,7 @@ public:
 
 private:
     using Snapshot = std::array<Step, Pattern::capacity>;
-    using Packed = std::array<unsigned, Pattern::capacity>;
+    using Packed = std::array<Pattern::Word, Pattern::capacity>;
     using History = std::deque<Packed>;
     Pattern& pattern;
     std::array<History, Pattern::slots> undoStack, redoStack;

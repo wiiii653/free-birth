@@ -45,6 +45,27 @@ void Engine::resetTracks() noexcept {
         kits[i].reset();
     }
     active = {};
+    gated = {};
+    edge = 0;
+}
+
+void Engine::updatePatch(size_t index) noexcept {
+    auto patch = manual[index];
+    const auto& group = active[index];
+    if (group.enabled) {
+        if (group.lockA >= 0) patch[acid::cutoff] = 40 * std::pow(250.0, group.lockA * 0.01);
+        if (group.lockB >= 0) patch[acid::resonance] = group.lockB;
+    }
+    voices[index].setPatch(patch);
+}
+
+void Engine::triggerBass(size_t index, int slice) noexcept {
+    auto note = active[index];
+    if (slice != 0 && !note.fires(slice)) return;
+    repeat[index] = slice * note.ratchets / 12;
+    note.slide &= repeat[index] == note.ratchets - 1;
+    gated[index] = note.enabled && !note.slide;
+    voices[index].trigger(note);
 }
 
 void Engine::advanceTracks() noexcept {
@@ -57,11 +78,15 @@ void Engine::advanceTracks() noexcept {
             cursor[i] = 0;
         tracks[i].position.store(cursor[i]);
     }
+    const unsigned key = unsigned(seed.load());
     for (size_t i = 0; i < voices.size(); ++i) {
-        active[i] = bass[i].pattern.get(cursor[i], playingSlot[i]);
-        voices[i].trigger(active[i]);
-        kits[i].trigger(cursor[i + 2], playingSlot[i + 2]);
+        active[i] = bass[i].pattern.get(cursor[i], playingSlot[i]).decide(key, edge, int(i), 0);
+        updatePatch(i);
+        triggerBass(i, 0);
+        kits[i].trigger(cursor[i + 2], playingSlot[i + 2], key, edge);
     }
+    rack.edge(effects, clock.step(), edge == 0);
+    ++edge;
 }
 
 void Engine::stop() noexcept {
@@ -84,6 +109,7 @@ void Engine::prepare(int sampleRate) noexcept {
     stop();
     rate = std::clamp(sampleRate, 8000, 768000);
     clock.prepare(rate);
+    rack.prepare(rate);
     for (size_t i = 0; i < voices.size(); ++i) {
         voices[i].prepare(rate, bass[i].synth.read());
         kits[i].prepare(rate);
@@ -140,9 +166,14 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
     }
     if (running)
         clock.play();
-    for (size_t i = 0; i < voices.size(); ++i)
-        voices[i].setPatch(bass[i].synth.read());
-    clock.setTempo(tempo.load());
+    for (size_t i = 0; i < voices.size(); ++i) {
+        manual[i] = bass[i].synth.read();
+        updatePatch(i);
+    }
+    const int bpm = tempo.load();
+    clock.setTempo(bpm);
+    clock.setSwing(swing.load());
+    rack.block(effects, bpm);
     const float next = running && !muted.load() ? level.load() : 0.f;
     if (next != target) {
         target = next;
@@ -155,10 +186,15 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
         if (clock.tick())
             advanceTracks();
         for (size_t j = 0; j < voices.size(); ++j) {
-            auto& step = active[j];
-            if (running && step.enabled && !step.slide && clock.pastGate(step.gate)) {
+            if (clock.slice() > 0) {
+                triggerBass(j, clock.slice());
+                kits[j].repeat(clock.slice());
+            }
+            const auto& step = active[j];
+            const bool onset = clock.slice() >= 0 && step.fires(clock.slice());
+            if (running && gated[j] && !onset && clock.pastGate(step.gate, repeat[j], step.ratchets)) {
                 voices[j].release();
-                step.enabled = false;
+                gated[j] = false;
             }
         }
         if (remaining > 0)
@@ -178,6 +214,7 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
                     mix[side] += sample;
                 }
             }
+            mix = rack.process(mix);
             const float sine = blend > 0 ? float(std::sin(phase * 2 * std::numbers::pi)) : 0.f;
             phase += increment;
             if (phase >= 1.0)

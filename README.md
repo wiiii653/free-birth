@@ -4,15 +4,15 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.3.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, save a project and export a stereo WAV. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.4.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps, add swing and ratchets, automate the master effects and export a stereo WAV. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.3.0](https://github.com/wiiii653/free-birth/releases/tag/0.3.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.4.0](https://github.com/wiiii653/free-birth/releases/tag/0.4.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.3.0/FreeBirth-0.3.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.3.0/FreeBirth-0.3.0-Demo.rbnext)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.4.0/FreeBirth-0.4.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.4.0/FreeBirth-0.4.0-Demo.rbnext)
 
 ![FreeBirth playing a pattern with Acid A, the synth controls and the 16-step editor](docs/images/freebirth.png)
 
@@ -28,6 +28,7 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.3.0** opens on
 | Key | Action |
 | --- | --- |
 | 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
+| F | Switch between the step editor and master effects |
 | Space | Play or stop and rewind |
 | M | Mute while the clock keeps running |
 | [ and ] | Select the previous or next step |
@@ -59,11 +60,29 @@ Choose **Copy** on Acid A, select bank **B**, then **Paste**. Press **Double** a
 
 Copy includes length and every row, including inactive steps. Paste works between synths or within the same kit. Undo restores step edits per row and bank. Length and sound changes stay in place. **Load preset** changes the selected instrument's sound while keeping its patterns.
 
+## Add movement
+
+Select a note or drum step. The four controls below the editor belong to that step. A purple mark shows which steps have custom settings.
+
+- **Chance** makes a single decision for the entire group of hits. **Ratchet** fits one to four equally spaced hits inside the step.
+- **Cut lock** and **Res lock** set cutoff and resonance for one synth step. On drums, **Pitch lock** spans −12 to +12 semitones and **Decay lock** spans 20–200% of the original decay. The sliders show position within these ranges. Double-click to return to **Off**.
+- Press **F** for **FX + Swing**. Swing at 50% is straight. Try 58% to delay alternate sixteenths. Change **Seed** to generate another sequence of probability decisions. Keep it unchanged to repeat the same performance from the start.
+
+![Master effects with the delay automation lane selected](docs/images/effects.png)
+
+## Automate the mix
+
+1. Open **FX + Swing**. Choose **Delay** below its knob. **Time** sets the interval for the stereo ping-pong repeats. **Feedback** controls their decay.
+2. Drag the bars for steps 4, 8, 12 and 16 above the manual delay amount. Purple numbers mark automated steps. Click a number to return that step to the knob. Each lane repeats every bar, even when individual tracks have different lengths.
+3. Try another lane for distortion, three-band EQ or reverb. **Undo**, **Redo** and **Clear lane** work on automation in this view. **Bypass** lets you hear the dry mix. Press **F** to return to the patterns.
+
 ## Save and export
 
 1. Set each track's gain and pan. **S** solos one or more tracks. **M** always silences its track. Check the master level before exporting.
 2. **Save** creates a [FreeBirth project](docs/PROJECT_SCHEMA.md) with the tempo, sounds, bank selections, patterns and mix. An asterisk marks changes. The previous save is available as a `.rbnext.bak` file through **Open**. **New** starts with empty patterns.
 3. Choose 44.1, 48 or 96 kHz, a resolution and a duration in 4/4 bars. **Export WAV** writes the current mix starting at step one, including mutes and solos. The monitor tone is excluded. Export runs offline, so you can keep editing. The last 5 ms fade out and the file keeps your master gain.
+
+FreeBirth 0.4 opens 0.3 projects. Saving upgrades them to schema 2. Use **Save as** to keep an editable copy for 0.3. To include more repeats in a render, increase the number of bars. Delay and reverb stop at the export boundary.
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 
@@ -96,6 +115,7 @@ ctest --test-dir build-engine -C Release --output-on-failure
 ## Inside the project
 
 - [Signal path and real-time boundaries](docs/ARCHITECTURE.md)
+- [Swing, probability, locks and automation](docs/SEQUENCER_SPEC.md)
 - [Synthesis, gate and slide behavior](docs/DSP_SPEC.md)
 - [DSP and virtual-device tests](docs/TEST_PLAN.md)
 - [Engineering decisions](docs/ADR)

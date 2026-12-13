@@ -4,15 +4,15 @@ JUCE device manager → Device callback → portable Engine → host output plan
 
 ## Clock
 
-Frame zero triggers step 1. Each rendered frame adds integer BPM to a phase numerator with denominator 15 × integer sample rate (four sixteenths per quarter). At the next frame, crossing the threshold emits one edge and subtracts the threshold, retaining the remainder. Edge n at constant tempo falls on ceil(n × 15 × rate / BPM). Tempo changes apply from the next rendered block, retaining fractional progress. Play, Stop, gain and mute also apply at the next block boundary. A request can wait up to one buffer before the ramp starts. The transport label shows the requested state. Stop rewinds and freezes musical time, mute leaves time running.
+Frame zero triggers step 1. At 50% swing, each rendered frame advances by BPM / (15 × sample rate) of a sixteenth. See [the timing spec](SEQUENCER_SPEC.md) for the scaled integer implementation. At the next frame, crossing the threshold emits one edge and subtracts the threshold, retaining the remainder. Straight edge n at constant tempo falls on ceil(n × 15 × rate / BPM). Tempo changes apply from the next rendered block, retaining fractional progress. Play, Stop, gain and mute also apply at the next block boundary. A request can wait up to one buffer before the ramp starts. The transport label shows the requested state. Stop rewinds and freezes musical time, mute leaves time running.
 
 ## Four tracks
 
-[ADR 004](ADR/004-four-tracks.md) describes the shared clock, per-track wrap, kit generation and choke behavior. Each synth has independent patch, voice and step state. Each drum row uses a separate pattern. All four tracks advance even under mute. Each side of the stereo mix passes through tanh before the master gain.
+[ADR 004](ADR/004-four-tracks.md) describes the shared clock, per-track wrap, kit generation and choke behavior. Each synth has independent patch, voice and step state. Each drum row uses a separate pattern. All four tracks advance even under mute. The stereo sum passes through [the effects rack](ADR/006-performance.md) and then tanh before the master gain.
 
 ## Acid A and B
 
-The pattern editor owns edits and publishes each column as an independent atomic word. At every clock edge the engine latches one column, triggers or releases the voice and tests the integer gate threshold on each frame. See [ADR 003](ADR/003-acid.md) and the [DSP spec](DSP_SPEC.md).
+The pattern editor owns edits and publishes each column as an independent 64-bit atomic word. At every clock edge the engine latches one column, triggers or releases the voice and tests the integer gate threshold on each frame. See [ADR 003](ADR/003-acid.md) and the [DSP spec](DSP_SPEC.md).
 
 The selected waveform feeds drive, a resonant low-pass and the amplitude envelope. The master crossfades to the sine monitor over 5 ms while the synth keeps playing. A rapid restart blends from the last output sample for 5 ms. The engine is deterministic from stopped silence with the same pattern and settings.
 

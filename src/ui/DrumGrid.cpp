@@ -154,6 +154,14 @@ void DrumGrid::refresh() {
     repaint();
 }
 
+void DrumGrid::paintOverChildren(Graphics& g) {
+    g.setColour(Colour{0xffb7a4ff});
+    for (int i = 0; i < kit.size(); ++i)
+        for (int j = 0; j < Clock::steps; ++j)
+            if (kit.lanes[i].pattern.get(page() * Clock::steps + j).customized())
+                g.fillRoundedRectangle(float(xAt(j) + 32), float(yAt(i) + 4), 9, 5, 2);
+}
+
 void DrumGrid::paint(Graphics& g) {
     g.setFont(FontOptions(15.f, Font::bold));
     for (int j = 0; j < Clock::steps; ++j) {

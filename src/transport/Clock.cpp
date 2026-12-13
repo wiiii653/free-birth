@@ -3,30 +3,42 @@
 
 namespace fb {
 void Clock::prepare(int rate) noexcept {
-    threshold = 15 * std::clamp(rate, 8000, 768000);
+    unit = 15 * std::clamp(rate, 8000, 768000);
     stop();
 }
 
 void Clock::setTempo(int bpm) noexcept {
-    tempo = std::clamp(bpm, minBpm, maxBpm);
+    increment = 50 * std::clamp(bpm, minBpm, maxBpm);
+}
+
+void Clock::setSwing(int percent) noexcept {
+    swing = std::clamp(percent, 50, 75);
 }
 
 void Clock::stop() noexcept {
     running = false;
     position = 0;
-    phase = index = 0;
+    phase = index = nextSlice = 0;
+    onset = -1;
 }
 
 bool Clock::tick() noexcept {
-    if (!running)
-        return false;
-    bool edge = position == 0;
-    if (phase >= threshold) {
-        phase -= threshold;
-        index = (index + 1) % steps;
-        edge = true;
+    onset = -1;
+    if (!running) return false;
+    const bool edge = position == 0 || phase >= duration;
+    if (edge) {
+        if (position != 0) {
+            phase -= duration;
+            index = (index + 1) % steps;
+        }
+        if (index % 2 == 0) pair = swing;
+        duration = unit * (index % 2 == 0 ? pair : 100 - pair);
+        nextSlice = 0;
     }
-    phase += tempo;
+    constexpr int offsets[]{0, 3, 4, 6, 8, 9};
+    if (nextSlice < 6 && phase * 12 >= duration * offsets[nextSlice])
+        onset = offsets[nextSlice++];
+    phase += increment;
     ++position;
     return edge;
 }

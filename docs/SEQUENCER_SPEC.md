@@ -1,0 +1,17 @@
+# Timing and modulation
+
+## Swung sixteenths
+
+Frame zero starts the first note. Let R be the integer device or export sample rate, B the current integer BPM and S the swing percentage. Each frame adds 50 × B to an integer phase. The first sixteenth of a pair spans 15 × R × S phase units and the second spans 15 × R × (100 − S). An edge occurs on the first frame at or beyond its threshold. Subtract the threshold and keep the remainder. At constant tempo the nth pair starts at ceil(n × 30 × R / B). Tempo changes apply on block boundaries. Swing changes wait for the next pair.
+
+A group of N hits (1–4) uses offsets k/N within the swung step. Compare twelve times the phase against 0, 3, 4, 6, 8 and 9 times the duration, then dispatch only the offsets divisible by 12/N. At most one offset falls on any sample at supported device rates and tempos. The acid gate percentage applies to each subdivision, with a minimum of one frame per accepted hit. Only the last hit can slide out. An incoming slide ties to the first hit. A skipped group releases the acid voice. Previous drum tails continue. If two hats land together after probability and ratchet scheduling, closed wins.
+
+## Probability and locks
+
+At each edge the callback reads one seed and latches one 64-bit word per lane. A 32-bit integer hash combines the seed, absolute sixteenth ordinal, track and drum row. Multiply the hash by 100 and take the high 32 bits. Play when this number is below Chance. A single decision covers all hits in a group. Banks share a track's sequence of draws. Muting or editing other tracks cannot shift the sequence. Restart resets the ordinal and clears delay and reverb history. Offline export starts at ordinal zero.
+
+Both locks use a normalized percentage x. Lock A sets acid cutoff to 40 × 250^(x/100) Hz or drum pitch to round(24x/100) − 12 semitones. Lock B sets resonance directly or drum decay to 20 + round(180x/100) percent. A lock overrides manual settings only for that accepted group. Synth targets smooth as usual, including during gate release. Drum controls latch per hit. Off follows the manual controls. Edits to a latched group wait until its next pass.
+
+## Effect automation
+
+The master has eight independent lanes with 16 positions indexed by the shared bar. At each swung edge latch a value or the manual sentinel. That target holds until the next edge, with roughly 5 ms exponential smoothing per sample. Manual knob changes update unautomated targets at the next block. The first point takes effect immediately on restart. A lane edit does not move its knob. The rack has its own 128-edit history for points and lane clears. Bypass, delay time, swing, seed and manual knobs are outside automation history. Step locks and effect automation address separate parameters.

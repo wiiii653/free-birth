@@ -105,7 +105,9 @@ void Machine::choke(int row) noexcept {
 void Machine::hit(int row, Step step) noexcept {
     choke(row);
     auto& v = voices[row];
-    const auto t = lanes[row].tone();
+    auto t = lanes[row].tone();
+    if (step.lockA >= 0) t.pitch = (step.lockA * 24 + 50) / 100 - 12;
+    if (step.lockB >= 0) t.decay = 20 + (step.lockB * 180 + 50) / 100;
     const auto& spec = sound(row);
     const double pitch = std::exp2(t.pitch / 12.0);
     v.left = std::max(1, int(rate * 0.001 * spec.decay * (t.decay * 0.01)));
@@ -123,11 +125,16 @@ void Machine::hit(int row, Step step) noexcept {
     }
 }
 
-void Machine::trigger(int step, int slot) noexcept {
-    const auto closedStep = lanes[closed].pattern.get(step, slot);
+void Machine::trigger(int step, int slot, unsigned seed, std::uint64_t edge) noexcept {
+    for (int i = 0; i < size(); ++i)
+        group[i] = lanes[i].pattern.get(step, slot).decide(seed, edge, kit == Kit::round ? 2 : 3, i);
+    repeat(0);
+}
+
+void Machine::repeat(int slice) noexcept {
     for (int i = 0; i < size(); ++i) {
-        const auto data = i == closed ? closedStep : lanes[i].pattern.get(step, slot);
-        if (!data.enabled || (i == open && closedStep.enabled))
+        const auto& data = group[i];
+        if (!data.fires(slice) || (i == open && group[closed].fires(slice)))
             continue;
         if (i == closed || i == open)
             choke(i == closed ? open : closed);
