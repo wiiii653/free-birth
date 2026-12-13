@@ -1,0 +1,7 @@
+# 004 • Four-track engine
+
+One sixteenth clock fans each frame edge out to two acid tracks and two kits. Each track keeps a local cursor and samples its 1–16 step length at the next edge. If the next position is outside the new length, wrap to zero. This avoids separate rounded timers. The UI polls each position independently. Track mutes ramp over 5 ms without suspending voices. Sum through bounded soft saturation before monitor crossfade and master gain.
+
+Reuse atomic step words for every drum row. Only enabled, velocity and accent apply. Drum controls latch at trigger time to keep existing tails stable. Each row owns one finite one-shot plus a short de-click tail. A new hit restarts the oscillator and deterministic noise sequence. Open and closed hats choke each other within a kit, with closed winning simultaneous hits. Keep editor history per row and per synth. Playback reads only preallocated voice state, immutable waveforms and lock-free atomics.
+
+Use original pitch-swept sine bodies, filtered noise and inharmonic metallic partials. The 808-inspired kit has rounder, longer bodies. The 909-inspired kit adds harder attack transients and uses original procedural PCM for metallic sounds. Generate the PCM once before audio starts, never during rendering. Linear interpolation with signed playback rate supports tuning, start trim and reverse without file I/O. External sample loading and a browser remain later work.

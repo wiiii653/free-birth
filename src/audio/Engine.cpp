@@ -4,6 +4,51 @@
 #include <numbers>
 
 namespace fb {
+Engine::Engine() {
+    setGain(defaultGain);
+    auto& lead = bass[1];
+    lead.synth.set(acid::square, 1);
+    lead.synth.set(acid::cutoff, 750);
+    lead.synth.set(acid::decay, 96);
+    lead.synth.set(acid::level, 52);
+    Pattern::Steps notes{};
+    notes[1] = {55, 96, 46, true};
+    notes[3] = {58, 99, 50, true, true, true};
+    notes[4] = {60, 110, 42, true};
+    notes[6] = {55, 94, 38, true};
+    notes[10] = {51, 102, 65, true};
+    notes[11] = {55, 94, 50, true, false, true};
+    notes[12] = {58, 98, 36, true};
+    notes[14] = {53, 105, 50, true, true};
+    lead.pattern.loadStarter(notes);
+}
+
+void Engine::resetTracks() noexcept {
+    cursor.fill(-1);
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        tracks[i].position.store(0);
+        gains[i] = tracks[i].muted.load() ? 0.f : 1.f;
+    }
+    for (size_t i = 0; i < voices.size(); ++i) {
+        voices[i].reset(bass[i].synth.read());
+        kits[i].reset();
+    }
+    active = {};
+}
+
+void Engine::advanceTracks() noexcept {
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        if (++cursor[i] >= tracks[i].steps())
+            cursor[i] = 0;
+        tracks[i].position.store(cursor[i]);
+    }
+    for (size_t i = 0; i < voices.size(); ++i) {
+        active[i] = bass[i].pattern.get(cursor[i]);
+        voices[i].trigger(active[i]);
+        kits[i].trigger(cursor[i + 2]);
+    }
+}
+
 void Engine::stop() noexcept {
     // Writers only. Invalidate the previous run even if Play follows immediately.
     auto old = command.load();
@@ -22,8 +67,11 @@ void Engine::prepare(int sampleRate) noexcept {
     stop();
     rate = std::clamp(sampleRate, 8000, 768000);
     clock.prepare(rate);
-    voice.prepare(rate, synth.read());
-    active = {};
+    for (size_t i = 0; i < voices.size(); ++i) {
+        voices[i].prepare(rate, bass[i].synth.read());
+        kits[i].prepare(rate);
+    }
+    resetTracks();
     lastSample = restartTail = 0;
     tailFrames = 0;
     phase = 0;
@@ -42,10 +90,12 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
         generation = request >> 1;
         clock.stop();
     }
-    const auto patch = synth.read();
+    std::array<float, 4> targets{};
+    for (size_t i = 0; i < tracks.size(); ++i)
+        targets[i] = tracks[i].muted.load() ? 0.f : 1.f;
     const float monitorMix = float(testTone.load());
     if (running && clock.frame() == 0) {
-        voice.prepare(rate, patch);
+        resetTracks();
         restartTail = lastSample;
         tailFrames = lastSample == 0 ? 0 : rampLength;
         blend = monitorMix;
@@ -53,7 +103,8 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
     }
     if (running)
         clock.play();
-    voice.setPatch(patch);
+    for (size_t i = 0; i < voices.size(); ++i)
+        voices[i].setPatch(bass[i].synth.read());
     clock.setTempo(tempo.load());
     const float next = running && !muted.load() ? level.load() : 0.f;
     if (next != target) {
@@ -64,13 +115,14 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
 
     float peakValue = 0;
     for (int i = 0; i < frames; ++i) {
-        if (clock.tick()) {
-            active = pattern.get(clock.step());
-            voice.trigger(active);
-        }
-        if (running && active.enabled && !active.slide && clock.pastGate(active.gate)) {
-            voice.release();
-            active.enabled = false;
+        if (clock.tick())
+            advanceTracks();
+        for (size_t j = 0; j < voices.size(); ++j) {
+            auto& step = active[j];
+            if (running && step.enabled && !step.slide && clock.pastGate(step.gate)) {
+                voices[j].release();
+                step.enabled = false;
+            }
         }
         if (remaining > 0)
             amplitude = --remaining == 0 ? target : amplitude + delta;
@@ -78,12 +130,18 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
         if (running || amplitude > 0) {
             const float stepSize = 1.f / rampLength;
             blend += std::clamp(monitorMix - blend, -stepSize, stepSize);
-            const float acidSample = voice.next();
+            for (size_t j = 0; j < gains.size(); ++j)
+                gains[j] += std::clamp(targets[j] - gains[j], -stepSize, stepSize);
+            float mix = 0;
+            for (size_t j = 0; j < voices.size(); ++j) {
+                mix += voices[j].next() * gains[j];
+                mix += kits[j].next() * gains[j + 2] * 0.85f;
+            }
             const float sine = blend > 0 ? float(std::sin(phase * 2 * std::numbers::pi)) : 0.f;
             phase += increment;
             if (phase >= 1.0)
                 phase -= 1.0;
-            value = amplitude * std::lerp(acidSample, sine, blend);
+            value = amplitude * std::lerp(std::tanh(mix), sine, blend);
             if (tailFrames > 0)
                 value = std::lerp(value, restartTail, float(--tailFrames) / rampLength);
         } else {
@@ -95,6 +153,9 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
             if (outputs[ch] != nullptr)
                 outputs[ch][i] = value;
     }
+    if (!running)
+        for (auto& track : tracks)
+            track.position.store(0);
     currentStep.store(clock.step());
     // Only the UI can change this between load and CAS, and only to zero.
     float held = heldPeak.load();

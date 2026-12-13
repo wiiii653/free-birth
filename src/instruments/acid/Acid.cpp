@@ -35,12 +35,21 @@ double LowPass::process(double input, double fc, double k) noexcept {
 }
 
 void Voice::prepare(int sampleRate, const Patch& patch) noexcept {
-    *this = Voice{};
     rate = sampleRate;
-    params = target = patch;
     smooth = 1 - std::exp(-200 / rate);
     attack = 1 - std::exp(-1000 / rate);
     fall = 1 - std::exp(-1000 / (3 * rate));
+    reset(patch);
+}
+
+void Voice::reset(const Patch& patch) noexcept {
+    osc = {};
+    filter = {};
+    params = target = patch;
+    lastIncrement = noteDelta = amp = env = velocity = emphasis = 0;
+    note = destination = 36;
+    glide = 0;
+    release();
 }
 
 void Voice::trigger(Step step) noexcept {

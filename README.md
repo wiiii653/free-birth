@@ -4,7 +4,13 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.1.0** opens on a playable acid bassline. Shape the sound and edit all 16 steps while the pattern loops. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.2.0** opens on a four-track loop with two acid synths and two drum machines. Shape the sound and edit all 16 steps while the pattern loops. The app runs offline without a DAW or sample library.
+
+## Desktop downloads
+
+[Download FreeBirth 0.2.0](https://github.com/wiiii653/free-birth/releases/tag/0.2.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+
+[Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
 ![FreeBirth playing a pattern with Acid A, the synth controls and the 16-step editor](docs/images/freebirth.png)
 
@@ -19,20 +25,30 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.1.0** opens on
 
 | Key | Action |
 | --- | --- |
+| 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
 | Space | Play or stop and rewind |
 | M | Mute while the clock keeps running |
 | [ and ] | Select the previous or next step |
-| Z / X | Lower or raise pitch by a semitone |
+| Z / X | On synths, lower or raise pitch by a semitone |
 | Ctrl/Cmd + Z | Undo a pattern edit |
 | Ctrl/Cmd + Shift + Z | Redo a pattern edit |
 | G | Toggle the selected step on or off |
-| A / S | Toggle accent or slide |
+| A / S | Toggle accent or synth slide |
 
-Use **Clear** to start with 16 rests or **Starter** to recall the opening pattern. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
+Use **Clear** to start with 16 rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
-Drag controls, click values to type or double-click the control to reset. **440 Hz** temporarily replaces the bassline with a reference tone. The separate JUCE device test button bypasses the app's mute and gain.
+Drag controls, click values to type or double-click the control to reset. **440 Hz** temporarily replaces the mix with a reference tone. The separate JUCE device test button bypasses the app's mute and gain.
 
-**Edits last for the current session.** This first source release includes one synth. A second voice, drum machines, project files and WAV export are planned. See the [milestone status](IMPLEMENTATION_STATUS.md).
+## Program a beat
+
+![Kit 909 with a ride selected and reverse enabled](docs/images/kit.png)
+
+- Select a track at the top. Each **M** mutes its track while playback advances. The transport's **Mute** silences all four.
+- Click a drum cell to add or remove a hit. Shift-click to accent it. Choose a row by name and use **[** and **]** to select a step without toggling it.
+- Velocity belongs to a hit. Pitch, decay and level apply to the selected drum from its next hit. The 909 hats, ride and crash also support trim and reverse of their built-in, originally synthesized samples.
+- Set **Length** independently for each track. Try 13 steps on Acid B against a 16-step kit. Shortening a pattern preserves the dimmed steps.
+
+**Edits last for the current session.** Project files, a full mixer and WAV export are planned for M3. See the [milestone status](IMPLEMENTATION_STATUS.md).
 
 ## Build from source
 

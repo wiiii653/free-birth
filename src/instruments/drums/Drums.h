@@ -1,0 +1,54 @@
+#pragma once
+#include "sequencer/Pattern.h"
+#include <cstdint>
+#include <vector>
+
+namespace fb::drums {
+enum class Kit { round, punch };
+enum Row { kick, snare, clap, closed, open, lowTom, midTom, highTom, rim, metal, cymbal, claves, maracas, rows };
+struct Sound {
+    const char* name;
+    int pitch, decay, level; // Hz, ms to -60 dB, percent
+};
+struct Tone {
+    int pitch = 0, decay = 100, level = 80, trim = 0;
+    bool reverse = false;
+};
+struct Lane {
+    Pattern pattern;
+    Tone tone() const noexcept;
+    void setTone(Tone) noexcept;
+private:
+    std::atomic<int> pitch{0}, decay{100}, level{80}, trim{0}, reverse{0};
+};
+
+class Machine {
+public:
+    explicit Machine(Kit);
+    int size() const noexcept { return kit == Kit::round ? rows : cymbal + 1; }
+    bool sampled(int i) const noexcept;
+    const Sound& sound(int i) const noexcept;
+    std::array<Lane, rows> lanes;
+    void prepare(int sampleRate) noexcept;
+    void reset() noexcept { voices = {}; }
+    void trigger(int step) noexcept;
+    float next() noexcept;
+    bool active(int i) const noexcept { return i >= 0 && i < size() && voices[i].left > 0; }
+
+private:
+    struct Voice {
+        int age = 0, left = 0, fade = 0;
+        double phase = 0, increment = 0, sweep = 0, sweepFall = 0;
+        double envelope = 0, fall = 0, cursor = 0, speed = 0;
+        float previous = 0, tail = 0, noiseState = 0;
+        std::uint32_t seed = 1;
+    };
+    void choke(int row) noexcept;
+    void hit(int row, Step) noexcept;
+    double synth(int row, Voice&) noexcept;
+    Kit kit;
+    int rate = 48000, fadeLength = 48;
+    std::array<Voice, rows> voices{};
+    std::array<std::vector<float>, rows> samples;
+};
+}

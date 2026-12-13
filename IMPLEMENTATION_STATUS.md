@@ -1,25 +1,26 @@
-# FreeBirth 0.1.0 · M1
+# FreeBirth 0.2.0 · M2
 
 ## Implemented
 
-- M0 standalone JUCE desktop shell, output selector, device diagnostics, play, rewind, mute, reference tone, gain, peak hold and sample-frame transport.
-- M1 Acid A with PolyBLEP saw and square, tuning, drive, TPT resonant low-pass, modulation and amplitude envelopes, accent, slide and level. The editable 16-step pattern latches notes, gate, velocity and articulation at step edges.
-- Undo and redo for 128 pattern edits, keyboard controls, numeric entry, tooltips and a factory bassline. See the [README](README.md) and [DSP behavior](docs/DSP_SPEC.md).
+- Two independent acid synths with patch controls, accent, slide and independent 16-step editors.
+- Original 808-inspired kit with 13 voices and 909-inspired kit with 11. The latter uses four generated metallic samples. Per-hit velocity and accent, per-drum pitch, decay and level, sample trim and reverse.
+- Shared sample-frame transport, 1–16 steps per track, mute ramps, master level and meter, reference tone, output selection and separate edit histories.
+- CI desktop builds and source-inclusive packaging for Windows x64, Linux x64 and macOS arm64. See [release verification](packaging/README.md).
 
 ## Tested
 
-- Ubuntu 26.04.1 x86-64, GCC 15.2 and CMake 4.2.3. Debug, Release and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer builds each passed 23 tests with 18,624 assertions.
-- [OpenCode 2 review follow-up](docs/ADR/003-acid.md) covers accent release, silent phase continuity, step edits and shortcuts.
-- [Virtual-device checks](docs/TEST_PLAN.md) passed on Linux with Xvfb, the ALSA Pulse plugin and a PipeWire virtual sink. Captured two 440 Hz spans, bassline playback, silence after Clear and resumed playback after Ctrl+Z. Both runs closed normally.
+- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer plus UndefinedBehaviorSanitizer runs each passed 31 cases and 31,518 assertions.
+- Linux GUI smoke tests with Xvfb, ALSA Pulse plugin and PipeWire virtual sink captured the monitor, isolated Acid A and four-track audio. One Debug run missed a stop timing window during parallel testing and passed on rerun. [Details](docs/TEST_PLAN.md).
+- OpenCode 2 review prompted checks for PCM boundaries, inactive rows, actual kit onset times and source packaging. Timing tests exposed a stale retrigger tail, now fixed.
 
 ## Partial
 
-The desktop UI uses a fixed 960 × 692 layout with OS scaling. Linux virtual playback is the local integration target. Physical listening, hot unplug, long-run performance, hardware latency, Windows and macOS desktop builds remain unverified. JUCE may lock or grow buffers before dispatch. The selector's own test bypasses master mute.
+The app uses a 960 × 726 interface with OS scaling. External sample import, project persistence and full mixer routing are absent. No physical listening assessment, hardware latency figures, hot-unplug exercise or Windows/macOS interactive checks. JUCE may lock or grow buffers before dispatch. Its device test bypasses master mute.
 
 ## Blocked
 
-No blocker for source development. Packaged binaries require a separate distribution and third-party notice review. Public name clearance is pending.
+No blocker for development. Native publisher signing, Apple notarization and name clearance remain open.
 
 ## Not started
 
-M2 adds a second independent acid voice and original drum kits with choke, retrigger and timing tests. M3 adds project persistence, presets, pattern banks, mixer and WAV export. Advanced sequencing, effects, arrangement, MIDI and packaging follow later.
+M3 covers pattern banks, presets, mixer, versioned projects, recoverable saves and WAV export. Later milestones include effects, arrangement, MIDI and release hardening.

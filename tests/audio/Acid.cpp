@@ -134,7 +134,8 @@ TEST_CASE("resonant filter and voice remain finite at extremes") {
 
 TEST_CASE("pattern edits are coherent, bounded and latched at step edges") {
     Engine engine;
-    auto& pattern = engine.pattern;
+    for (int i = 1; i < 4; ++i) engine.tracks[i].muted.store(1);
+    auto& pattern = engine.bass[0].pattern;
     pattern.set(1, {200, -2, 101, true, true, true});
     const Step bounded{84, 1, 100, true, true, true};
     CHECK(pattern.get(1) == bounded);
@@ -204,8 +205,8 @@ TEST_CASE("live edits change timbre and mute preserves the sequence") {
     render(a, 240);
     render(b, 12480);
     CHECK(render(a, 2000) == render(b, 2000));
-    a.synth.set(acid::square, 1);
-    a.synth.set(acid::cutoff, 60);
+    a.bass[0].synth.set(acid::square, 1);
+    a.bass[0].synth.set(acid::cutoff, 60);
     CHECK(render(a, 8000) != render(b, 8000));
 }
 
@@ -235,11 +236,12 @@ TEST_CASE("default rest round trips and fractional gate times retain the remaind
 
 TEST_CASE("slide holds across the last step and rests break the tie") {
     Engine engine;
+    for (int i = 1; i < 4; ++i) engine.tracks[i].muted.store(1);
     engine.prepare(48000);
     for (int i = 0; i < Clock::steps; ++i)
-        engine.pattern.set(i, {});
-    engine.pattern.set(15, {36, 127, 1, true, true, true});
-    engine.pattern.set(0, {48, 127, 100, true});
+        engine.bass[0].pattern.set(i, {});
+    engine.bass[0].pattern.set(15, {36, 127, 1, true, true, true});
+    engine.bass[0].pattern.set(0, {48, 127, 100, true});
     engine.play();
     render(engine, 95000);
     engine.takePeak();

@@ -60,6 +60,7 @@ private:
 class Voice {
 public:
     void prepare(int sampleRate, const Patch&) noexcept;
+    void reset(const Patch&) noexcept;
     void setPatch(const Patch& patch) noexcept { target = patch; }
     void trigger(Step step) noexcept;
     void release() noexcept { gated = tie = accented = false; }
