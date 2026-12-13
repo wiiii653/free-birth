@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 · MIDI loopback timing
+
+- Compare two clock returns in Song with Timing check. See the median gap, jitter and all 96 pairs. Copy a report without device names.
+- Stop early, reconnect or repeat a test without changing your output assignments. Incomplete or irregular runs give a diagnostic instead of a timing recommendation.
+- Try Glass Harbor and Velvet Circuit in the demo pack.
+
 ## 0.19.0 · Independent MIDI timing
 
 - Adjust output 2 separately or keep it linked to output 1. Compare both estimated leads in Split MIDI before applying changes.

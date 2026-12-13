@@ -136,6 +136,8 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     };
     button(splitButton,735,346,165,violet,"Choose a second MIDI output and assign tracks and clock while stopped");
     splitButton.onClick = [this] { showSplit(); };
+    button(timing,570,346,159,mint,"Compare two MIDI clock returns through loopback cables while stopped");
+    timing.onClick = [this] { showTiming(); };
     button(presets,735,384,165,violet,"Save or recall MIDI channels, track switches and offset while stopped");
     presets.onClick = [this] { showPresets(); };
     combo(outPorts,101,423,241,"MIDI output port for sequenced notes. Stop before changing routes.");
@@ -391,6 +393,7 @@ void TimelineView::outputControls() {
     defaults.setEnabled(ready);
     presets.setEnabled(ready);
     splitButton.setEnabled(ready && output.connected());
+    timing.setVisible(ready && output.dual());
     offset.setEnabled(ready);
     outPorts.setEnabled(ready);
     outScan.setEnabled(!engine.playing() || output.connected());
@@ -591,7 +594,7 @@ void TimelineView::paint(Graphics& g) {
     const auto state = engine.midiIn.read();
     const auto internal = !output.connected() ? "Internal tempo" : !selection ? "No MIDI routes"
         : engine.playing() ? "Sending MIDI" : "MIDI ready";
-    label(!state.enabled ? internal : !state.playing ? "Waiting for Start"
+    if (!timing.isVisible()) label(!state.enabled ? internal : !state.playing ? "Waiting for Start"
           : bpm ? "External   /   " + String(bpm) + " BPM" : String("Waiting for clock"),
           574, 346, 156, state.enabled ? amber : output.connected() ? mint : dim);
     const int key = engine.mapping.keys[destination()];

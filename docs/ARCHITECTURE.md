@@ -77,3 +77,5 @@ Project replacement removes the application callback under JUCE's audio callback
 [ADR 020](ADR/020-dual-output.md) adds an optional second destination downstream of the MIDI queue. A single worker routes note messages by wire channel and transport by clock destination. The message thread joins that worker before changing either endpoint or its destination map. The old ledger flushes through the old map. No extra audio-thread publishing or saved routing fields.
 
 [ADR 021](ADR/021-independent-midi-timing.md) adds an optional independent offset to the output split. Each queued event carries its actual base lead. When offsets differ, two worker cursors share the existing ring. The worker releases only the prefix processed by both and maintains a separate note and transport ledger for each port.
+
+[ADR 022](ADR/022-midi-loopback.md) adds two temporary MIDI inputs for a clock comparison. Each writes one fixed array of arrival times. After both captures finish, the UI stops the transport, computes the median difference and reports the 95th percentile of absolute deviations. The engine and the sender use the normal playback path.

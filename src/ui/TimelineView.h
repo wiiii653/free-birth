@@ -33,6 +33,7 @@ private:
     void showRouting();
     void showPresets();
     void showSplit();
+    void showTiming();
     void showSplitLabels();
     bool canRoute() const;
     void outputControls();
@@ -63,7 +64,7 @@ private:
     midi::Port output{engine.midiOut};
     juce::Array<juce::MidiDeviceInfo> outputs;
     juce::ComboBox outPorts;
-    juce::TextButton splitButton{"Split MIDI"};
+    juce::TextButton splitButton{"Split MIDI"}, timing{"Timing check"};
     juce::TextButton outScan{"Scan"}, clockOut{"Clock"}, panic{"Panic"};
     std::array<juce::TextButton,4> routes;
     std::array<juce::ComboBox,4> channelBoxes;

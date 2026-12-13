@@ -86,6 +86,9 @@ split_click 500 464
 sleep .6
 xdotool windowfocus "$win"
 click 790 604 # Arm clock
+if [[ ${FB_LOOPBACK_TEST:-0} == 1 ]]; then
+    source "$(dirname "$0")/midi-loopback.sh"
+fi
 play_split
 
 # Change both offsets, cancel and confirm the original delay remains.
