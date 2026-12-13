@@ -14,7 +14,7 @@ class NoteBank {
     Edit take{};
     bool overdub = true, started = false, capturing = false;
     Pattern& lane(int t, int row) const {
-        return t < 2 ? engine.bass[t].pattern : engine.kits[t - 2].lanes[row].pattern;
+        return t < 2 ? engine.bass[t].lane(row) : engine.kits[t - 2].lanes[row].pattern;
     }
     void apply(int track, int slot, const Bank& bank) {
         for (int r = 0; r < int(bank.lanes.size()); ++r)
@@ -31,10 +31,13 @@ public:
     explicit NoteBank(Engine& e) : engine(e) {}
     void reset() { past.clear(); future.clear(); capturing = false; }
     bool recording() const { return capturing; }
-    Bank snapshot(int track, int slot) const {
+    Bank snapshot(int track, int slot, int voices = 0) const {
         Bank bank;
         bank.length = engine.tracks[track].lengths[slot].load();
-        bank.lanes.resize(track < 2 ? 1 : engine.kits[track - 2].size());
+        if (track < 2) {
+            if (voices != 1 && voices != Poly::count) voices = engine.bass[track].voices();
+            bank.lanes.resize(voices);
+        } else bank.lanes.resize(engine.kits[track-2].size());
         for (int r = 0; r < int(bank.lanes.size()); ++r)
             for (int i = 0; i < bank.length; ++i)
                 bank.lanes[r][i] = lane(track, r).get(i, slot);
@@ -75,17 +78,18 @@ public:
         capturing = false;
         remember(std::move(take));
     }
-    void replace(int track, const Bank& part, bool layer) {
+    bool replace(int track, const Bank& part, bool layer) {
         finish();
         const int slot = engine.tracks[track].selected();
         Edit edit{track, slot, snapshot(track, slot), part};
-        if (part.length != edit.before.length || part.lanes.size() != edit.before.lanes.size()) return;
+        if (part.length != edit.before.length || part.lanes.size() != edit.before.lanes.size()) return false;
         if (layer)
             for (int r = 0; r < int(part.lanes.size()); ++r)
                 for (int i = 0; i < part.length; ++i)
                     if (!part.lanes[r][i].enabled) edit.after.lanes[r][i] = edit.before.lanes[r][i];
         apply(track, slot, edit.after);
         remember(std::move(edit));
+        return true;
     }
     bool available(bool redo) const { return !(redo ? future : past).empty(); }
     int move(bool redo) {
@@ -94,7 +98,8 @@ public:
         auto& to = redo ? past : future;
         if (from.empty()) return -1;
         auto& change = from.back();
-        if (snapshot(change.track, change.slot) != (redo ? change.before : change.after)) return -2;
+        const auto& expected = redo ? change.before : change.after;
+        if (snapshot(change.track,change.slot,int(expected.lanes.size())) != expected) return -2;
         const int track = change.track;
         apply(track, change.slot, redo ? change.after : change.before);
         to.push_back(std::move(change));

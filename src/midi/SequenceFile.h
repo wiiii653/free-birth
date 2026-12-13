@@ -8,6 +8,6 @@ struct Part {
     int hits = 0, collisions = 0;
 };
 Part importPart(const std::filesystem::path&, int track, int channel, int firstBar, int length,
-                int resolution, int swing, int quantize);
+                int resolution, int swing, int quantize, bool polyphonic = false);
 void exportSequence(const std::filesystem::path&, const Project&, int bars);
 }

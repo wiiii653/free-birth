@@ -57,3 +57,7 @@ Project replacement removes the application callback under JUCE's audio callback
 ## Piano roll and arrangement
 
 [ADR 013](ADR/013-piano-roll.md) defines note grouping, gesture commits and bounded song publication. The roll and step grid share bank storage and history. Song edits copy complete scenes, including clip references, carry and duration. The audio thread retains its previous snapshot when a write overlaps a boundary. The MIDI tempo track and instrument tracks use the swung endpoint, including partial bars.
+
+## Four-voice playback
+
+[ADR 014](ADR/014-polyphony.md) describes the fixed lanes, mode handoff, held-note priority and recording cells. The roll, Keys, file import and project loader address the same voice rows. The step editor targets row one. Pattern history stores all four synth rows together. A controller take uses its own history. Offline sessions restore the mode before preparation and sum the voices into the original stereo channel and stem.

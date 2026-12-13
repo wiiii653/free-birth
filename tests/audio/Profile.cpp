@@ -88,9 +88,12 @@ bool profile(std::ostream& out, int rate, int frames) {
     e.prepare(rate);
     e.setTempo(193);
     e.swing.store(64);
-    for (auto& synth : e.bass)
-        for (int i = 0; i < 16; ++i)
-            synth.pattern.set(i, {36 + i, 110, 75, true, true, false, 100, 4, 74, 88});
+    for (auto& synth : e.bass) {
+        synth.mode.store(fb::Poly::poly);
+        for (int row = 0; row < fb::Poly::count; ++row)
+            for (int i = 0; i < 16; ++i)
+                synth.lane(row).set(i, {36 + i + 4*row, 110, 75, true, true, false, 100, 4, 74, 88});
+    }
     for (auto& kit : e.kits)
         for (int row = 0; row < kit.size(); ++row)
             for (int i = 0; i < 16; ++i)

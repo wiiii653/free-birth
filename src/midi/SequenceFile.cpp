@@ -146,7 +146,8 @@ void emitTrack(Bytes& out, const Project& p, int track, int steps) {
         if (slot != Scene::rest) {
             const auto& bank = c.banks[slot];
             const Tick stop = Tick(limit) * unit;
-            for (int row = 0; row < int(bank.lanes.size()); ++row) {
+            const int rows = c.voicing == Poly::solo ? 1 : int(bank.lanes.size());
+            for (int row = 0; row < rows; ++row) {
                 int lastOff = -1;
                 bool tie = false;
                 for (int n = 0; Tick(n) * span < Tick(limit - offset) * unit; ++n) {
@@ -185,7 +186,13 @@ void emitTrack(Bytes& out, const Project& p, int track, int steps) {
     data.insert(data.end(), {0, 255, 3, static_cast<unsigned char>(name.size())});
     data.insert(data.end(), name.begin(), name.end());
     int last = 0;
+    // A MIDI channel has only one release per pitch. Merge overlapping unisons.
+    std::array<int,128> sounding{};
     for (auto e : events) {
+        if (c.voicing == Poly::poly) {
+            auto& count = sounding[e.note];
+            if (e.velocity ? count++ > 0 : --count > 0) continue;
+        }
         delta(data, e.tick - last);
         data.push_back(static_cast<unsigned char>((e.velocity ? 144 : 128) + channels[track] - 1));
         data.push_back(static_cast<unsigned char>(e.note));
@@ -197,7 +204,7 @@ void emitTrack(Bytes& out, const Project& p, int track, int steps) {
 }
 
 Part importPart(const std::filesystem::path& path, int track, int channel, int firstBar, int length,
-                int resolution, int swing, int quantize) {
+                int resolution, int swing, int quantize, bool polyphonic) {
     require(track >= 0 && track < 4 && channel >= 0 && channel <= 16 && length > 0 && length <= 64
             && firstBar >= 1 && firstBar <= 128 && swing >= 50 && swing <= 75 && quantize >= 0 && quantize <= 100);
     std::ifstream in(path, std::ios::binary | std::ios::ate);
@@ -220,7 +227,7 @@ Part importPart(const std::filesystem::path& path, int track, int channel, int f
     std::stable_sort(input.begin(), input.end(), [](auto a, auto b) { return a.start < b.start; });
     Part result;
     result.bank.length = length;
-    result.bank.lanes.resize(track < 2 ? 1 : drums::Machine::laneCount(track == 2 ? drums::Kit::round : drums::Kit::punch));
+    result.bank.lanes.resize(track < 2 ? (polyphonic ? Poly::count : 1) : drums::Machine::laneCount(track == 2 ? drums::Kit::round : drums::Kit::punch));
     const int span = Groove::period(resolution);
     const Tick origin = Tick(firstBar - 1) * 16 * unit;
     for (auto e : input) {
@@ -230,6 +237,12 @@ Part importPart(const std::filesystem::path& path, int track, int channel, int f
         if (start < 0) continue;
         const auto pos = Placement::nearest(start, span, quantize);
         if (pos.index >= length) continue;
+        if (track < 2 && polyphonic) {
+            int row = 0;
+            while (row < Poly::count && result.bank.lanes[row][pos.index].enabled) ++row;
+            if (row == Poly::count) { ++result.collisions; continue; }
+            e.row = row;
+        }
         auto& s = result.bank.lanes[e.row][pos.index];
         if (s.enabled) ++result.collisions;
         else ++result.hits;
@@ -241,7 +254,7 @@ Part importPart(const std::filesystem::path& path, int track, int channel, int f
             auto* previous = &s;
             for (int i = 1; i + pos.index < length && duration > i * span + 1; ++i) {
                 previous->slide = true;
-                auto& tie = result.bank.lanes[0][pos.index + i];
+                auto& tie = result.bank.lanes[e.row][pos.index + i];
                 tie = s;
                 tie.slide = false;
                 tie.gate = std::clamp(int(((duration - i * span) * 100 + span / 2) / span), 1, 100);

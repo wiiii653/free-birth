@@ -27,7 +27,7 @@ void Engine::selectSlot(int track, int slot, int quantum) noexcept {
     if (track < 0 || track >= 4 || slot < 0 || slot >= Pattern::slots)
         return;
     if (track < 2)
-        bass[track].pattern.editing = slot;
+        for (int r = 0; r < Poly::count; ++r) bass[track].lane(r).editing = slot;
     else
         for (auto& lane : kits[track - 2].lanes)
             lane.pattern.editing = slot;
@@ -43,7 +43,8 @@ void Engine::resetTracks() noexcept {
         playingSlot[i] = tracks[i].selected();
     }
     for (size_t i = 0; i < voices.size(); ++i) {
-        voices[i].reset(bass[i].synth.read());
+        trim[i] = parts[i] > 1 ? 0.5f : 1.f;
+        for (auto& v : voices[i]) v.reset(bass[i].synth.read());
         kits[i].reset();
     }
     active = {};
@@ -51,14 +52,14 @@ void Engine::resetTracks() noexcept {
     edge = origin = 0;
 }
 
-void Engine::updatePatch(size_t index) noexcept {
+void Engine::updatePatch(size_t index, int row) noexcept {
     auto patch = manual[index];
-    const auto& group = active[index];
+    const auto& group = active[index][row];
     if (group.enabled) {
         if (group.lockA >= 0) patch[acid::cutoff] = 40 * std::pow(250.0, group.lockA * 0.01);
         if (group.lockB >= 0) patch[acid::resonance] = group.lockB;
     }
-    voices[index].setPatch(patch);
+    voices[index][row].setPatch(patch);
 }
 
 void Engine::advanceTracks() noexcept {
@@ -90,8 +91,10 @@ void Engine::advanceTracks() noexcept {
                 tracks[i].position.store(-1);
                 if (i < 2) {
                     active[i] = {};
-                    updatePatch(i);
-                    voices[i].release();
+                    for (int r = 0; r < parts[i]; ++r) {
+                        updatePatch(i,r);
+                        if (player.track != int(i) || !player.holding(r)) voices[i][r].release();
+                    }
                 }
             }
         }
@@ -105,18 +108,18 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     auto& s = seq[i];
     const int slot = playingSlot[i];
     const bool acidTrack = i < 2;
-    const int count = acidTrack ? 1 : kits[i - 2].size();
+    const int count = acidTrack ? parts[i] : kits[i - 2].size();
     if (now >= s.preview) {
         const bool first = cursor[i] < 0;
         s.pending = cursor[i] + 1;
         if (s.pending >= tracks[i].lengths[slot].load()) s.pending = 0;
         const unsigned key = unsigned(seed.load());
         for (int row = 0; row < count; ++row) {
-            const auto& pattern = acidTrack ? bass[i].pattern : kits[i - 2].lanes[row].pattern;
+            const auto& pattern = acidTrack ? bass[i].lane(row) : kits[i - 2].lanes[row].pattern;
             const auto step = pattern.get(s.pending, slot).decide(key, s.ordinal, int(i), row);
             s.lanes[row].schedule(step, s.nominal, s.span, first);
-            if (first && acidTrack && s.lanes[row].onset > now && !(player.track == int(i) && player.held >= 0))
-                voices[i].release();
+            if (first && acidTrack && s.lanes[row].onset > now && !(player.track == int(i) && player.holding(row)))
+                voices[i][row].release();
         }
         ++s.ordinal;
         s.preview = s.nominal + s.span - s.span * 12 / 100;
@@ -128,19 +131,22 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     }
     s.next = std::min(s.nominal, s.preview);
     if (acidTrack) {
-        const bool held = player.track == int(i) && player.held >= 0;
-        auto& lane = s.lanes[0];
-        if (lane.fire(now, s.span, true)) {
-            auto step = lane.active;
-            if (!held) active[i] = step;
-            if (lane.hits == 1) updatePatch(i);
-            step.slide &= lane.hits == step.ratchets;
-            if (!held) voices[i].trigger(step);
-        } else if (now >= lane.release) {
-            if (!held) voices[i].release();
-            lane.release = Groove::never;
+        for (int row = 0; row < count; ++row) {
+            const bool held = player.track == int(i) && player.holding(row);
+            auto& lane = s.lanes[row];
+            auto& voice = voices[i][row];
+            if (lane.fire(now, s.span, true)) {
+                auto step = lane.active;
+                if (!held) active[i][row] = step;
+                if (lane.hits == 1) updatePatch(i,row);
+                step.slide &= lane.hits == step.ratchets;
+                if (!held) voice.trigger(step);
+            } else if (now >= lane.release) {
+                if (!held) voice.release();
+                lane.release = Groove::never;
+            }
+            s.next = std::min(s.next,lane.next());
         }
-        s.next = std::min(s.next, lane.next());
         return 0;
     }
     unsigned mask = 0;
@@ -159,19 +165,19 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
 
 void Engine::playNote(midi::Player::Event event, Groove::Time now, bool capture) noexcept {
     const int t = player.track;
-    const int row = midi::rowFor(t, event.note);
-    if (row < 0) return;
+    if (t < 0 || t >= 4) return;
     auto& s = seq[t];
-    const int old = player.held;
     const bool ready = capture && playingSlot[t] == tracks[t].selected() && timeline.position.load() < 0;
-    player.process(event, ready ? cursor[t] : -1, tracks[t].steps(), s.span, now, s.nominal);
+    const int row = player.process(event,ready ? cursor[t] : -1,tracks[t].steps(),
+                                   s.span,now,s.nominal,t < 2 ? parts[t] : 1);
+    if (row < 0) return;
     if (t < 2) {
         if (event.velocity) {
-            active[t] = {};
-            voices[t].release();
-            voices[t].setPatch(manual[t]);
-            voices[t].trigger({event.note, event.velocity, 100, true});
-        } else if (old >= 0 && player.held < 0) voices[t].release();
+            active[t][row] = {};
+            voices[t][row].release();
+            voices[t][row].setPatch(manual[t]);
+            voices[t][row].trigger({event.note, event.velocity, 100, true});
+        } else voices[t][row].release();
     } else if (event.velocity) {
         std::array<Step, drums::rows> hits{};
         hits[row] = {36, event.velocity, 100, true};
@@ -212,7 +218,8 @@ void Engine::prepare(int sampleRate) noexcept {
     preroll = 0;
     rack.prepare(rate);
     for (size_t i = 0; i < voices.size(); ++i) {
-        voices[i].prepare(rate, bass[i].synth.read());
+        parts[i] = bass[i].voices();
+        for (auto& v : voices[i]) v.prepare(rate, bass[i].synth.read());
         kits[i].prepare(rate);
     }
     resetTracks();
@@ -236,7 +243,7 @@ static void publishPeak(std::atomic<float>& meter, float value) noexcept {
 }
 
 bool Engine::follow(midi::Input::State s, int frames) noexcept {
-    if (s.serial != serial) {
+    if (s.serial != serial || s.pulses < pulses) {
         serial = s.serial;
         pulses = windowPulse = budget = 0;
         windowFrames = silence = 0;
@@ -281,15 +288,40 @@ bool Engine::follow(midi::Input::State s, int frames) noexcept {
     return pulses != 0;
 }
 
+float Engine::synthSample(size_t t) noexcept {
+    float sum = voices[t][0].next();
+    for (int r = 1; r < Poly::count; ++r)
+        if (parts[t] > 1 || !voices[t][r].silent()) sum += voices[t][r].next();
+    const float step = 0.5f / rampLength;
+    const float goal = parts[t] > 1 ? 0.5f : 1.f;
+    trim[t] += std::clamp(goal - trim[t],-step,step);
+    return sum * trim[t];
+}
+
 void Engine::render(float* const* outputs, int channels, int frames, int stem, std::uint64_t micros) noexcept {
     if (frames <= 0) return;
     for (auto& kit : kits) kit.block();
     listen.block(rate);
     const auto request = command.load();
     const int oldTrack = player.track;
-    const bool wasHeld = player.held >= 0;
-    if (player.block(micros, frames) && wasHeld && oldTrack >= 0 && oldTrack < 2)
-        voices[oldTrack].release();
+    unsigned heldMask = 0;
+    for (int r = 0; r < Poly::count; ++r)
+        if (player.holding(r)) heldMask |= 1u << r;
+    for (size_t t = 0; t < bass.size(); ++t) {
+        const int count = bass[t].voices();
+        if (parts[t] == count) continue;
+        parts[t] = count;
+        for (int r = 1; r < Poly::count; ++r) {
+            voices[t][r].release();
+            active[t][r] = {};
+            seq[t].lanes[r] = {};
+        }
+        if (oldTrack == int(t)) player.release();
+    }
+    const bool reset = player.block(micros, frames);
+    if (oldTrack >= 0 && oldTrack < 2 && (reset || player.held < 0))
+        for (int r = 0; r < Poly::count; ++r)
+            if (heldMask & (1u << r)) voices[oldTrack][r].release();
     const auto sync = midiIn.read();
     if (generation != (request >> 1)) {
         generation = request >> 1;
@@ -303,7 +335,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     }
     const bool running = sync.enabled ? follow(sync, frames) : (request & 1u) != 0;
     if (sync.enabled && !running && player.held >= 0) {
-        voices[player.track].release();
+        for (int r = 0; r < Poly::count; ++r)
+            if (player.holding(r)) voices[player.track][r].release();
         player.release();
     }
     std::array<Stereo, 4> targets{};
@@ -341,7 +374,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
         clock.play();
     for (size_t i = 0; i < voices.size(); ++i) {
         manual[i] = bass[i].synth.read();
-        updatePatch(i);
+        for (int r = 0; r < parts[i]; ++r) updatePatch(i,r);
     }
     const int bpm = sync.enabled ? (speed + 25) / 50 : tempo.load();
     clock.setTempo(bpm);
@@ -408,7 +441,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             blend += std::clamp(monitorMix - blend, -stepSize, stepSize);
             Stereo mix{};
             for (size_t j = 0; j < gains.size(); ++j) {
-                const float source = j < 2 ? voices[j].next() : kits[j - 2].next() * 0.85f;
+                const float source = j < 2 ? synthSample(j) : kits[j - 2].next() * 0.85f;
                 for (int side = 0; side < 2; ++side) {
                     auto& gain = gains[j][side];
                     gain += std::clamp(targets[j][side] - gain, -stepSize, stepSize);

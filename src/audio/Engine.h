@@ -56,8 +56,7 @@ public:
     bool isMuted() const noexcept { return muted.load(); }
     void selectSlot(int track, int slot, int quantum = 1) noexcept;
     void mute(bool value) noexcept { muted.store(value); }
-    struct Bass {
-        Pattern pattern;
+    struct Bass : Poly {
         acid::Controls synth;
     };
     struct Track {
@@ -101,8 +100,11 @@ private:
     std::uint64_t serial = 0, pulses = 0, windowPulse = 0, budget = 0;
     int silence = 0, windowFrames = 0, speed = 6000;
     bool follow(midi::Input::State, int frames) noexcept;
-    std::array<acid::Voice, 2> voices;
-    std::array<Step, 2> active{};
+    std::array<std::array<acid::Voice, Poly::count>, 2> voices;
+    std::array<int,2> parts{1,1};
+    std::array<float,2> trim{1.f,1.f};
+    float synthSample(size_t track) noexcept;
+    std::array<std::array<Step, Poly::count>, 2> active{};
     struct Sequence {
         std::array<Groove::Lane, drums::rows> lanes{};
         Groove::Time next = 0, nominal = 0, preview = 0;
@@ -114,7 +116,7 @@ private:
     std::array<acid::Patch, 2> manual{};
     fx::Rack rack;
     std::uint64_t edge = 0, origin = 0;
-    void updatePatch(size_t index) noexcept;
+    void updatePatch(size_t index, int row) noexcept;
     std::array<int, 4> cursor{}, playingSlot{};
     using Stereo = std::array<float, 2>;
     std::array<Stereo, 4> gains{};

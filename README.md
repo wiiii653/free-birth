@@ -4,25 +4,32 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.11.0** opens on a four-track loop with two acid synths and two drum machines. Draw phrases in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, follow MIDI clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.12.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, follow MIDI clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.11.0](https://github.com/wiiii653/free-birth/releases/tag/0.11.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.12.0](https://github.com/wiiii653/free-birth/releases/tag/0.12.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.11.0/FreeBirth-0.11.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.11.0/FreeBirth-0.11.0-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.12.0/FreeBirth-0.12.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.12.0/FreeBirth-0.12.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.11.0/FreeBirth-0.11.0-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.12.0/FreeBirth-0.12.0-Demo.mid)
 
-![Counterpoint in the piano roll with Acid B ghost notes](docs/images/roll.png)
+![Glass Arcade in the four-voice piano roll](docs/images/roll.png)
+
+## Play a chord
+
+1. Choose Acid A or B and check **Audio** at low volume. Press **R** for Keys. Click **Mono** to switch to **Poly / 4**. Hold **A D G J** together for a major seventh chord. Choose **Pattern** and press **Record** to capture chords with independent note lengths.
+2. Press **P** to open the piano roll. Click a note to edit its voice. Choose **Voice 1–4** or press **J** and **K** with the grid focused to cycle through voices. Each has a separate colour. In Poly, click a new pitch above an existing note to use a free voice.
+3. For a quick harmony, start with an empty bank, draw a note and choose **Minor 7**. Click **Build chord**. This switches on Poly and copies the selected notes and their expression to the other voices. Pick from 12 shapes, with inversions for the first nine. If a target is occupied or out of range, the entire edit is skipped. **Hear** previews the chord at the cursor while stopped.
+4. Switch back to **Mono** to hear voice 1 alone. The extra voices stay in your project. The step editor edits voice 1. The roll edits the selected voice. Switching modes is separate from undo.
 
 ## Draw a bassline
 
-1. Check **Audio** at low volume. Pick Acid A or B and press **P**. For a blank pattern, use **New** first. Click an empty step to draw. Drag right to sustain, drag a note to move it, or drag its right edge to resize. Clicking another pitch in an occupied column retunes that note. Right-click a note to erase it.
-2. Each acid track plays one note at a time. A long note uses same-pitch slides across consecutive steps. **End gate** adjusts its last step. Shift-drag across a range or Ctrl/Cmd-click notes to build a selection. **Repeat** copies the phrase directly after itself. For **Paste**, click the numbered ruler to place the cursor first. Moves and copies need free space. The sidebar has separate controls for whole banks.
-3. Pick a root and scale to guide new notes. **Snap** tunes the selection. **Quantize** clears timing shifts. Drag in the velocity strip or use the controls below for selected steps. **Accent** and **Slide** change emphasis and outgoing glide. Click a piano key or **Hear** to preview a dry pitch while stopped.
+1. Check **Audio** at low volume. Pick Acid A or B and press **P**. For a blank pattern, use **New** first. Click an empty step to draw. Drag right to sustain, drag a note to move it, or drag its right edge to resize. In Mono, clicking another pitch in an occupied column retunes that note. Right-click a note to erase it.
+2. A long note uses same-pitch slides across consecutive steps. **End gate** adjusts its last step. Shift-drag across a range or Ctrl/Cmd-click notes to build a selection. **Repeat** copies the phrase directly after itself. For **Paste**, click the numbered ruler to place the cursor first. Moves and copies need free space. The sidebar has separate controls for whole banks.
+3. Pick a root and scale to guide new notes. **Snap** tunes the selection. **Quantize** clears timing shifts. Drag in the velocity strip or use the controls below for selected steps. **Accent** and **Slide** change emphasis and outgoing glide. Click a piano key or **Hear** to preview dry notes while stopped.
 4. **Ghost** outlines the other synth's selected bank. **Follow** tracks playback in the current bank. Show 16, 32 or 64 steps at once. The sidebar pages jump in groups of 16. Scroll vertically for pitches. **P** or **Escape** returns to the step editor. Both views share pattern history.
 
 With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note from the selection and **G** clears the selection. With nothing selected, arrows move the cursor and **Enter** draws or selects a note. With notes selected, arrows move them in time and pitch. Shift+Up/Down moves an octave and Shift+Left/Right resizes a single note. Use Ctrl/Cmd+A, C, V or D to select all, copy, paste or repeat. **Delete** removes the selection.
@@ -39,7 +46,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Counterpoint.rbnext** for a 16-bar arrangement at 125 BPM or **02 Night Ferry.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Glass Arcade.rbnext** for a 16-bar arrangement at 125 BPM or **02 Violet Hour.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 
@@ -51,15 +58,15 @@ Extract the whole demo pack. Open **01 Counterpoint.rbnext** for a 16-bar arrang
 2. Use **A W S E D F T G Y H U J K** for one chromatic octave or the marked drum hits. Click higher on a key or pad for a louder strike. **Key velocity** sets the computer keyboard level. **Oct −/+** shifts the piano.
 3. Choose a bank. Use **Pattern** with internal tempo to record. **Overdub** keeps untouched steps. **Replace** clears this loop on the first new hit. Save a copy first if you want to keep both versions.
 4. Press **Record**. From stopped, **Count in** plays four beats before recording. During playback recording starts immediately. Choose **Off**, **Recording** or **Always** for the metronome. Count-in clicks still sound in Off mode. The click never appears in exports.
-5. Play the part. **100%** snaps to the nearest local step. **50%** keeps half the timing difference. **Groove** keeps as much as the grid allows, up to 12% of the step in either direction. A held synth note writes ties for up to one loop. The most recent note on a step wins.
+5. Play the part. **100%** snaps to the nearest local step. **50%** keeps half the timing difference. **Groove** keeps as much as the grid allows, up to 12% of the step in either direction. A held synth note writes ties for up to one loop. The most recent note on a step wins within its voice.
 6. Press **Finish** to continue playback or **Panic** to stop and release held notes. Changing track, changing bank, saving or leaving Keys finishes a take. Press **R** or **Esc** to return to the editor. **Undo** and **Redo** in Keys recall up to 32 whole passes or imports. They refuse to overwrite unrelated later changes to the loop.
 
 ![Performing with the 808 pads](docs/images/pads.png)
 
 ### Exchange MIDI files
 
-- **Import MIDI** reads a section of a format 0 or 1 PPQ file into the current bank. Select the destination instrument, length and resolution first. **From bar** chooses the first bar, starting at 1. **MIDI channel** filters live notes and file import. All channels merges parts. Use a single channel to isolate a part. The selected quantization and overdub settings apply.
-- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose the number of bars in the WAV duration menu, or enable Song to export one arrangement. Acid A and B use channels 1 and 2. Kits 808 and 909 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
+- **Import MIDI** reads a section of a format 0 or 1 PPQ file into the current bank. Select the destination instrument, length and resolution first. **From bar** chooses the first bar, starting at 1. **MIDI channel** filters live notes and file import. All channels merges parts. Use a single channel to isolate a part. The selected quantization and overdub settings apply. Enable Poly before importing chords. Notes that need a fifth voice are skipped and counted.
+- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose the number of bars in the WAV duration menu, or enable Song to export one arrangement. Acid A and B use channels 1 and 2. Each synth exports all active voices on its channel. Overlapping unisons share a final release. Kits 808 and 909 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
 - Files carry notes, timing and velocity. Import ignores tempo changes, controller data and unsupported notes. Use the native project for automation, synthesis and effects. See [timing and limitations](docs/ADR/011-recording.md).
 
 ## Shape a sound
@@ -149,7 +156,7 @@ Drag controls, click values to type or double-click the control to reset. **440 
 
 Choose **Copy** on Acid A, select bank **B**, then **Paste**. Press **Double** and select **17–32** to edit the second half. Each instrument has four slots, A–D. Switching slots starts the new pattern on the next sixteenth. Page buttons change only the view. Double repeats the current loop over the following steps and extends its length, up to 64.
 
-Copy includes length and every row, including inactive steps. Paste works between synths or within the same kit. Undo restores step edits per row and bank. Length and sound changes stay in place. **Load preset** changes the selected instrument's sound while keeping its patterns.
+Bank Copy includes length and every active voice or drum row, including inactive steps. Paste works between synths in matching modes or within the same kit. Undo restores step edits per row and bank. Length and sound changes stay in place. **Load preset** changes the selected instrument's sound while keeping its patterns.
 
 ## Add movement
 
@@ -169,7 +176,7 @@ Select a note or drum step. The four controls below the editor belong to that st
 
 ## Arrange a song
 
-![Counterpoint with ten scenes in the Song editor](docs/images/song.png)
+![Glass Arcade with ten scenes in the Song editor](docs/images/song.png)
 
 1. Prepare patterns in banks A–D. Press **T** or click **Song**. Each column is a scene. Choose the number of scenes, then click **Pattern** to switch to **Song on**.
 2. Click a scene number to select it. **Capture** writes the four editor banks into that scene. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Ctrl/Cmd-click a bank to edit it. Each scene referencing it will hear the change.
@@ -181,7 +188,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 ## Connect a MIDI controller
 
-- Press **T** from the step editor or **MIDI setup** in Keys. Select an input and press **R** to play. Note input is active in Keys only. Velocity zero releases the note. On a synth, the latest note takes priority. **Panic** or **Backspace** outside a text field stops playback. A focused slider uses Backspace to reset.
+- Press **T** from the step editor or **MIDI setup** in Keys. Select an input and press **R** to play. Note input is active in Keys only. Velocity zero releases the note. Mono plays the latest note. Poly reuses a matching key and input channel, then a free voice, then the oldest held voice. **Panic** or **Backspace** outside a text field stops playback. A focused slider uses Backspace to reset.
 - Synth notes range from MIDI 24 to 84. Drum keys follow the printed pad numbers. Kick, snare, clap, closed hat and open hat use 36, 38, 39, 42 and 46. Low, mid and high toms use 41, 45 and 50. Rim, cowbell or ride, and cymbal or crash use 37, 56 and 49. The 808 also uses 75 and 70 for claves and maracas.
 
 - Press **T**, choose an input and select a gain, pan or effect under **Map to**. Press **Learn** and move one knob. Channel and CC number appear next to **Clear**. Reusing the same CC on the same channel moves its assignment. An active automation point takes priority over an effect knob.
@@ -198,7 +205,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.11 opens 0.3 through 0.10 projects. Saving uses schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.12 opens 0.3 through 0.11 projects. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

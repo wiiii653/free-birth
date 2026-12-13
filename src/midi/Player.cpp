@@ -13,7 +13,7 @@ bool Player::block(Time micros, int frames) noexcept {
         clickLeft = 0;
         epoch = id;
     }
-    if (reset || old != writing) stamp = 0;
+    if (reset || old != writing) for (auto& f : fingers) f.recording = false;
     track = selected;
     previous = boundary;
     boundary = micros;
@@ -61,54 +61,90 @@ bool Player::read(int row, int i, Step& step) const noexcept {
     return true;
 }
 
-void Player::process(Event e, int cursor, int length, int period, Groove::Time now, Groove::Time nominal) noexcept {
-    const int row = rowFor(track, e.note);
-    if (row < 0) return;
-    if (!e.velocity) {
-        if (held == e.note && e.source == source) {
-            sustain(now, true);
-            held = -1;
-            heldNote.store(-1);
-            preview = rate;
+void Player::refreshHeld() noexcept {
+    held = -1;
+    Time newest = 0;
+    for (int i = 0; i < Poly::count; ++i) {
+        const auto& f = fingers[i];
+        heldNotes[i].store(f.note);
+        if (f.note >= 0 && f.order > newest) {
+            newest = f.order;
+            held = f.note;
         }
-        return;
     }
-    sustain(now, true);
+    heldNote.store(held);
+}
+
+int Player::process(Event e, int cursor, int length, int period, Groove::Time now,
+                    Groove::Time nominal, int limit) noexcept {
+    int row = rowFor(track,e.note);
+    if (row < 0) return -1;
+    if (track < 2) {
+        // Retrigger the same key first, otherwise use a free lane or the oldest held key.
+        int matching = -1, freeRow = -1, oldest = 0;
+        limit = std::clamp(limit,1,Poly::count);
+        for (int i = 0; i < (e.velocity ? limit : Poly::count); ++i) {
+            const auto& f = fingers[i];
+            if (f.note == e.note && f.source == e.source) matching = i;
+            if (f.note < 0 && freeRow < 0) freeRow = i;
+            if (f.order < fingers[oldest].order) oldest = i;
+        }
+        if (!e.velocity && matching < 0) return -1;
+        row = matching >= 0 ? matching : freeRow >= 0 ? freeRow : oldest;
+        extend(row,now,true);
+        auto& f = fingers[row];
+        f = {};
+        if (e.velocity) {
+            f.note = e.note;
+            f.source = e.source;
+            f.order = ++order;
+        }
+        refreshHeld();
+        if (!e.velocity) {
+            preview = rate;
+            return row;
+        }
+    } else if (!e.velocity) return -1;
     activity.store((e.source << 16) | (e.velocity << 8) | e.note);
     preview = std::max(preview, rate * 3);
-    if (track < 2) {
-        held = e.note;
-        source = e.source;
-        heldNote.store(held);
-    }
-    if (!writing || cursor < 0 || counting.load()) return;
-    steps = length;
-    span = period;
-    const auto pos = Placement::nearest(now - (nominal - span), span, quantize.load());
-    column = (cursor + pos.index) % length;
-    active = {track < 2 ? e.note : 36, e.velocity, 60, true};
+    if (!writing || cursor < 0 || counting.load()) return row;
+    const auto pos = Placement::nearest(now - (nominal - period), period, quantize.load());
+    const int column = (cursor + pos.index) % length;
+    Step active{track < 2 ? e.note : 36, e.velocity, 60, true};
     active.shift = pos.shift;
-    onset = now;
-    ties = 0;
-    stamp = track < 2 ? writing : 0;
-    publish(row, column, active);
+    if (track < 2) {
+        auto& f = fingers[row];
+        f.column = column;
+        f.steps = length;
+        f.span = period;
+        f.active = active;
+        f.onset = now;
+        f.recording = true;
+    }
+    publish(row,column,active);
+    return row;
 }
 
 void Player::sustain(Groove::Time now, bool end) noexcept {
-    if (!stamp || now < onset) return;
-    // Called at least once per local step, so at most one continuation is due.
-    if (now - onset > span && ties + 1 < steps) {
-        active.slide = true;
-        active.gate = 100;
-        publish(0, column, active);
-        column = (column + 1) % steps;
-        ++ties;
-        active.slide = false;
-        onset += span;
+    for (int row = 0; row < Poly::count; ++row) extend(row,now,end);
+}
+
+void Player::extend(int row, Groove::Time now, bool end) noexcept {
+    auto& f = fingers[row];
+    if (!f.recording || now < f.onset) return;
+    if (now - f.onset > f.span && f.ties + 1 < f.steps) {
+        f.active.slide = true;
+        f.active.gate = 100;
+        publish(row,f.column,f.active);
+        f.column = (f.column + 1) % f.steps;
+        ++f.ties;
+        f.active.slide = false;
+        f.onset += f.span;
     }
-    active.gate = std::clamp(int((std::min<Groove::Time>(now - onset, span) * 100 + span / 2) / span), 1, 100);
-    publish(0, column, active);
-    if (end || (active.gate == 100 && ties + 1 == steps)) stamp = 0;
+    f.active.gate = std::clamp(int((std::min<Groove::Time>(now - f.onset,f.span) * 100
+                                  + f.span / 2) / f.span),1,100);
+    publish(row,f.column,f.active);
+    if (end || (f.active.gate == 100 && f.ties + 1 == f.steps)) f.recording = false;
 }
 
 void Player::beat(int quarter, bool preroll) noexcept {

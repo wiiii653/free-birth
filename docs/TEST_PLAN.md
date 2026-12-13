@@ -75,3 +75,10 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - Check ties across pages, sparse selection, collision rollback, bounds, scale snapping, ratchets, lock retention, undo in different banks, inactive scenes and concurrent song publication. Compare reopened WAV and MIDI bytes. At 75% swing a one-step song ends at tick 3600 with 9600 PPQ, including the final note-off.
 - The Linux script draws a sustained note, transposes, repeats, undoes and redoes, pastes across banks, duplicates a scene, sets Carry and 23 steps, drags it to fourth place and opens its bank. It checks the saved project and reopens it.
 - Manually compare both synth banks in Ghost mode at all widths. Check Follow across pages, keyboard navigation, selection with Q, velocity editing and announcements with assistive technology. Test slow storage during recovery and interaction during playback.
+
+## M12 · Chords and independent voices
+
+- Compare the four-voice stem to four separate mono renders with the Poly trim at 44.1, 48 and 96 kHz and uneven buffer sizes. Verify stale releases, note stealing and stop silence. Exercise both expanded tracks in the render probe.
+- Check all-or-nothing chord editing, range failures, phrase undo, take history across mode changes, MIDI unisons and full columns. Round-trip schema 7 including muted rows and samples. Compare old demo audio on the same host.
+- The Linux script builds a chord, undoes and redoes it, switches voice, transposes one tone, auditions, saves and reopens. It records four held keys on another bank and checks all four rows. Compare Glass Arcade WAV and MIDI exports from the extracted pack.
+- On hardware, check five-note stealing and releases with a MIDI keyboard, focus and screen reader feedback, long sessions at 128 frames and gain changes at matched listening levels.

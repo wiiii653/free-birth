@@ -1,10 +1,10 @@
-# FreeBirth projects · schemas 5 and 6
+# FreeBirth projects · schemas 5, 6 and 7
 
 A `.rbnext` file is a UTF-8 JSON object, at most 1 MiB. All fields below are required. The producer version is informational. Unknown schema versions fail before the live project changes. All numeric controls are integers. Flags are JSON booleans. Track order is Acid A, Acid B, Kit 808, Kit 909.
 
 | Key | Contents |
 | --- | --- |
-| schemaVersion, appVersion | Integer 5 or 6 and a nonempty version string up to 64 bytes |
+| schemaVersion, appVersion | Integer 5, 6 or 7 and a nonempty version string up to 64 bytes |
 | transport | `bpm` from 40 to 300, `swing` from 50 to 75 and `seed` from 1 to 99999 |
 | instruments | `acid` contains two patches. `kits` contains arrays of 13 and 11 drum tones. |
 | sound | Two six-value patches in `voices` and 13 master controls in `bus`, detailed below |
@@ -15,7 +15,7 @@ A `.rbnext` file is a UTF-8 JSON object, at most 1 MiB. All fields below are req
 | routing | String `stereo` |
 | effects | `division` from 1 to 4, `bypass` flag and eight `values` in the order below |
 | automation | Eight arrays of 16 integers. −99 follows the corresponding manual value. |
-| assetReferences | Empty for schema 5. Schema 6 has one entry per assigned pad. |
+| assetReferences | Empty for schema 5. Each of schemas 6 and 7 has one entry per assigned pad. |
 
 Each acid patch is an array of cutoff Hz, resonance %, depth %, decay ms, accent %, slide ms, tuning cents, drive %, level % and square (0/1). See [control limits](../src/instruments/acid/Acid.h). Each drum tone stores pitch (−12 to 12 semitones), decay (20–200%), level (0–100%), trim (0–90%) and reverse. Drum order follows [Row](../src/instruments/drums/Drums.h). Trim and reverse only affect sampled voices.
 
@@ -23,11 +23,11 @@ Each sound voice stores sub and second saw amounts (0–100), detune (−50 to 5
 
 The [bus array](../src/effects/Bus.h) stores distortion gain (0–30 dB), tone and mix (0–100), chorus rate (1–50 in tenths of Hz), depth and mix (0–100), threshold (−48 to 0 dB), ratio (1–20), attack (1–100 ms), release (10–800 ms), makeup (0–12 dB), compressor mix (0–100) and curve (0 soft, 1 clip, 2 fold). Preset names, meter readings and processor histories are transient.
 
-Synth banks have one lane. Kit banks have one per drum. Each lane contains 64 arrays of note (24–84), velocity (1–127), gate (1–100%), enabled, accent, slide, probability (0–100), ratchets (1–4), lock A, lock B (−1 off, 0–100 active), timing shift (−12 to 12 percent of a local step) and mutation protection (boolean). Drums ignore note, gate and slide. Inactive steps retain their settings. The file excludes playback position, monitor tone, editor history, clipboard, export options and device state. Projects open stopped.
+Synth banks have one lane by default. Schema 7 requires an integer `voicing` on all four pattern tracks. Drums require 0. Synths use 0 for one lane, 1 for four sounding lanes or 2 for four stored lanes with only the first active. All four banks must match the track mode. Loading a single lane clears any previous harmony. Kit banks have one per drum. Each lane contains 64 arrays of note (24–84), velocity (1–127), gate (1–100%), enabled, accent, slide, probability (0–100), ratchets (1–4), lock A, lock B (−1 off, 0–100 active), timing shift (−12 to 12 percent of a local step) and mutation protection (boolean). Drums ignore note, gate and slide. Inactive steps retain their settings. The file excludes playback position, monitor tone, editor history, clipboard, export options and device state. Projects open stopped.
 
 The eight effect controls and lane values are drive (0–100), low, mid and high (−12 to +12 dB), delay (0–100), feedback (0–85), reverb and decay (0–100). Delay division counts straight sixteenths. The [sequencer spec](SEQUENCER_SPEC.md) defines lock mappings and precedence.
 
-Schema 1 files have six fields per step through slide, empty effects and automation arrays and only BPM under transport. They load with 50% swing, seed 338, 100% chance, one hit, no locks, neutral effects and empty automation. Schema 2 includes M4 fields. Both earlier formats open with Song off, four one-bar scenes referencing A and no MIDI mappings. Schema 3 adds Song and MIDI. Schemas 1–3 default to sixteenths, zero shift, unprotected steps and whole-bar scenes with no carry. Schema 4 adds launch timing and groove. Schemas 1–4 use `[0,0,8,50,20,0]` for both layers and `[9,65,0,6,45,0,-18,4,10,140,0,0,0]` for the bus. Use schema 5 without samples and 6 with samples. Use Save as for a separate copy. Older versions cannot open the new format.
+Schema 1 files have six fields per step through slide, empty effects and automation arrays and only BPM under transport. They load with 50% swing, seed 338, 100% chance, one hit, no locks, neutral effects and empty automation. Schema 2 includes M4 fields. Both earlier formats open with Song off, four one-bar scenes referencing A and no MIDI mappings. Schema 3 adds Song and MIDI. Schemas 1–3 default to sixteenths, zero shift, unprotected steps and whole-bar scenes with no carry. Schema 4 adds launch timing and groove. Schemas 1–4 use `[0,0,8,50,20,0]` for both layers and `[9,65,0,6,45,0,-18,4,10,140,0,0,0]` for the bus. Save as schema 7 if either synth has expanded to four lanes, even when only the first is audible. Otherwise use schema 5 without samples and 6 with samples. Use Save as for a separate copy. Older versions cannot open the new format.
 
 ## Sample assignments
 

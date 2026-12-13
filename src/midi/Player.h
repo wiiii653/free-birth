@@ -1,6 +1,7 @@
 #pragma once
 #include "instruments/drums/Drums.h"
 #include "sequencer/Live.h"
+#include "sequencer/Poly.h"
 #include <cmath>
 #include <algorithm>
 #include <array>
@@ -76,21 +77,22 @@ public:
     }
     bool block(Time micros, int frames) noexcept;
     void pop(int source) noexcept;
-    void process(Event, int cursor, int length, int span, Groove::Time now, Groove::Time nominal) noexcept;
+    int process(Event, int cursor, int length, int span, Groove::Time now, Groove::Time nominal, int limit = 1) noexcept;
     void sustain(Groove::Time now, bool end) noexcept;
     void beat(int quarter, bool preroll) noexcept;
     float click() noexcept;
     void release() noexcept {
-        stamp = 0;
-        held = -1;
-        heldNote.store(-1);
+        fingers = {};
+        refreshHeld();
         preview = 0;
     }
     bool read(int row, int column, Step& step) const noexcept;
     std::atomic<int> inputChannel{0}, quantize{100}, clickMode{1}, volume{45}, counting{0};
+    bool holding(int row) const noexcept { return fingers[row].note >= 0; }
+    std::array<std::atomic<int>, Poly::count> heldNotes{};
     std::atomic<int> heldNote{-1}, activity{0};
     std::atomic<bool> overflow{false};
-    int track = -1, held = -1, source = 0, preview = 0;
+    int track = -1, held = -1, preview = 0;
     int due[2]{};
     Event next[2]{};
 private:
@@ -108,12 +110,20 @@ private:
     unsigned pass = 0; // message thread
     unsigned epoch = 0, writing = 0;
     Time boundary = 0, previous = 0;
-    int rate = 48000, blockSize = 0, column = 0, steps = 1, span = 1, ties = 0, clickLeft = 0;
+    int rate = 48000, blockSize = 0, clickLeft = 0;
+    struct Finger {
+        int note = -1, source = 0, column = 0, steps = 1, span = 1, ties = 0;
+        Time order = 0;
+        Groove::Time onset = 0;
+        Step active;
+        bool recording = false;
+    };
+    Time order = 0;
+    std::array<Finger, Poly::count> fingers{};
+    void refreshHeld() noexcept;
+    void extend(int row, Groove::Time now, bool end) noexcept;
     float clickLevel = 0;
     double clickPhase = 0, clickDelta = 0;
-    Groove::Time onset = 0;
-    Step active;
-    unsigned stamp = 0;
     void publish(int row, int i, Step step) noexcept;
 };
 }

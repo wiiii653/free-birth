@@ -1,5 +1,7 @@
 #pragma once
-#include "Pattern.h"
+#include "Poly.h"
+#include <array>
+#include <vector>
 #include <deque>
 
 namespace fb {
@@ -7,6 +9,29 @@ namespace fb {
 class PatternEditor {
 public:
     explicit PatternEditor(Pattern& data) : pattern(data) {}
+    explicit PatternEditor(Poly& data) : pattern(data.pattern), synth(&data) {}
+    Pattern::Steps copyVoice(int row) const {
+        if (row == 0) return copy();
+        if (!synth || row < 0 || row >= Poly::count) return {};
+        return snapshot(synth->lane(row));
+    }
+    Poly::Parts parts() const {
+        Poly::Parts result;
+        for (int i = 0; i < Poly::count; ++i) result[i] = copyVoice(i);
+        return result;
+    }
+    void pasteVoice(int row, const Pattern::Steps& steps) {
+        if (row < 0 || !synth || row >= synth->voices() || steps == copyVoice(row)) return;
+        endDrag();
+        remember();
+        apply(synth->lane(row),steps);
+    }
+    void pasteParts(const Poly::Parts& steps) {
+        if (!synth || steps == parts()) return;
+        endDrag();
+        remember();
+        for (int i = 0; i < Poly::count; ++i) apply(synth->lane(i),steps[i]);
+    }
     void beginDrag() { dragging = true; grouped = false; }
     void endDrag() { dragging = grouped = false; }
     void edit(int index, Step step) {
@@ -56,8 +81,9 @@ public:
 private:
     using Snapshot = std::array<Step, Pattern::capacity>;
     using Packed = std::array<Pattern::Word, Pattern::capacity>;
-    using History = std::deque<Packed>;
+    using History = std::deque<std::vector<Packed>>;
     Pattern& pattern;
+    Poly* synth = nullptr;
     std::array<History, Pattern::slots> undoStack, redoStack;
     History& past() { return undoStack[pattern.editing]; }
     History& future() { return redoStack[pattern.editing]; }
@@ -70,15 +96,18 @@ private:
             result[i] = data.get(i);
         return result;
     }
-    Packed packed() const {
-        Packed result;
-        for (int i = 0; i < Pattern::capacity; ++i)
-            result[i] = Pattern::pack(pattern.get(i));
+    std::vector<Packed> packed() const {
+        std::vector<Packed> result(synth ? Poly::count : 1);
+        for (int r = 0; r < int(result.size()); ++r) {
+            auto& lane = synth ? synth->lane(r) : pattern;
+            for (int i = 0; i < Pattern::capacity; ++i)
+                result[r][i] = Pattern::pack(lane.get(i));
+        }
         return result;
     }
-    void apply(const Snapshot& data) {
+    static void apply(Pattern& lane, const Snapshot& data) {
         for (int i = 0; i < Pattern::capacity; ++i)
-            pattern.set(i, data[i]);
+            lane.set(i, data[i]);
     }
     void remember() {
         if (past().size() == 128)
@@ -91,15 +120,18 @@ private:
         if (snapshot(pattern) == data)
             return;
         remember();
-        apply(data);
+        apply(pattern,data);
     }
     void move(History& from, History& to) {
         grouped = false; // A physical drag may continue after a keyboard undo.
         if (from.empty())
             return;
         to.push_back(packed());
-        for (int i = 0; i < Pattern::capacity; ++i)
-            pattern.set(i, Pattern::unpack(from.back()[i]));
+        for (int r = 0; r < int(from.back().size()); ++r) {
+            auto& lane = synth ? synth->lane(r) : pattern;
+            for (int i = 0; i < Pattern::capacity; ++i)
+                lane.set(i, Pattern::unpack(from.back()[r][i]));
+        }
         from.pop_back();
     }
 };

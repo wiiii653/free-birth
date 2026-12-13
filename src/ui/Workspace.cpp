@@ -134,7 +134,7 @@ void Panel::syncWorkspace() {
                                 : SoundView::presets(), 1);
     for (int i = 0; i < 4; ++i)
         bankButtons[i].setToggleState(i == device.engine.tracks[track].selected(), dontSendNotification);
-    paste.setEnabled(clipboard.lanes.size() == size_t(isKit() ? device.engine.kits[track - 2].size() : 1));
+    paste.setEnabled(clipboard.lanes.size() == size_t(isKit() ? device.engine.kits[track - 2].size() : bass().voices()));
     syncPages();
 }
 
@@ -154,10 +154,10 @@ void Panel::selectPage(int i) {
 
 void Panel::copyBank() {
     clipboard.length = device.engine.tracks[track].steps();
-    const int rows = isKit() ? device.engine.kits[track - 2].size() : 1;
+    const int rows = isKit() ? device.engine.kits[track - 2].size() : bass().voices();
     clipboard.lanes.resize(rows);
     for (int i = 0; i < rows; ++i)
-        clipboard.lanes[i] = (isKit() ? grid().lane(i) : editor()).copy();
+        clipboard.lanes[i] = isKit() ? grid().lane(i).copy() : editor().copyVoice(i);
     paste.setEnabled(true);
 }
 
@@ -165,11 +165,21 @@ void Panel::pasteBank(bool duplicate) {
     showEffects(false);
     auto& t = device.engine.tracks[track];
     const int n = t.steps();
-    if (duplicate && n > 32) return;
-    const int rows = isKit() ? device.engine.kits[track - 2].size() : 1;
+    if (n < 1 || (duplicate && n > Pattern::capacity / 2)) return;
+    const int rows = isKit() ? device.engine.kits[track - 2].size() : bass().voices();
     if (!duplicate && clipboard.lanes.size() != size_t(rows)) return;
-    for (int k = 0; k < rows; ++k) {
-        auto& ed = isKit() ? grid().lane(k) : editor();
+    if (!isKit()) {
+        if (rows < 1 || rows > Poly::count) return;
+        auto parts = editor().parts();
+        for (int r = 0; r < rows; ++r) {
+            if (duplicate) {
+                for (int j = 0; j < n; ++j) parts[r][j+n] = parts[r][j];
+            }
+            else parts[r] = clipboard.lanes[r];
+        }
+        editor().pasteParts(parts);
+    } else for (int k = 0; k < rows; ++k) {
+        auto& ed = grid().lane(k);
         if (duplicate) {
             auto steps = ed.copy();
             std::copy_n(steps.begin(), n, steps.begin() + n);

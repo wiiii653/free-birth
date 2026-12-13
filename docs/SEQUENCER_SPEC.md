@@ -23,3 +23,9 @@ The shared swung clock remains authoritative. Its instantaneous position is the 
 The engine reads a column 12% of its local interval early. Each lane shifts the group by a signed integer percentage from −12 to +12. The cursor follows the nominal edge. The first step cannot precede a launch. Notes already anticipated by an outgoing bank can sound before the change. On the switch, discard its remaining scheduled hits. An edit after preview takes effect on a later pass. One probability draw covers the group. The counter starts at the launch's global sixteenth and advances once per local step.
 
 Ratchets use equal subdivisions of the local span from the shifted onset. At maximum late shift the fourth hit falls at 87%, before the earliest next onset at 88%. A new hit takes precedence over a coincident release. The final hit may slide. Stereo and stem exports round up to the first frame after the song's full duration, including an odd final swung sixteenth. See [ADR 009](ADR/009-live.md) for recording and launches.
+
+## Synth polyphony
+
+The four rows share one track clock and slot. The row number participates in the seeded chance decision. Each row schedules its own shift, locks, ratchets, gate and outgoing slide. A held key temporarily overrides triggers and releases on its row. The next scheduled onset after release can sound again. Changing the mode does not rewind the transport.
+
+MIDI export includes the sounding lanes on the existing track channel. Retriggers preserve a new onset and overlapping unisons share a final release. Import in Poly chooses a free lane at the quantized onset. Extra notes at a full onset count as collisions. A MIDI file does not describe the original row assignments. See [ADR 014](ADR/014-polyphony.md).

@@ -71,6 +71,7 @@ public:
     void trigger(Step step) noexcept;
     void release() noexcept { gated = tie = accented = false; }
     float next() noexcept;
+    bool silent() const noexcept { return !gated && amp == 0; }
     double pitch() const noexcept { return note; }
     double envelope() const noexcept { return env; }
 
