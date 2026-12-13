@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 · Four tracks
+
+- Added Acid B with an independent square-wave starter part and controls.
+- Added two original kits with 24 voices in total, per-hit accent and velocity, drum tuning, decay, level and mutual hat choke.
+- Added original procedural samples for the 909-inspired metallic sounds with trim and reverse.
+- Added linked transport, independent 1–16 step loops, track mute and history per synth or drum row.
+- CI now packages tested desktop applications and matching source on Linux, Windows and macOS. Release archives have detached SSH signatures.
+
 ## 0.1.0 · Acid A
 
 - Play and edit an original 16-step monophonic bassline with per-step pitch, velocity, gate, accent and slide.

@@ -6,7 +6,11 @@ JUCE device manager → Device callback → portable Engine → host output plan
 
 Frame zero triggers step 1. Each rendered frame adds integer BPM to a phase numerator with denominator 15 × integer sample rate (four sixteenths per quarter). At the next frame, crossing the threshold emits one edge and subtracts the threshold, retaining the remainder. Edge n at constant tempo falls on ceil(n × 15 × rate / BPM). Tempo changes apply from the next rendered block, retaining fractional progress. Play, Stop, gain and mute also apply at the next block boundary. A request can wait up to one buffer before the ramp starts. The transport label shows the requested state. Stop rewinds and freezes musical time, mute leaves time running.
 
-## Acid A
+## Four tracks
+
+[ADR 004](ADR/004-four-tracks.md) describes the shared clock, per-track wrap, kit generation and choke behavior. Each synth has independent patch, voice and step state. Each drum row uses a separate pattern. All four tracks advance even under mute. The mono sum passes through tanh before the master gain and is copied to all active outputs.
+
+## Acid A and B
 
 The pattern editor owns edits and publishes each column as an independent atomic word. At every clock edge the engine latches one column, triggers or releases the voice and tests the integer gate threshold on each frame. See [ADR 003](ADR/003-acid.md) and the [DSP spec](DSP_SPEC.md).
 

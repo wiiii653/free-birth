@@ -20,7 +20,7 @@ public:
         pattern.set(index, step);
     }
     void clear() { replace({}); }
-    void restore() { replace(snapshot(Pattern{})); }
+    void restore() { replace(pattern.starter()); }
     bool canUndo() const { return !past.empty(); }
     bool canRedo() const { return !future.empty(); }
     void undo() { move(past, future); }

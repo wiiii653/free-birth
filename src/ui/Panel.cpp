@@ -114,8 +114,9 @@ void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
                  + ". Type a value or double-click the control to reset.");
 }
 
-Panel::Panel(Device& d) : device(d), editor(d.engine.pattern) {
-    setSize(960, 692);
+Panel::Panel(Device& d) : device(d),
+    editors{PatternEditor(d.engine.bass[0].pattern), PatternEditor(d.engine.bass[1].pattern)} {
+    setSize(960, 726);
     setOpaque(true);
     setWantsKeyboardFocus(true);
     addButton(settings, {810, 14, 130, 38}, mint);
@@ -128,22 +129,108 @@ Panel::Panel(Device& d) : device(d), editor(d.engine.pattern) {
     play.onClick = [this] { if (device.ready()) device.engine.play(); };
     stop.onClick = [this] { device.engine.stop(); };
     mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
-    monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); };
+    monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); repaint(); };
     settings.onClick = [this] { showSettings(); };
     play.setTooltip("Start playback. Space toggles transport.");
     stop.setTooltip("Stop and rewind to step 01.");
     mute.setTooltip("Silence the output without stopping the clock (M).");
-    monitor.setTooltip("Replace the bassline with a 440 Hz reference tone. Press again to return.");
+    monitor.setTooltip("Replace the mix with a 440 Hz reference tone. Press again to return.");
     addSlider(tempo, {262, 87, 144, 40}, "Tempo", Clock::minBpm, Clock::maxBpm,
               Engine::defaultTempo, "");
     tempo.onValueChange = [this] { device.engine.setTempo(roundToInt(tempo.getValue())); };
     addSlider(gain, {578, 101, 250, 32}, "Master gain", Engine::minGain, Engine::maxGain,
               Engine::defaultGain, " dB");
     gain.onValueChange = [this] { device.engine.setGain(roundToInt(gain.getValue())); };
+    addButton(license, {850, 685, 87, 27}, mint);
+    license.onClick = [] {
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "FreeBirth " FREEBIRTH_VERSION,
+            "Copyright (c) 2026 Ognjen. Original FreeBirth source is MIT licensed.\n\n"
+            "This application includes JUCE and is distributed under GNU AGPL version 3, "
+            "without warranty. You may redistribute and modify it under those terms. "
+            "See AGPL-3.0.txt, NOTICE.md and the source directory in the download.\n\n"
+            "https://github.com/wiiii653/free-birth");
+    };
     setupVoice();
     setupPattern();
+    setupTracks();
     timerCallback();
     startTimerHz(30);
+}
+
+void Panel::setupTracks() {
+    const char* labels[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+    for (int i = 0; i < 4; ++i) {
+        auto& tab = tabs[i];
+        auto& button = trackMutes[i];
+        const int x = 225 + i * 143;
+        addButton(tab, {x, 14, 99, 38}, mint);
+        addButton(button, {x + 101, 14, 34, 38}, amber);
+        tab.setButtonText(labels[i]);
+        button.setButtonText("M");
+        button.setTitle("Mute " + tab.getButtonText());
+        button.setTooltip(button.getTitle() + " without stopping the track.");
+        button.setClickingTogglesState(true);
+        tab.onClick = [this, i] { selectTrack(i); };
+        button.onClick = [this, i] {
+            device.engine.tracks[i].muted.store(trackMutes[i].getToggleState());
+        };
+    }
+    for (int i = 0; i < 2; ++i) {
+        grids[i] = std::make_unique<DrumGrid>(device.engine.kits[i]);
+        auto& g = *grids[i];
+        addChildComponent(g);
+        g.setLookAndFeel(&style);
+        g.setBounds(20, 205, 920, 438);
+        g.changed = [this] { updateHistory(); };
+    }
+    addSlider(length, {753, 168, 169, 32}, "Track length", 1, 16, 16, "");
+    length.onValueChange = [this] {
+        device.engine.tracks[track].setLength(roundToInt(length.getValue()));
+        refreshEditor();
+    };
+    selectTrack(0);
+}
+
+void Panel::selectTrack(int i) {
+    editor().endDrag();
+    if (!isKit())
+        selections[track] = selected;
+    track = i;
+    for (int j = 0; j < 4; ++j)
+        tabs[j].setToggleState(track == j, dontSendNotification);
+    for (int j = 0; j < 2; ++j)
+        grids[j]->setVisible(track == j + 2);
+    for (auto& knob : knobs)
+        knob.setVisible(!isKit());
+    for (auto& c : columns)
+        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
+            b->setVisible(!isKit());
+    for (auto* s : {&note, &gate, &velocity})
+        s->setVisible(!isKit());
+    saw.setVisible(!isKit());
+    square.setVisible(!isKit());
+    for (auto* b : {&undo, &redo, &clear, &restore})
+        b->setTopLeftPosition(b->getX(), isKit() ? 169 : 363);
+    length.setValue(device.engine.tracks[track].steps(), dontSendNotification);
+    clear.setTooltip(isKit() ? "Clear the selected drum row." : "Clear this bassline.");
+    restore.setTooltip(isKit() ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");
+    if (!isKit()) {
+        selected = selections[track];
+        const auto patch = bass().synth.read();
+        for (int j = 0; j < acid::square; ++j)
+            knobs[j].setValue(patch[j], dontSendNotification);
+        saw.setToggleState(!patch[acid::square], dontSendNotification);
+        square.setToggleState(patch[acid::square] != 0, dontSendNotification);
+    }
+    refreshEditor();
+}
+
+void Panel::refreshEditor() {
+    if (isKit())
+        grid().refresh();
+    else
+        selectStep(selected);
+    repaint();
 }
 
 void Panel::setupVoice() {
@@ -153,10 +240,11 @@ void Panel::setupVoice() {
     for (auto* b : {&saw, &square}) {
         b->setTooltip("Select the oscillator waveform.");
         b->onClick = [this, b] {
+            if (isKit()) return;
             const bool pulse = b == &square;
             saw.setToggleState(!pulse, dontSendNotification);
             square.setToggleState(pulse, dontSendNotification);
-            device.engine.synth.set(acid::square, pulse);
+            bass().synth.set(acid::square, pulse);
         };
     }
     for (int i = 0; i < acid::square; ++i) {
@@ -167,14 +255,15 @@ void Panel::setupVoice() {
         if (i == acid::cutoff || i == acid::decay || i == acid::slideTime)
             knob.setSkewFactorFromMidPoint(spec.initial * 2);
         knob.onValueChange = [this, i] {
-            device.engine.synth.set(acid::Param(i), roundToInt(knobs[i].getValue()));
+            if (isKit()) return;
+            bass().synth.set(acid::Param(i), roundToInt(knobs[i].getValue()));
         };
     }
 }
 
 void Panel::updateHistory() {
-    undo.setEnabled(editor.canUndo());
-    redo.setEnabled(editor.canRedo());
+    undo.setEnabled(editor().canUndo());
+    redo.setEnabled(editor().canRedo());
 }
 
 void Panel::setupPattern() {
@@ -186,10 +275,10 @@ void Panel::setupPattern() {
     redo.setTooltip("Redo a pattern edit (Ctrl/Cmd + Shift + Z).");
     clear.setTooltip("Reset the 16 steps to rests. Undo restores your pattern.");
     restore.setTooltip("Load the starter pattern. Keep current synth settings.");
-    undo.onClick = [this] { editor.undo(); selectStep(selected); };
-    redo.onClick = [this] { editor.redo(); selectStep(selected); };
-    clear.onClick = [this] { editor.clear(); selectStep(0); };
-    restore.onClick = [this] { editor.restore(); selectStep(0); };
+    undo.onClick = [this] { editor().undo(); refreshEditor(); };
+    redo.onClick = [this] { editor().redo(); refreshEditor(); };
+    clear.onClick = [this] { editor().clear(); refreshEditor(); };
+    restore.onClick = [this] { editor().restore(); refreshEditor(); };
     for (int i = 0; i < Clock::steps; ++i) {
         const int x = columnX(i);
         auto& c = columns[i];
@@ -205,8 +294,9 @@ void Panel::setupPattern() {
         for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide}) {
             b->setTitle(b->getTooltip());
             b->onClick = [this, i, b] {
+                if (isKit()) return;
                 auto& col = columns[i];
-                auto step = device.engine.pattern.get(i);
+                auto step = bass().pattern.get(i);
                 if (b == &col.on) step.enabled = !step.enabled;
                 if (b == &col.accent) step.accent = !step.accent;
                 if (b == &col.slide) step.slide = !step.slide;
@@ -220,15 +310,16 @@ void Panel::setupPattern() {
     addSlider(velocity, {420, 593, 232, 36}, "Velocity", 1, 127, 100, "");
     addSlider(gate, {676, 593, 240, 36}, "Gate", 1, 100, 60, "%");
     for (auto* s : {&note, &velocity, &gate}) {
-        s->onDragStart = [this] { editor.beginDrag(); };
-        s->onDragEnd = [this] { editor.endDrag(); };
+        s->onDragStart = [this] { editor().beginDrag(); };
+        s->onDragEnd = [this] { editor().endDrag(); };
         s->onValueChange = [this, s] {
-            auto step = device.engine.pattern.get(selected);
+            if (isKit()) return;
+            auto step = bass().pattern.get(selected);
             const auto value = roundToInt(s->getValue());
             if (s == &note) step.note = value;
             if (s == &velocity) step.velocity = value;
             if (s == &gate) step.gate = value;
-            editor.edit(selected, step);
+            editor().edit(selected, step);
             updateHistory();
             columns[selected].pitch.setButtonText(noteName(step.note));
             repaint();
@@ -240,13 +331,15 @@ void Panel::setupPattern() {
 void Panel::selectStep(int i) {
     updateHistory();
     selected = i;
-    const auto step = device.engine.pattern.get(i);
+    const auto step = bass().pattern.get(i);
     note.setValue(step.note, dontSendNotification);
     velocity.setValue(step.velocity, dontSendNotification);
     gate.setValue(step.gate, dontSendNotification);
     for (int j = 0; j < Clock::steps; ++j) {
         auto& c = columns[j];
-        const auto data = device.engine.pattern.get(j);
+        const auto data = bass().pattern.get(j);
+        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
+            b->setAlpha(j < device.engine.tracks[track].steps() ? 1.f : 0.4f);
         c.pitch.setButtonText(noteName(data.note));
         c.pitch.setToggleState(j == i, dontSendNotification);
         c.on.setToggleState(data.enabled, dontSendNotification);
@@ -257,7 +350,7 @@ void Panel::selectStep(int i) {
 }
 
 void Panel::editStep(Step step) {
-    editor.edit(selected, step);
+    editor().edit(selected, step);
     selectStep(selected);
 }
 
@@ -280,10 +373,12 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (dynamic_cast<TextEditor*>(Component::getCurrentlyFocusedComponent()) != nullptr)
         return false;
     const auto letter = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
+    if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
+        return false;
     if (key.getModifiers().isCommandDown() && letter == 'Z') {
-        if (key.getModifiers().isShiftDown()) editor.redo();
-        else editor.undo();
-        selectStep(selected);
+        if (key.getModifiers().isShiftDown()) editor().redo();
+        else editor().undo();
+        refreshEditor();
         return true;
     }
     if (key.getModifiers().isAnyModifierKeyDown())
@@ -292,12 +387,18 @@ bool Panel::keyPressed(const KeyPress& key) {
         togglePlayback();
     else if (letter == 'M')
         mute.triggerClick();
-    else if (letter == 'Z' || letter == 'X') {
-        auto step = device.engine.pattern.get(selected);
+    else if (letter >= '1' && letter <= '4')
+        selectTrack(int(letter - '1'));
+    else if (isKit()) {
+        if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
+        else if (key.isKeyCode('[') || key.isKeyCode(']')) grid().moveStep(key.isKeyCode('[') ? -1 : 1);
+        else return false;
+    } else if (letter == 'Z' || letter == 'X') {
+        auto step = bass().pattern.get(selected);
         step.note = jlimit(Pattern::minNote, Pattern::maxNote, step.note + (letter == 'X' ? 1 : -1));
         editStep(step);
     } else if (letter == 'A' || letter == 'S' || letter == 'G') {
-        auto step = device.engine.pattern.get(selected);
+        auto step = bass().pattern.get(selected);
         if (letter == 'A') step.accent = !step.accent;
         if (letter == 'S') step.slide = !step.slide;
         if (letter == 'G') step.enabled = !step.enabled;
@@ -329,17 +430,26 @@ void Panel::showSettings() {
 void Panel::timerCallback() {
     const bool ready = device.ready();
     play.setEnabled(ready);
-    if (device.updateStatus(status))
+    if (device.updateStatus(status)) {
         settings.setTooltip(status + "\nChoose output device, sample rate and buffer size.");
+        repaint(20, 681, 500, 35);
+    }
+    if (isKit()) {
+        const auto& t = device.engine.tracks[track];
+        grid().setPosition(device.engine.playing() ? t.position.load() : -1, t.steps());
+    }
     meter = ready ? jmax(device.engine.takePeak(), meter * 0.85f) : 0.f;
     if (meter < 0.00001f)
         meter = 0;
-    repaint();
+    repaint(580, 80, 252, 19);
+    if (!isKit())
+        repaint(116, 356, 818, 66);
 }
 
 void Panel::paint(Graphics& g) {
     const bool running = device.engine.playing();
-    const int step = running ? device.engine.step() : 0;
+    const auto& current = device.engine.tracks[track];
+    const int step = running ? current.position.load() : 0;
     g.fillAll(base);
     for (int i = 0; i < 5; ++i) {
         const float h = std::array{12.f, 24.f, 34.f, 20.f, 10.f}[i];
@@ -347,7 +457,12 @@ void Panel::paint(Graphics& g) {
         g.fillRoundedRectangle(26.f + 7 * i, 39 - h / 2, 4.f, h, 2.f);
     }
     label(g, "FreeBirth", 70, 18, 188, 42, 30, bright);
-    label(g, status, 232, 14, 556, 38, 15, device.ready() ? dim : amber, Justification::centredRight);
+    label(g, status, 24, 682, 490, 34, 14, device.ready() ? dim : amber);
+    label(g, "Vibecoded by Ognjen. December 2026.", 610, 652, 326, 36, 14, dim, Justification::centredRight);
+    label(g, "FreeBirth " FREEBIRTH_VERSION "   /   AGPLv3   /   No warranty", 534, 682, 306, 34, 14, dim, Justification::centredRight);
+    label(g, isKit() ? "1-4   Track     [  ]   Step     G   Hit     Shift-click   Accent     Undo per row"
+                     : "1-4   Track     [  ]   Step     Z / X   Pitch     G   On     A   Accent     S   Slide",
+          24, 652, 586, 36, 14, dim);
     box(g, {20, 66, 920, 82}, surface, rim);
     label(g, "BPM", 410, 88, 48, 38, 14, dim);
     const float db = Decibels::gainToDecibels(meter);
@@ -356,19 +471,26 @@ void Panel::paint(Graphics& g) {
         g.fillRoundedRectangle(586 + i * 8.f, 85, 6, 9, 1);
     }
 
-    box(g, {20, 160, 920, 182}, surface, rim);
-    label(g, "ACID   /   A", 40, 169, 106, 32, 18, mint);
+    box(g, {20, 160, 920, isKit() ? 488.f : 182.f}, surface, rim);
+    label(g, "Length", 683, 169, 70, 32, 15, dim);
+    if (isKit()) {
+        label(g, track == 2 ? "KIT   /   808" : "KIT   /   909", 40, 169, 120, 32, 18, mint);
+        label(g, monitor.getToggleState() ? "440 Hz active" : "Selected row", 171, 169, 136, 32,
+              15, monitor.getToggleState() ? amber : dim);
+        return;
+    }
+    label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);
     if (monitor.getToggleState())
-        label(g, "Reference tone active", 605, 170, 312, 30, 16, amber, Justification::centredRight);
+        label(g, "Reference tone active", 345, 170, 290, 30, 16, amber, Justification::centredRight);
     for (int i = 0; i < acid::square; ++i)
         label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);
 
     box(g, {20, 354, 920, 294}, surface, rim);
     label(g, "PATTERN", 40, 364, 95, 30, 17, bright);
-    label(g, "16 steps   /   1/16", 142, 364, 210, 30, 15, dim);
+    label(g, String(current.steps()) + " steps   /   1/16", 142, 364, 210, 30, 15, dim);
     label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);
     label(g, String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
-    label(g, "/ 16", 877, 364, 50, 30, 18, dim);
+    label(g, "/ " + String(current.steps()), 877, 364, 50, 30, 18, dim);
     label(g, "Note", 40, 422, 70, 38, 15, dim);
     label(g, "On", 40, 463, 70, 24, 15, mint);
     label(g, "Accent", 40, 490, 70, 24, 15, amber);
@@ -387,8 +509,5 @@ void Panel::paint(Graphics& g) {
     label(g, "MIDI note", 166, 569, 200, 24, 15, dim);
     label(g, "Velocity", 426, 569, 200, 24, 15, dim);
     label(g, "Gate", 682, 569, 200, 24, 15, dim);
-    label(g, "Space   Play / stop     [  ]   Step     Z / X   Pitch     G   On     A   Accent     S   Slide",
-          24, 652, 600, 36, 14, dim);
-    label(g, "Vibecoded by Ognjen. December 2026.", 610, 652, 326, 36, 14, dim, Justification::centredRight);
 }
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "audio/Device.h"
+#include "DrumGrid.h"
 #include "sequencer/PatternEditor.h"
 #include <array>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -33,9 +34,22 @@ private:
         juce::Label* createSliderTextBox(juce::Slider&) override;
     } style;
     Device& device;
-    PatternEditor editor;
+    std::array<PatternEditor, 2> editors;
+    std::array<std::unique_ptr<DrumGrid>, 2> grids;
+    std::array<juce::TextButton, 4> tabs, trackMutes;
+    std::array<int, 2> selections{};
+    int track = 0;
+    juce::Slider length;
+    void setupTracks();
+    void selectTrack(int);
+    void refreshEditor();
+    bool isKit() const { return track >= 2; }
+    DrumGrid& grid() { return *grids[track - 2]; }
+    PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
+    Engine::Bass& bass() { return device.engine.bass[track]; }
     juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
     juce::TextButton play{"Play"}, stop{"Stop"}, mute{"Mute"}, settings{"Audio setup"};
+    juce::TextButton license{"License"};
     juce::TextButton monitor{"440 Hz"}, saw{"Saw"}, square{"Square"};
     juce::Slider tempo, gain, note, velocity, gate;
     std::array<juce::Slider, acid::square> knobs;

@@ -12,3 +12,5 @@ Use host SDKs/system libraries (Linux ALSA, X11, fontconfig, FreeType) from the 
 ## Build and verification tools
 
 CI uses [actions/checkout 6.0.2](https://github.com/actions/checkout/blob/v6.0.2/LICENSE), MIT, pinned to de0fac2e4500dabe0009e67214ff5f5447ce83dd. Retain its copyright and license if redistributing the action. It is not linked or bundled. Runner images and host packages are environment inputs. Optional smoke test utilities are listed in [the test plan](TEST_PLAN.md) and installed by the tester.
+
+M2 CI uses [actions/upload-artifact 6.0.0](https://github.com/actions/upload-artifact/blob/v6.0.0/LICENSE), MIT, pinned to b7c566a772e6b6bfb58ed0dc250532a479d7789f. Preserve its license with copies of the action. It runs only in CI. Desktop archives include the original source, upstream JUCE and doctest sources with their notices, and the [AGPLv3 text](../packaging/AGPL-3.0.txt).

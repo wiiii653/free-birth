@@ -1,0 +1,171 @@
+#include "DrumGrid.h"
+
+namespace fb {
+using namespace juce;
+namespace {
+const Colour mint{0xff63ebc1}, amber{0xffffb24f}, dim{0xffb5bdc9}, dark{0xff121417};
+int xAt(int col) { return 96 + 50 * col + 6 * (col / 4); }
+int yAt(int row) { return 23 + 25 * row; }
+}
+
+DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
+    auto add = [this](TextButton& b, Rectangle<int> bounds, Colour on) {
+        addAndMakeVisible(b);
+        b.setBounds(bounds);
+        b.setColour(TextButton::buttonOnColourId, on);
+        b.setColour(TextButton::buttonColourId, Colour{0xff353942});
+        b.setWantsKeyboardFocus(true);
+    };
+    for (int i = 0; i < kit.size(); ++i) {
+        history[i] = std::make_unique<PatternEditor>(kit.lanes[i].pattern);
+        auto& name = names[i];
+        add(name, {9, yAt(i), 82, 24}, mint);
+        name.setButtonText(kit.sound(i).name);
+        name.setTooltip("Select this drum for sound and pattern editing.");
+        name.onClick = [this, i] { select(i, step); };
+        for (int j = 0; j < Clock::steps; ++j) {
+            auto& cell = cells[i][j];
+            add(cell, {xAt(j), yAt(i), 46, 24}, mint);
+            cell.setTitle(name.getButtonText() + " step " + String(j + 1));
+            cell.setTooltip(cell.getTitle() + " - click to toggle, Shift-click to accent.");
+            cell.setColour(TextButton::buttonColourId, j % 4 == 0 ? Colour{0xff404650} : Colour{0xff2e323a});
+            cell.onClick = [this, i, j] {
+                if (velocity.isMouseButtonDown()) return;
+                editor().endDrag();
+                row = i;
+                step = j;
+                toggle(ModifierKeys::getCurrentModifiers().isShiftDown());
+            };
+        }
+    }
+    auto slider = [this](Slider& s, int x, int w, const String& title, int lo, int hi, int initial, const String& unit) {
+        addAndMakeVisible(s);
+        s.setName(title);
+        s.setTooltip(title + ". Sound changes apply to the next hit.");
+        s.setBounds(x, 392, w, 38);
+        s.setSliderStyle(Slider::LinearHorizontal);
+        s.setTextBoxStyle(Slider::TextBoxRight, false, 52, 24);
+        s.setRange(lo, hi, 1);
+        s.setTextValueSuffix(unit);
+        s.setDoubleClickReturnValue(true, initial);
+        s.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
+        s.setColour(Slider::thumbColourId, mint);
+        s.setColour(Slider::trackColourId, mint.darker(0.3f));
+        s.setColour(Slider::backgroundColourId, dark);
+        s.onValueChange = [this] { updateTone(); };
+    };
+    slider(velocity, 16, 158, "Velocity", 1, 127, 100, "");
+    slider(pitch, 198, 155, "Pitch", -12, 12, 0, " st");
+    slider(decay, 365, 155, "Decay", 20, 200, 100, "%");
+    slider(level, 532, 155, "Level", 0, 100, 80, "%");
+    slider(trim, 699, 130, "Trim", 0, 90, 0, "%");
+    velocity.onDragStart = [this] { editor().beginDrag(); };
+    velocity.onDragEnd = [this] { editor().endDrag(); };
+    velocity.onValueChange = [this] {
+        auto data = kit.lanes[row].pattern.get(step);
+        data.velocity = roundToInt(velocity.getValue());
+        editor().edit(step, data);
+        if (changed) changed();
+    };
+    add(accent, {100, 359, 80, 29}, amber);
+    accent.onClick = [this] { toggle(true); };
+    add(reverse, {829, 395, 84, 31}, mint);
+    reverse.setClickingTogglesState(true);
+    reverse.setTooltip("Play the original metallic sample backwards.");
+    reverse.onClick = [this] { updateTone(); };
+    refresh();
+}
+
+void DrumGrid::setPosition(int position, int steps) {
+    if (length != steps) {
+        length = steps;
+        for (int i = 0; i < kit.size(); ++i)
+            for (int j = 0; j < Clock::steps; ++j)
+                cells[i][j].setAlpha(j < length ? 1.f : 0.4f);
+    }
+    if (cursor != position) {
+        cursor = position;
+        repaint(0, 0, getWidth(), 23);
+    }
+}
+
+void DrumGrid::moveStep(int offset) {
+    select(row, (step + offset + Clock::steps) % Clock::steps);
+}
+
+void DrumGrid::toggle(bool emphasis) {
+    auto data = kit.lanes[row].pattern.get(step);
+    if (emphasis) {
+        data.accent = !data.enabled || !data.accent;
+        data.enabled = true;
+    } else {
+        data.enabled = !data.enabled;
+    }
+    editor().edit(step, data);
+    refresh();
+}
+
+void DrumGrid::select(int lane, int column) {
+    editor().endDrag();
+    row = lane;
+    step = column;
+    refresh();
+}
+
+void DrumGrid::updateTone() {
+    kit.lanes[row].setTone({roundToInt(pitch.getValue()), roundToInt(decay.getValue()),
+                            roundToInt(level.getValue()), roundToInt(trim.getValue()),
+                            reverse.getToggleState()});
+}
+
+void DrumGrid::refresh() {
+    for (int i = 0; i < kit.size(); ++i) {
+        names[i].setToggleState(i == row, dontSendNotification);
+        for (int j = 0; j < Clock::steps; ++j) {
+            const auto data = kit.lanes[i].pattern.get(j);
+            cells[i][j].setToggleState(data.enabled, dontSendNotification);
+            cells[i][j].setColour(TextButton::buttonOnColourId, data.accent ? amber : mint);
+        }
+    }
+    const auto data = kit.lanes[row].pattern.get(step);
+    const auto tone = kit.lanes[row].tone();
+    accent.setToggleState(data.enabled && data.accent, dontSendNotification);
+    velocity.setValue(data.velocity, dontSendNotification);
+    pitch.setValue(tone.pitch, dontSendNotification);
+    decay.setValue(tone.decay, dontSendNotification);
+    level.setValue(tone.level, dontSendNotification);
+    trim.setValue(tone.trim, dontSendNotification);
+    reverse.setToggleState(tone.reverse, dontSendNotification);
+    trim.setVisible(kit.sampled(row));
+    reverse.setVisible(kit.sampled(row));
+    level.setDoubleClickReturnValue(true, kit.sound(row).level);
+    if (changed) changed();
+    repaint();
+}
+
+void DrumGrid::paint(Graphics& g) {
+    g.setFont(FontOptions(15.f, Font::bold));
+    for (int j = 0; j < Clock::steps; ++j) {
+        const int x = xAt(j);
+        if (j == cursor) {
+            g.setColour(amber);
+            g.fillRoundedRectangle(float(x + 2), 0, 42, 21, 4);
+        }
+        g.setColour(j == cursor ? dark : j < length ? dim : dim.darker());
+        g.drawText(String(j + 1).paddedLeft('0', 2), x, 0, 46, 21, Justification::centred);
+    }
+    g.setColour(Colours::white);
+    g.drawRoundedRectangle(float(xAt(step)), float(yAt(row)), 46, 24, 6, 1);
+    g.setColour(Colour{0xff404650});
+    g.drawHorizontalLine(353, 16, 904);
+    g.setColour(dim);
+    g.drawText("Velocity " + String(step + 1).paddedLeft('0', 2), 18, 359, 82, 29, Justification::centredLeft);
+    for (auto* s : {&pitch, &decay, &level, &trim})
+        if (s->isVisible())
+            g.drawText(s->getName(), s->getX() + 6, 360, 135, 28, Justification::centredLeft);
+    if (!trim.isVisible()) {
+        g.setColour(mint);
+        g.drawText(kit.sound(row).name, 708, 392, 196, 38, Justification::centredLeft);
+    }
+}
+}

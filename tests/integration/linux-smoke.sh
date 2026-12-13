@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 25 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 40 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -56,7 +56,10 @@ sleep 0.5
 kill "$rec"
 wait "$rec" || true
 rec=
-click 510 106 # Acid A
+click 510 106 # Return to the arrangement
+click 486 33 # Isolate Acid A for the clear and undo checks
+click 629 33
+click 772 33
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/acid.raw" &
 rec=$!
 sleep 0.4
@@ -77,6 +80,29 @@ sleep 0.5
 kill "$rec"
 wait "$rec" || true
 rec=
+# Bring back all four tracks, edit B, then program both kits during playback.
+click 486 33
+click 629 33
+click 772 33
+parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/mix.raw" &
+rec=$!
+sleep 0.4
+click 95 108
+click 414 33
+click 139 475
+xdotool key x
+click 554 33
+click 190 240
+click 770 616
+click 699 33
+click 237 464
+click 883 615
+sleep 0.6
+click 202 108
+sleep 0.4
+kill "$rec"
+wait "$rec" || true
+rec=
 click 868 34
 setup=$(xdotool search --sync --onlyvisible --name '^Audio setup$' | head -1)
 sleep 0.4
@@ -85,7 +111,7 @@ sleep 0.4
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=
-python3 - "$tmp/audio.raw" "$tmp/acid.raw" <<'PY'
+python3 - "$tmp/audio.raw" "$tmp/acid.raw" "$tmp/mix.raw" <<'PY'
 from array import array
 import sys
 audio = array('f', open(sys.argv[1], 'rb').read())
@@ -128,4 +154,10 @@ for segment in (signal[28800:43200], signal[-52800:-38400]):
     crossings = sum(x < 0 <= y for x, y in zip(segment, segment[1:]))
     print('Acid A positive crossings in 300 ms:', crossings)
     assert crossings > 0 and abs(crossings - 132) > 5
+
+mix = array('f', open(sys.argv[3], 'rb').read())
+assert mix[::2] == mix[1::2]
+assert max(map(abs, mix[-9600:])) < 0.00001
+assert 0.01 < max(map(abs, mix)) < 0.034
+print('Four-track peak:', max(map(abs, mix)))
 PY
