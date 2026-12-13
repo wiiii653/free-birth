@@ -92,6 +92,6 @@ void Device::audioDeviceIOCallbackWithContext(const float* const*, int, float* c
                                               int channels, int frames,
                                               const juce::AudioIODeviceCallbackContext&) noexcept {
     juce::ScopedNoDenormals noDenormals;
-    engine.render(outputs, channels, frames);
+    engine.render(outputs, channels, frames, -1, std::uint64_t(juce::Time::getMillisecondCounterHiRes() * 1000));
 }
 }

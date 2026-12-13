@@ -4,21 +4,42 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.8.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.9.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, record notes, follow MIDI clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.8.0](https://github.com/wiiii653/free-birth/releases/tag/0.8.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.9.0](https://github.com/wiiii653/free-birth/releases/tag/0.9.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.8.0/FreeBirth-0.8.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.8.0/FreeBirth-0.8.0-Demo.rbnext)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.9.0/FreeBirth-0.9.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.9.0/FreeBirth-0.9.0-Demo.rbnext)
 
-![The Sound editor with two synth layers, master effects and linked compressor](docs/images/sound.png)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.9.0/FreeBirth-0.9.0-Demo.mid)
+
+![Playing a bassline in Keys](docs/images/keys.png)
 
 [Build from source](#build-from-source) · [Controls](#play-your-first-pattern) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Licensing](NOTICE.md)
 
+## Play and record
+
+1. Check **Audio** at low volume and press **R** for **Keys**. Press **1** or **2** for a synth, **3** or **4** for a kit. You can play with the transport stopped.
+2. Use **A W S E D F T G Y H U J K** for one chromatic octave or the marked drum hits. Click higher on a key or pad for a louder strike. **Key velocity** sets the computer keyboard level. **Oct −/+** shifts the piano.
+3. Choose a bank. Use **Pattern** with internal tempo to record. **Overdub** keeps untouched steps. **Replace** clears this loop on the first new hit. Save a copy first if you want to keep both versions.
+4. Press **Record**. From stopped, **Count in** plays four beats before recording. During playback recording starts immediately. Choose **Off**, **Recording** or **Always** for the metronome. Count-in clicks still sound in Off mode. The click never appears in exports.
+5. Play the part. **100%** snaps to the nearest local step. **50%** keeps half the timing difference. **Groove** keeps as much as the grid allows, up to 12% of the step in either direction. A held synth note writes ties for up to one loop. The most recent note on a step wins.
+6. Press **Finish** to continue playback or **Panic** to stop and release held notes. Changing track, changing bank, saving or leaving Keys finishes a take. Press **R** or **Esc** to return to the editor. **Undo** and **Redo** in Keys recall up to 32 whole passes or imports. They refuse to overwrite unrelated later changes to the loop.
+
+![Performing with the 808 pads](docs/images/pads.png)
+
+### Exchange MIDI files
+
+- **Import MIDI** reads a section of a format 0 or 1 PPQ file into the current bank. Select the destination instrument, length and resolution first. **From bar** chooses the first bar, starting at 1. **MIDI channel** filters live notes and file import. All channels merges parts. Use a single channel to isolate a part. The selected quantization and overdub settings apply.
+- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose the number of bars in the WAV duration menu, or enable Song to export one arrangement. Acid A and B use channels 1 and 2. Kits 808 and 909 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
+- Files carry notes, timing and velocity. Import ignores tempo changes, controller data and unsupported notes. Use the native project for automation, synthesis and effects. See [timing and limitations](docs/ADR/011-recording.md).
+
 ## Shape a sound
+
+![The Sound editor with two synth layers, master effects and linked compressor](docs/images/sound.png)
 
 1. Check **Audio** at low volume and press **Space**. Press **V** for **Sound**. Switch synths with **1** and **2**. From a drum track, Sound opens Acid A.
 2. Select **Sub cellar** on Acid A. Turn up **Sub** for the lower octave. Choose **Pulse** and adjust **Pulse width**. Try **Twin saw** on Acid B, then turn **Detune** while **Saw II** is up. **Filter LFO** sets the sweep amount. Type a rate like 0.5 Hz for a two-second cycle.
@@ -26,7 +47,7 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.8.0** opens on
 4. Lower **Threshold** until the meter moves. It shows compressor gain reduction before makeup and blend. A slower attack lets more of each drum hit through. **Comp mix** blends compressed and dry audio.
 5. **Bypass FX** compares the entire master rack, including the effects on **F**. **Clean** resets only distortion, chorus and compression in Sound. **Undo** restores the previous settings. Press **V** or **Esc** to return.
 
-All three new effect mixes start at zero. Sound changes are saved with the project. Automation and MIDI control still target the original eight effects controls. The [22.5-second demo](https://github.com/wiiii653/free-birth/releases/download/0.8.0/FreeBirth-0.8.0-Demo.rbnext) pairs a pulse bass with a detuned lead at 128 BPM.
+All three Sound effect mixes start at zero. Sound changes are saved with the project. Automation and MIDI control still target the original eight effects controls.
 
 ## Perform a set
 
@@ -63,6 +84,7 @@ In Live, pick a track by its row name. Use Up and Down for drum rows, brackets f
 | Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
 | 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
 | V | Sound, voice presets and master dynamics |
+| R | Keys, pads, recording and MIDI files. The marked letters play notes in this view. |
 | L | Live launch pads, recording and groove tools |
 | T | Open or close Song and MIDI controls |
 | F | Switch between the step editor and master effects |
@@ -70,7 +92,7 @@ In Live, pick a track by its row name. Use Up and Down for drum rows, brackets f
 | M | Mute while the clock keeps running |
 | [ and ] | Select the previous or next step |
 | Z / X | On synths, lower or raise pitch by a semitone |
-| Ctrl/Cmd + Z | Undo in the open pattern, automation, sound or song editor |
+| Ctrl/Cmd + Z | Undo in the open pattern, Keys, automation, sound or song editor |
 | Ctrl/Cmd + Shift + Z | Redo in the open editor |
 | Ctrl/Cmd + Alt + Z | Undo a sound, song or mixer edit from any view. Add Shift for redo |
 | Ctrl/Cmd + N / O / S | New, open or save a project |
@@ -120,7 +142,7 @@ Select a note or drum step. The four controls below the editor belong to that st
 
 ## Arrange a song
 
-![A recorded set with nine scenes in the Song editor](docs/images/song.png)
+![A recorded set with ten scenes in the Song editor](docs/images/song.png)
 
 1. Prepare patterns in banks A–D. Press **T** or click **Song**. Each column is a scene. Choose the number of scenes, then click **Pattern** to switch to **Song on**.
 2. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Click the scene number to capture the four editor banks at once. The **Length** row sets 1–8 bars. Recorded scenes show 1–128 sixteenths with an **s** suffix. Shortening a song preserves hidden scenes.
@@ -131,9 +153,12 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 ## Connect a MIDI controller
 
+- Press **T** from the step editor or **MIDI setup** in Keys. Select an input and press **R** to play. Note input is active in Keys only. Velocity zero releases the note. On a synth, the latest note takes priority. **Panic** or **Backspace** outside a text field stops playback. A focused slider uses Backspace to reset.
+- Synth notes range from MIDI 24 to 84. Drum keys follow the printed pad numbers. Kick, snare, clap, closed hat and open hat use 36, 38, 39, 42 and 46. Low, mid and high toms use 41, 45 and 50. Rim, cowbell or ride, and cymbal or crash use 37, 56 and 49. The 808 also uses 75 and 70 for claves and maracas.
+
 - Press **T**, choose an input and select a gain, pan or effect under **Map to**. Press **Learn** and move one knob. Channel and CC number appear next to **Clear**. Reusing the same CC on the same channel moves its assignment. An active automation point takes priority over an effect knob.
 - Choose **Follow clock** to arm MIDI Start, Stop and Continue. Start rewinds and waits for clock. Stop pauses. Continue resumes. A lost clock pauses after about half a second. Send a new Start or Continue to resume. Local **Stop** or **Space** disarms sync and rewinds.
-- **Scan** disconnects the current port and refreshes the list. Mappings travel with the project. Input selection and external sync are session-only. This version receives clock at 24 pulses per quarter and sends no MIDI. Export uses the project's internal BPM.
+- **Scan** disconnects the current port and refreshes the list. Mappings travel with the project. Input selection and external sync are session-only. This version receives clock at 24 pulses per quarter and sends no live MIDI. Export uses the project's internal BPM.
 
 ## Save and export
 
@@ -145,7 +170,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.8 opens 0.3 through 0.7 projects. Saving upgrades to schema 5. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.9 opens 0.3 through 0.8 projects. Saving uses schema 5, shared with 0.8. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

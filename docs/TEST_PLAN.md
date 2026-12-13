@@ -55,3 +55,10 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - The Linux script enters Sound from a kit, selects Acid B, enters an LFO rate in Hz and edits the shared rack. Undo, redo, switch to A, play, save, reopen and compare the project with a second save.
 - Render the previous release demo with the same Linux toolchain at 48 kHz and 24 bits. Compare WAV bytes. Render the new demo through the desktop and compare it with the offline reference. Stems retain layers and exclude master processing.
 - On physical hardware, check changes in level at the three curve transitions, pitch at narrow pulse widths, mono compatibility at full chorus and compressor pumping at short release times. Compare at matched loudness.
+
+## Playing and MIDI recording
+
+- Run the engine suite with uneven buffer sizes at 44.1, 48 and 96 kHz. Check input channel filtering, exact timestamp offsets, late events, queue overflow, stopped audition, mismatched releases and panic. Exercise all four local rates under swing, count-in exclusion, held ties, overdub and whole-pass undo.
+- Check format 0 running status and format 1 multi-track song exchange. Reject truncated files, SMPTE timing, overlong deltas and empty selections. Check carried clips, partial scenes, ties, step shifts and non-default first bars. Compare a reloaded recording's WAV bytes with the original render.
+- The Linux script captures stopped keyboard audition and silence after release. It records a bassline and drum rows, tests two strike velocities, uses undo and redo, saves, exports MIDI, imports on another track and checks the saved steps.
+- For MIDI input, select a virtual source in Song and return to Keys. Send note 63 at velocity 94 on channel 3, release, then play 67 at 118. Remove the source while the second note is held. Confirm the held light clears and the recorded ties stop extending. Save and inspect both pitches and velocities. Repeat on physical hardware and measure latency separately.

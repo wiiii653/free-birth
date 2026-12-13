@@ -34,6 +34,7 @@ private:
     juce::ComboBox length, ports, destinations;
     juce::Array<juce::MidiDeviceInfo> devices;
     std::unique_ptr<juce::MidiInput> input;
+    int checkPort = 0;
     int position = -1, bar = 0, idle = 0;
     bool learning = false, scanned = false;
     int patternBars = 4;

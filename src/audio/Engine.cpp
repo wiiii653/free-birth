@@ -115,7 +115,8 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
             const auto& pattern = acidTrack ? bass[i].pattern : kits[i - 2].lanes[row].pattern;
             const auto step = pattern.get(s.pending, slot).decide(key, s.ordinal, int(i), row);
             s.lanes[row].schedule(step, s.nominal, s.span, first);
-            if (first && acidTrack && s.lanes[row].onset > now) voices[i].release();
+            if (first && acidTrack && s.lanes[row].onset > now && !(player.track == int(i) && player.held >= 0))
+                voices[i].release();
         }
         ++s.ordinal;
         s.preview = s.nominal + s.span - s.span * 12 / 100;
@@ -127,15 +128,16 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     }
     s.next = std::min(s.nominal, s.preview);
     if (acidTrack) {
+        const bool held = player.track == int(i) && player.held >= 0;
         auto& lane = s.lanes[0];
         if (lane.fire(now, s.span, true)) {
             auto step = lane.active;
-            active[i] = step;
+            if (!held) active[i] = step;
             if (lane.hits == 1) updatePatch(i);
             step.slide &= lane.hits == step.ratchets;
-            voices[i].trigger(step);
+            if (!held) voices[i].trigger(step);
         } else if (now >= lane.release) {
-            voices[i].release();
+            if (!held) voices[i].release();
             lane.release = Groove::never;
         }
         s.next = std::min(s.next, lane.next());
@@ -155,7 +157,31 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     return mask;
 }
 
+void Engine::playNote(midi::Player::Event event, Groove::Time now, bool capture) noexcept {
+    const int t = player.track;
+    const int row = midi::rowFor(t, event.note);
+    if (row < 0) return;
+    auto& s = seq[t];
+    const int old = player.held;
+    const bool ready = capture && playingSlot[t] == tracks[t].selected() && timeline.position.load() < 0;
+    player.process(event, ready ? cursor[t] : -1, tracks[t].steps(), s.span, now, s.nominal);
+    if (t < 2) {
+        if (event.velocity) {
+            active[t] = {};
+            voices[t].release();
+            voices[t].setPatch(manual[t]);
+            voices[t].trigger({event.note, event.velocity, 100, true});
+        } else if (old >= 0 && player.held < 0) voices[t].release();
+    } else if (event.velocity) {
+        std::array<Step, drums::rows> hits{};
+        hits[row] = {36, event.velocity, 100, true};
+        kits[t - 2].playHits(hits, 1u << row);
+    }
+}
+
 void Engine::stop() noexcept {
+    player.disarm();
+    player.cancel();
     take.end();
     gestures.store(0);
     midiIn.arm(false);
@@ -178,6 +204,9 @@ void Engine::prepare(int sampleRate) noexcept {
     stop();
     rate = std::clamp(sampleRate, 8000, 768000);
     clock.prepare(rate);
+    player.prepare(rate);
+    audition = false;
+    preroll = 0;
     rack.prepare(rate);
     for (size_t i = 0; i < voices.size(); ++i) {
         voices[i].prepare(rate, bass[i].synth.read());
@@ -249,11 +278,18 @@ bool Engine::follow(midi::Input::State s, int frames) noexcept {
     return pulses != 0;
 }
 
-void Engine::render(float* const* outputs, int channels, int frames, int stem) noexcept {
+void Engine::render(float* const* outputs, int channels, int frames, int stem, std::uint64_t micros) noexcept {
+    if (frames <= 0) return;
     const auto request = command.load();
+    const int oldTrack = player.track;
+    const bool wasHeld = player.held >= 0;
+    if (player.block(micros, frames) && wasHeld && oldTrack >= 0 && oldTrack < 2)
+        voices[oldTrack].release();
     const auto sync = midiIn.read();
     if (generation != (request >> 1)) {
         generation = request >> 1;
+        preroll = 0;
+        player.counting.store(0);
         serial = pulses = budget = windowPulse = 0;
         silence = windowFrames = 0;
         speed = tempo.load() * 50;
@@ -261,6 +297,10 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
         clock.stop();
     }
     const bool running = sync.enabled ? follow(sync, frames) : (request & 1u) != 0;
+    if (sync.enabled && !running && player.held >= 0) {
+        voices[player.track].release();
+        player.release();
+    }
     std::array<Stereo, 4> targets{};
     std::array<float, 4> peaks{};
     std::array<bool, 4> solo{};
@@ -277,7 +317,14 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
         targets[i] = {gain * std::min(1.f, 1 - pan), gain * std::min(1.f, 1 + pan)};
     }
     const float monitorMix = float(testTone.load());
-    if (running && clock.frame() == 0) {
+    const bool pending = std::min(player.due[0], player.due[1]) < frames;
+    const bool preview = !running && !sync.enabled && (pending || player.held >= 0 || player.preview > 0);
+    const bool starting = running && clock.frame() == 0;
+    const bool firstPreview = preview && !audition;
+    audition = preview;
+    if (starting || firstPreview) {
+        if (starting && player.wantsCount()) preroll = 17;
+        player.release();
         resetTracks();
         restartTail = lastSample;
         tailFrames = lastSample == Stereo{} ? 0 : rampLength;
@@ -296,7 +343,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
     clock.setSwing(swing.load());
     const int held = gestures.load();
     rack.block(effects, bpm, held & echo, held & space);
-    const float next = running && !muted.load() ? level.load() : 0.f;
+    if (firstPreview || (starting && preroll)) rack.edge(effects, 0, true);
+    const float next = (running || preview) && !muted.load() ? level.load() : 0.f;
     if (next != target) {
         target = next;
         remaining = rampLength;
@@ -312,9 +360,17 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
             units = int(std::min<std::uint64_t>(budget, speed + catchup));
             budget -= units;
         }
-        if (running) {
-            if (clock.tick(units)) advanceTracks();
-            const auto now = Groove::Time(edge - 1) * Clock::ticks + clock.offset();
+        if (running && clock.tick(units)) {
+            if (preroll) {
+                --preroll;
+                player.counting.store((preroll + 3) / 4);
+            }
+            if (clock.step() % 4 == 0) player.beat(clock.step() / 4, preroll > 0);
+            if (!preroll) advanceTracks();
+            if (edge) player.sustain(Groove::Time(edge - 1) * Clock::ticks + clock.offset(), false);
+        }
+        const auto now = running && edge ? Groove::Time(edge - 1) * Clock::ticks + clock.offset() : 0;
+        if (running && !preroll) {
             std::array<unsigned, 4> fired{};
             for (size_t j = 0; j < tracks.size(); ++j)
                 if (now >= seq[j].next) fired[j] = dispatch(j, now);
@@ -330,10 +386,18 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
                 }
             }
         }
+        while (std::min(player.due[0], player.due[1]) <= i) {
+            const int q = player.due[1] < player.due[0];
+            if (running || preview) playNote(player.next[q], now, running && !preroll);
+            player.pop(q);
+        }
+        if (running && !preroll && (i == frames - 1 || clock.slice() == 6))
+            player.sustain(now, false);
+        if (player.preview > 0) --player.preview;
         if (remaining > 0)
             amplitude = --remaining == 0 ? target : amplitude + delta;
         Stereo value{};
-        if (running || amplitude > 0) {
+        if (running || preview || amplitude > 0) {
             const float stepSize = 1.f / rampLength;
             blend += std::clamp(monitorMix - blend, -stepSize, stepSize);
             Stereo mix{};
@@ -349,6 +413,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem) n
                 }
             }
             if (stem < 0) mix = rack.process(mix);
+            const float click = running ? player.click() : 0;
+            if (click != 0) for (auto& side : mix) side += click;
             const float sine = blend > 0 ? float(std::sin(phase * 2 * std::numbers::pi)) : 0.f;
             phase += increment;
             if (phase >= 1.0)

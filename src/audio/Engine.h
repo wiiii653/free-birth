@@ -5,6 +5,7 @@
 #include "effects/Rack.h"
 #include "sequencer/Live.h"
 #include "midi/Input.h"
+#include "midi/Player.h"
 
 namespace fb {
 static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -36,6 +37,15 @@ public:
     std::atomic<int> gestures{0};
     std::atomic<int> cycle{0};
     midi::Input midiIn;
+    midi::Player player;
+    bool recordNotes(bool count) noexcept {
+        if (midiIn.external() || timeline.read().enabled) return false;
+        auto state = command.load();
+        player.arm(count && !(state & 1u));
+        if (command.compare_exchange_strong(state, state | 1u)) return true;
+        player.disarm();
+        return false;
+    }
     midi::Mapping mapping; // message thread only
     std::atomic<int> clockBpm{0};
     void setTempo(int bpm) noexcept;
@@ -76,7 +86,7 @@ public:
 
     // Only while the device is suspended.
     void prepare(int sampleRate) noexcept;
-    void render(float* const* outputs, int channels, int frames, int stem = -1) noexcept;
+    void render(float* const* outputs, int channels, int frames, int stem = -1, std::uint64_t micros = 0) noexcept;
 
 private:
     std::atomic<unsigned> command{0};
@@ -84,6 +94,9 @@ private:
     std::atomic<float> level{0}, heldPeak{0};
     unsigned generation = 0;
     Clock clock;
+    int preroll = 0;
+    bool audition = false;
+    void playNote(midi::Player::Event, Groove::Time now, bool capture) noexcept;
     std::uint64_t serial = 0, pulses = 0, windowPulse = 0, budget = 0;
     int silence = 0, windowFrames = 0, speed = 6000;
     bool follow(midi::Input::State, int frames) noexcept;

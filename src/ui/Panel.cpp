@@ -129,7 +129,11 @@ Panel::Panel(Device& d) : device(d),
     addButton(settings, {862, 14, 78, 38}, mint);
     addButton(play, {36, 83, 106, 48}, mint);
     addButton(stop, {147, 83, 100, 48}, mint);
-    addButton(monitor, {470, 88, 85, 38}, amber);
+    addButton(monitor, {470, 77, 85, 29}, amber);
+    addButton(keysButton, {470, 108, 85, 32}, mint);
+    keysButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    keysButton.setTooltip("Play notes and record patterns (R)");
+    keysButton.onClick = [this] { showPlaying(!playingView->isVisible()); };
     addButton(mute, {846, 88, 78, 38}, amber);
     mute.setClickingTogglesState(true);
     monitor.setClickingTogglesState(true);
@@ -207,7 +211,9 @@ void Panel::setupTracks() {
 
 void Panel::selectTrack(int i, bool stay) {
     const bool editingSound = sound && sound->isVisible() && i < 2;
-    if (!stay && !editingSound) showEffects(false);
+    const bool playing = playingView && playingView->isVisible();
+    if (playing) playingView->finish();
+    if (!stay && !editingSound && !playing) showEffects(false);
     editor().endDrag();
     if (!isKit())
         selections[track] = selected;
@@ -238,6 +244,7 @@ void Panel::selectTrack(int i, bool stay) {
     syncWorkspace();
     refreshEditor();
     if (editingSound) sound->sync();
+    if (playing) playingView->sync();
 }
 
 void Panel::refreshEditor() {
@@ -394,6 +401,7 @@ void Panel::editStep(Step step) {
 Panel::~Panel() {
     Desktop::getInstance().removeFocusChangeListener(this);
     stopTimer();
+    playingView.reset();
     sound.reset();
     live.reset();
     timelineView.reset();
@@ -446,6 +454,11 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
         return false;
     if (key.getModifiers().isCommandDown() && letter == 'Z') {
+        if (playingView->inTake()) playingView->finish();
+        if (playingView->isVisible() && !key.getModifiers().isAltDown()) {
+            playingView->history(key.getModifiers().isShiftDown());
+            return true;
+        }
         if (sound->isVisible() || timelineView->isVisible() || key.getModifiers().isAltDown()) {
             live->finish();
             timelineView->history(key.getModifiers().isShiftDown());
@@ -471,8 +484,11 @@ bool Panel::keyPressed(const KeyPress& key) {
     }
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
+    if (playingView->isVisible() && playingView->shortcut(int(letter))) return true;
     if (key == KeyPress::spaceKey)
         togglePlayback();
+    else if (letter == 'R' || (key == KeyPress::escapeKey && playingView->isVisible()))
+        showPlaying(!playingView->isVisible());
     else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
         showSound(!sound->isVisible());
     else if (letter == 'L' || (key == KeyPress::escapeKey && live->isVisible()))
@@ -486,7 +502,7 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (live->isVisible()) return live->shortcut(key);
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
-    else if (sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+    else if (playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key == KeyPress::upKey || key == KeyPress::downKey) {
@@ -512,6 +528,11 @@ bool Panel::keyPressed(const KeyPress& key) {
     return true;
 }
 
+bool Panel::keyStateChanged(bool down) {
+    if (!down && playingView && playingView->isVisible()) playingView->checkKeys();
+    return false;
+}
+
 void Panel::showSettings() {
     if (dialog != nullptr) {
         dialog->setVisible(true);
@@ -531,6 +552,7 @@ void Panel::showSettings() {
 }
 
 void Panel::timerCallback() {
+    playingView->poll();
     live->poll();
     timelineView->poll();
     if (sound->isVisible()) sound->poll();
@@ -570,7 +592,9 @@ void Panel::paint(Graphics& g) {
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
-    if (sound->isVisible()) {
+    if (playingView->isVisible()) {
+        label(g, "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps.", 24, 653, 676, 32, 15, dim);
+    } else if (sound->isVisible()) {
         label(g, "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps.", 24, 653, 676, 32, 15, dim);
     } else if (live->isVisible()) {
         label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 676, 32, 15, dim);

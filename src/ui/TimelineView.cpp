@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include <algorithm>
 #include "TimelineView.h"
 
 namespace fb {
@@ -203,6 +204,7 @@ void TimelineView::scan() {
 
 void TimelineView::connect() {
     input.reset();
+    engine.player.cancel();
     if (engine.midiIn.external()) engine.stop();
     engine.midiIn.clear();
     learning = false;
@@ -219,12 +221,25 @@ void TimelineView::connect() {
 }
 
 void TimelineView::handleIncomingMidiMessage(MidiInput*, const MidiMessage& msg) {
+    if (msg.isNoteOnOrOff()) {
+        engine.player.post(msg.getNoteNumber(), msg.isNoteOn() ? msg.getVelocity() : 0,
+                           std::uint64_t(Time::getMillisecondCounterHiRes() * 1000), msg.getChannel());
+        return;
+    }
+    if (msg.isAllNotesOff() || msg.isAllSoundOff()) engine.player.cancel();
     if (msg.isController())
         engine.midiIn.receive(0xb0 + msg.getChannel() - 1, msg.getControllerNumber(), msg.getControllerValue());
     else if (msg.getRawDataSize() == 1) engine.midiIn.receive(msg.getRawData()[0]);
 }
 
 void TimelineView::poll() {
+    if (input && ++checkPort >= 30) {
+        checkPort = 0;
+        const auto id = input->getIdentifier();
+        const auto available = MidiInput::getAvailableDevices();
+        if (std::none_of(available.begin(), available.end(), [&](const auto& port) { return port.identifier == id; }))
+            scan();
+    }
     if (input) {
         auto& in = engine.midiIn;
         const int key = in.lastKey();

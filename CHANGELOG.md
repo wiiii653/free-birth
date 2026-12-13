@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 · Live playing and MIDI recording
+
+- Press R for a two-octave piano and velocity-sensitive drum pads. Play using the computer keyboard, mouse or a MIDI controller.
+- Record into a pattern with a count-in, metronome, adjustable quantization and overdub. Undo a complete pass across drum rows. Panic releases notes and stops playback.
+- Import a section of a MIDI file into the selected bank. Export patterns or a complete song as four MIDI parts with a tempo track.
+- Native projects remain on schema 5. Notes, ties and timing shifts use the existing step fields. The click stays out of exports.
+
 ## 0.8.0 · Sound design and dynamics
 
 - Press V to edit either synth. Add a sine sub, blend a detuned second saw, shape the pulse and modulate cutoff. Four new voice presets keep the current sequence.

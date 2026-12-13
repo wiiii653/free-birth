@@ -14,12 +14,12 @@ public:
         label(title, "Keyboard shortcuts", 24, 16, 390, 34, 23, bright);
         label(version, "FreeBirth " FREEBIRTH_VERSION, 503, 18, 142, 30, 16, mint);
         const char* keys[]{"F6 / Shift + F6", "Tab / Shift + Tab", "Enter", "Arrows / Backspace",
-                           "1 through 4", "[  ]    /    G", "A / S       Z / X", "L / T / F / V", "Space / M",
+                           "1 through 4", "[  ]    /    G", "A / S       Z / X", "L / T / F / V / R", "Space / M",
                            "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E", "Ctrl + plus / minus / 0"};
         const char* actions[]{"Jump between sections, forward or back", "Move through individual controls",
                               "Press a button or type a slider value", "Adjust a slider or reset it to default",
                               "Select a track. Up and Down change drum rows", "Select a step or toggle its note or hit",
-                              "Accent / synth slide, lower or raise synth note", "Live, Song, FX or Sound. Esc returns to steps",
+                              "Accent / synth slide, lower or raise synth note", "Live, Song, FX, Sound or Keys. Esc for steps",
                               "Play or stop  /  mute or unmute", "Undo in this view. Add Shift to redo",
                               "Undo song, sound and mix edits from any view", "New, open, save or export a WAV",
                               "Enlarge, shrink or restore the window"};
@@ -130,7 +130,8 @@ void Panel::jump(bool backwards) {
             else stop.grabKeyboardFocus();
             break;
         case 1:
-            if (live->isVisible()) live->focusEditor();
+            if (playingView->isVisible()) playingView->focusEditor();
+            else if (live->isVisible()) live->focusEditor();
             else if (sound->isVisible()) sound->focusEditor();
             else if (timelineView->isVisible()) timelineView->focusEditor();
             else if (performance->isVisible()) performance->focusEditor();
