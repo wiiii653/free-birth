@@ -11,6 +11,10 @@ public:
     void stop() noexcept;
     // Call once per frame. True marks the first sample of a new step.
     bool tick() noexcept;
+    // After tick(), phase includes the increment for the next frame.
+    bool pastGate(int percent) const noexcept {
+        return (phase - tempo) * 100 >= threshold * percent;
+    }
     int step() const noexcept { return index; }
     std::uint64_t frame() const noexcept { return position; }
 

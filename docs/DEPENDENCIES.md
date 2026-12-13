@@ -1,10 +1,14 @@
-# Dependency register (TASK-001)
+# Dependency register
 
-Recorded before integration. CMake verifies archive SHA-256 values. No runtime downloads.
+CMake verifies archive SHA-256 values. No runtime downloads.
 
 | Component | Pin | License and distribution checklist |
 | --- | --- | --- |
-| [JUCE](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md) | 8.0.6, 51a8a6d7aeae7326956d747737ccf1575e61e209 | AGPLv3 route for local development. Before distribution include license, copyright and change notices, provide corresponding source and build scripts under compatible terms and address any network source obligations, or obtain appropriate commercial terms. Retain applicable bundled notices including JPEG, PNG, zlib, HarfBuzz and SheenBidi. See upstream manifest. |
+| [JUCE](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md) | 8.0.6, 51a8a6d7aeae7326956d747737ccf1575e61e209 | AGPLv3 or JUCE commercial terms. See [notice](../NOTICE.md). Before distribution include license, copyright and change notices, provide corresponding source and build scripts under compatible terms and address any network source obligations, or obtain appropriate commercial terms. Retain applicable bundled notices including JPEG, PNG, zlib, HarfBuzz and SheenBidi. See upstream manifest. |
 | [doctest](https://github.com/doctest/doctest/blob/v2.4.11/LICENSE.txt) | 2.4.11, ae7a13539fb71f270b87eb2e874fbac80bc8dda2 | MIT, tests only. Include upstream copyright and permission notice with copies. |
 
 Use host SDKs/system libraries (Linux ALSA, X11, fontconfig, FreeType) from the OS. No SDK, fonts or samples redistributed. Audit actual linked and bundled components before shipping. No commercial license assumed.
+
+## Build and verification tools
+
+CI uses [actions/checkout 6.0.2](https://github.com/actions/checkout/blob/v6.0.2/LICENSE), MIT, pinned to de0fac2e4500dabe0009e67214ff5f5447ce83dd. Retain its copyright and license if redistributing the action. It is not linked or bundled. Runner images and host packages are environment inputs. Optional smoke test utilities are listed in [the test plan](TEST_PLAN.md) and installed by the tester.

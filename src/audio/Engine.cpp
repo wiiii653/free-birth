@@ -20,8 +20,12 @@ void Engine::setGain(int db) noexcept {
 
 void Engine::prepare(int sampleRate) noexcept {
     stop();
-    const int rate = std::clamp(sampleRate, 8000, 768000);
+    rate = std::clamp(sampleRate, 8000, 768000);
     clock.prepare(rate);
+    voice.prepare(rate, synth.read());
+    active = {};
+    lastSample = restartTail = 0;
+    tailFrames = 0;
     phase = 0;
     increment = 440.0 / rate;
     rampLength = (rate + 100) / 200;
@@ -38,8 +42,18 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
         generation = request >> 1;
         clock.stop();
     }
+    const auto patch = synth.read();
+    const float monitorMix = float(testTone.load());
+    if (running && clock.frame() == 0) {
+        voice.prepare(rate, patch);
+        restartTail = lastSample;
+        tailFrames = lastSample == 0 ? 0 : rampLength;
+        blend = monitorMix;
+        phase = 0;
+    }
     if (running)
         clock.play();
+    voice.setPatch(patch);
     clock.setTempo(tempo.load());
     const float next = running && !muted.load() ? level.load() : 0.f;
     if (next != target) {
@@ -50,18 +64,32 @@ void Engine::render(float* const* outputs, int channels, int frames) noexcept {
 
     float peakValue = 0;
     for (int i = 0; i < frames; ++i) {
-        clock.tick();
+        if (clock.tick()) {
+            active = pattern.get(clock.step());
+            voice.trigger(active);
+        }
+        if (running && active.enabled && !active.slide && clock.pastGate(active.gate)) {
+            voice.release();
+            active.enabled = false;
+        }
         if (remaining > 0)
             amplitude = --remaining == 0 ? target : amplitude + delta;
         float value = 0;
-        if (amplitude > 0) {
-            value = amplitude * static_cast<float>(std::sin(phase * 2 * std::numbers::pi));
+        if (running || amplitude > 0) {
+            const float stepSize = 1.f / rampLength;
+            blend += std::clamp(monitorMix - blend, -stepSize, stepSize);
+            const float acidSample = voice.next();
+            const float sine = blend > 0 ? float(std::sin(phase * 2 * std::numbers::pi)) : 0.f;
             phase += increment;
             if (phase >= 1.0)
                 phase -= 1.0;
+            value = amplitude * std::lerp(acidSample, sine, blend);
+            if (tailFrames > 0)
+                value = std::lerp(value, restartTail, float(--tailFrames) / rampLength);
         } else {
-            phase = 0;
+            tailFrames = 0;
         }
+        lastSample = value;
         peakValue = std::max(peakValue, std::abs(value));
         for (int ch = 0; ch < channels; ++ch)
             if (outputs[ch] != nullptr)
