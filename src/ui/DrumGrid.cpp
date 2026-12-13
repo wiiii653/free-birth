@@ -26,14 +26,14 @@ DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
         for (int j = 0; j < Clock::steps; ++j) {
             auto& cell = cells[i][j];
             add(cell, {xAt(j), yAt(i), 46, 24}, mint);
-            cell.setTitle(name.getButtonText() + " step " + String(j + 1));
+            cell.setTitle(name.getButtonText() + " step " + String(page() * Clock::steps + j + 1));
             cell.setTooltip(cell.getTitle() + " - click to toggle, Shift-click to accent.");
             cell.setColour(TextButton::buttonColourId, j % 4 == 0 ? Colour{0xff404650} : Colour{0xff2e323a});
             cell.onClick = [this, i, j] {
                 if (velocity.isMouseButtonDown()) return;
                 editor().endDrag();
                 row = i;
-                step = j;
+                step = page() * Clock::steps + j;
                 toggle(ModifierKeys::getCurrentModifiers().isShiftDown());
             };
         }
@@ -81,7 +81,7 @@ void DrumGrid::setPosition(int position, int steps) {
         length = steps;
         for (int i = 0; i < kit.size(); ++i)
             for (int j = 0; j < Clock::steps; ++j)
-                cells[i][j].setAlpha(j < length ? 1.f : 0.4f);
+                cells[i][j].setAlpha(page() * Clock::steps + j < length ? 1.f : 0.4f);
     }
     if (cursor != position) {
         cursor = position;
@@ -90,7 +90,7 @@ void DrumGrid::setPosition(int position, int steps) {
 }
 
 void DrumGrid::moveStep(int offset) {
-    select(row, (step + offset + Clock::steps) % Clock::steps);
+    select(row, (step + offset + Pattern::capacity) % Pattern::capacity);
 }
 
 void DrumGrid::toggle(bool emphasis) {
@@ -118,11 +118,22 @@ void DrumGrid::updateTone() {
                             reverse.getToggleState()});
 }
 
+void DrumGrid::reset() {
+    for (auto& h : history)
+        if (h) h->reset();
+    row = step = 0;
+    cursor = -1;
+}
+
 void DrumGrid::refresh() {
     for (int i = 0; i < kit.size(); ++i) {
         names[i].setToggleState(i == row, dontSendNotification);
         for (int j = 0; j < Clock::steps; ++j) {
-            const auto data = kit.lanes[i].pattern.get(j);
+            const int index = page() * Clock::steps + j;
+            const auto data = kit.lanes[i].pattern.get(index);
+            cells[i][j].setTitle(names[i].getButtonText() + " step " + String(index + 1));
+            cells[i][j].setTooltip(cells[i][j].getTitle() + " - click to toggle, Shift-click to accent.");
+            cells[i][j].setAlpha(index < length ? 1.f : 0.4f);
             cells[i][j].setToggleState(data.enabled, dontSendNotification);
             cells[i][j].setColour(TextButton::buttonOnColourId, data.accent ? amber : mint);
         }
@@ -147,15 +158,15 @@ void DrumGrid::paint(Graphics& g) {
     g.setFont(FontOptions(15.f, Font::bold));
     for (int j = 0; j < Clock::steps; ++j) {
         const int x = xAt(j);
-        if (j == cursor) {
+        if (page() * Clock::steps + j == cursor) {
             g.setColour(amber);
             g.fillRoundedRectangle(float(x + 2), 0, 42, 21, 4);
         }
-        g.setColour(j == cursor ? dark : j < length ? dim : dim.darker());
-        g.drawText(String(j + 1).paddedLeft('0', 2), x, 0, 46, 21, Justification::centred);
+        g.setColour(page() * Clock::steps + j == cursor ? dark : page() * Clock::steps + j < length ? dim : dim.darker());
+        g.drawText(String(page() * Clock::steps + j + 1).paddedLeft('0', 2), x, 0, 46, 21, Justification::centred);
     }
     g.setColour(Colours::white);
-    g.drawRoundedRectangle(float(xAt(step)), float(yAt(row)), 46, 24, 6, 1);
+    g.drawRoundedRectangle(float(xAt(step % Clock::steps)), float(yAt(row)), 46, 24, 6, 1);
     g.setColour(Colour{0xff404650});
     g.drawHorizontalLine(353, 16, 904);
     g.setColour(dim);

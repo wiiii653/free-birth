@@ -4,13 +4,15 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.2.0** opens on a four-track loop with two acid synths and two drum machines. Shape the sound and edit all 16 steps while the pattern loops. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.3.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, save a project and export a stereo WAV. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.2.0](https://github.com/wiiii653/free-birth/releases/tag/0.2.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.3.0](https://github.com/wiiii653/free-birth/releases/tag/0.3.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
+
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.3.0/FreeBirth-0.3.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.3.0/FreeBirth-0.3.0-Demo.rbnext)
 
 ![FreeBirth playing a pattern with Acid A, the synth controls and the 16-step editor](docs/images/freebirth.png)
 
@@ -32,23 +34,38 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.2.0** opens on
 | Z / X | On synths, lower or raise pitch by a semitone |
 | Ctrl/Cmd + Z | Undo a pattern edit |
 | Ctrl/Cmd + Shift + Z | Redo a pattern edit |
+| Ctrl/Cmd + N / O / S | New, open or save a project |
+| Ctrl/Cmd + Shift + S | Save as |
+| Ctrl/Cmd + E | Export WAV or cancel a running render |
 | G | Toggle the selected step on or off |
 | A / S | Toggle accent or synth slide |
 
-Use **Clear** to start with 16 rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
+Use **Clear** to start with rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
 Drag controls, click values to type or double-click the control to reset. **440 Hz** temporarily replaces the mix with a reference tone. The separate JUCE device test button bypasses the app's mute and gain.
 
 ## Program a beat
 
-![Kit 909 with a ride selected and reverse enabled](docs/images/kit.png)
+![Kit 909 with the ride selected and the stereo mixer visible](docs/images/kit.png)
 
 - Select a track at the top. Each **M** mutes its track while playback advances. The transport's **Mute** silences all four.
 - Click a drum cell to add or remove a hit. Shift-click to accent it. Choose a row by name and use **[** and **]** to select a step without toggling it.
 - Velocity belongs to a hit. Pitch, decay and level apply to the selected drum from its next hit. The 909 hats, ride and crash also support trim and reverse of their built-in, originally synthesized samples.
 - Set **Length** independently for each track. Try 13 steps on Acid B against a 16-step kit. Shortening a pattern preserves the dimmed steps.
 
-**Edits last for the current session.** Project files, a full mixer and WAV export are planned for M3. See the [milestone status](IMPLEMENTATION_STATUS.md).
+## Make a variation
+
+Choose **Copy** on Acid A, select bank **B**, then **Paste**. Press **Double** and select **17–32** to edit the second half. Each instrument has four slots, A–D. Switching slots starts the new pattern on the next sixteenth. Page buttons change only the view. Double repeats the current loop over the following steps and extends its length, up to 64.
+
+Copy includes length and every row, including inactive steps. Paste works between synths or within the same kit. Undo restores step edits per row and bank. Length and sound changes stay in place. **Load preset** changes the selected instrument's sound while keeping its patterns.
+
+## Save and export
+
+1. Set each track's gain and pan. **S** solos one or more tracks. **M** always silences its track. Check the master level before exporting.
+2. **Save** creates a [FreeBirth project](docs/PROJECT_SCHEMA.md) with the tempo, sounds, bank selections, patterns and mix. An asterisk marks changes. The previous save is available as a `.rbnext.bak` file through **Open**. **New** starts with empty patterns.
+3. Choose 44.1, 48 or 96 kHz, a resolution and a duration in 4/4 bars. **Export WAV** writes the current mix starting at step one, including mutes and solos. The monitor tone is excluded. Export runs offline, so you can keep editing. The last 5 ms fade out and the file keeps your master gain.
+
+See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 
 ## Build from source
 

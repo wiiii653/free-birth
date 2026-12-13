@@ -3,14 +3,14 @@
 #include <deque>
 
 namespace fb {
-// Message thread only. History is local to the 16-step editor.
+// Message thread only. History is local to the active slot.
 class PatternEditor {
 public:
     explicit PatternEditor(Pattern& data) : pattern(data) {}
     void beginDrag() { dragging = true; grouped = false; }
     void endDrag() { dragging = grouped = false; }
     void edit(int index, Step step) {
-        if (index < 0 || index >= Clock::steps || pattern.get(index) == step)
+        if (index < 0 || index >= Pattern::capacity || pattern.get(index) == step)
             return;
         if (!grouped || dragIndex != index) {
             remember();
@@ -19,36 +19,45 @@ public:
         }
         pattern.set(index, step);
     }
+    void reset() {
+        endDrag();
+        for (auto& h : undoStack) h.clear();
+        for (auto& h : redoStack) h.clear();
+    }
+    void paste(const Pattern::Steps& steps) { replace(steps); }
+    Pattern::Steps copy() const { return snapshot(pattern); }
     void clear() { replace({}); }
     void restore() { replace(pattern.starter()); }
-    bool canUndo() const { return !past.empty(); }
-    bool canRedo() const { return !future.empty(); }
-    void undo() { move(past, future); }
-    void redo() { move(future, past); }
+    bool canUndo() { return !past().empty(); }
+    bool canRedo() { return !future().empty(); }
+    void undo() { move(past(), future()); }
+    void redo() { move(future(), past()); }
 
 private:
-    using Snapshot = std::array<Step, Clock::steps>;
+    using Snapshot = std::array<Step, Pattern::capacity>;
     using History = std::deque<Snapshot>;
     Pattern& pattern;
-    History past, future;
+    std::array<History, Pattern::slots> undoStack, redoStack;
+    History& past() { return undoStack[pattern.editing]; }
+    History& future() { return redoStack[pattern.editing]; }
     bool dragging = false, grouped = false;
     int dragIndex = -1;
 
     static Snapshot snapshot(const Pattern& data) {
         Snapshot result;
-        for (int i = 0; i < Clock::steps; ++i)
+        for (int i = 0; i < Pattern::capacity; ++i)
             result[i] = data.get(i);
         return result;
     }
     void apply(const Snapshot& data) {
-        for (int i = 0; i < Clock::steps; ++i)
+        for (int i = 0; i < Pattern::capacity; ++i)
             pattern.set(i, data[i]);
     }
     void remember() {
-        if (past.size() == 128)
-            past.pop_front();
-        past.push_back(snapshot(pattern));
-        future.clear();
+        if (past().size() == 128)
+            past().pop_front();
+        past().push_back(snapshot(pattern));
+        future().clear();
     }
     void replace(const Snapshot& data) {
         endDrag();

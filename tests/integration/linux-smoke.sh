@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 40 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 75 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -23,6 +23,7 @@ cat > "$tmp/alsa.conf" <<END
 pcm.!default { type pulse device "$sink" hint { show on description "Test Output" } }
 seq.default { type hw }
 END
+launch() {
 ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" &
 pid=$!
 win=$(xdotool search --sync --onlyvisible --name '^FreeBirth$' | head -1)
@@ -38,6 +39,8 @@ routes = [s['sink'] for s in inputs if s['properties'].get('application.process.
 if routes != [index]:
     sys.exit('Could not verify an isolated audio route')
 PY
+}
+launch
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/audio.raw" &
 rec=$!
 click() { xdotool mousemove --window "$win" "$1" "$2" click 1; }
@@ -108,6 +111,73 @@ setup=$(xdotool search --sync --onlyvisible --name '^Audio setup$' | head -1)
 sleep 0.4
 xdotool windowfocus "$setup" key Escape
 sleep 0.4
+choose_file() {
+    local dialog
+    dialog=$(xdotool search --onlyvisible --sync --name "^$1$" | head -1)
+    sleep 0.4
+    xdotool windowfocus "$dialog" mousemove --window "$dialog" 263 435 click 1 key ctrl+a
+    xdotool type --delay 8 "$2"
+    xdotool key Return
+    sleep 0.3
+    if xdotool search --onlyvisible --name "^$1$" > /dev/null; then
+        xdotool mousemove --window "$dialog" 544 474 click 1
+    fi
+    sleep 0.8
+}
+# Copy Acid A into bank B, double the length, edit step 17 and pan left.
+click 262 35
+click 1003 309
+click 1096 224
+click 1087 310
+click 1176 307
+click 1063 262
+click 138 475
+click 1131 435
+click 1113 55
+choose_file 'Save project' "$tmp/beat.rbnext"
+test -s "$tmp/beat.rbnext"
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+launch
+click 1054 55
+choose_file 'Open project' "$tmp/beat.rbnext"
+parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/reopened.raw" &
+rec=$!
+sleep 0.4
+click 95 108
+sleep 0.8
+click 202 108
+sleep 0.3
+kill "$rec"
+wait "$rec" || true
+rec=
+click 1144 122
+choose_file 'Export WAV' "$tmp/beat.wav"
+for i in {1..100}; do
+    if [[ -s "$tmp/beat.wav" ]]; then break; fi
+    sleep 0.1
+done
+python3 - "$tmp" <<'PY'
+import json, sys, wave
+from pathlib import Path
+from array import array
+folder = Path(sys.argv[1])
+p = json.loads((folder/'beat.rbnext').read_bytes())
+track = p['patterns'][0]
+assert p['transport']['bpm'] == 150 and track['selected'] == 1
+bank = track['banks'][1]
+assert bank['length'] == 32 and not bank['lanes'][0][16][3]
+assert p['mixer']['tracks'][0]['pan'] < 0
+audio = array('f', (folder/'reopened.raw').read_bytes())
+assert max(map(abs, audio)) > 0.003 and audio[::2] != audio[1::2]
+with wave.open(str(folder/'beat.wav')) as w:
+    assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (48000, 2, 3)
+    assert w.getnframes() == 307200
+    data = w.readframes(w.getnframes())
+    assert len(data) == 307200 * 6 and data[2::6] != data[5::6]
+    print('Reopened stereo project and exported', w.getnframes(), 'frames')
+PY
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=
