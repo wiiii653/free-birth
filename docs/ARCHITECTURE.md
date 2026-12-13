@@ -73,3 +73,5 @@ Project replacement removes the application callback under JUCE's audio callback
 [ADR 018](ADR/018-portable-routing.md) extends the same parser and atomic writer to portable routing files. The message thread stages a bounded merge, previews the proposed names and appends the approved rows without changing the engine. A separate Recall applies the selected route.
 
 [ADR 019](ADR/019-selective-import.md) separates the file preview from the import selection. The message thread retains one bit per proposed addition across pages. Only the checked rows are appended, in file order, after a second capacity check.
+
+[ADR 020](ADR/020-dual-output.md) adds an optional second destination downstream of the MIDI queue. A single worker routes note messages by wire channel and transport by clock destination. The message thread joins that worker before changing either endpoint or its destination map. The old ledger flushes through the old map. No extra audio-thread publishing or saved routing fields.

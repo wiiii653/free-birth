@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include "midi/Split.h"
 #include <doctest/doctest.h>
 #include <vector>
 
@@ -470,4 +471,100 @@ TEST_CASE("Sub-200 microsecond blocks retain fractional MIDI drift correction") 
     CHECK(event.micros == 4000 + 8333 + 42);
     port.block(port.epoch(),0,0,8,1,true,{1,1});
     CHECK_FALSE(port.enabled());
+}
+
+TEST_CASE("Two MIDI outputs follow tracks across channel swaps and choose clock separately") {
+    midi::Routing routes;
+    routes.assign(0,16);
+    routes.assign(2,2);
+    const midi::PortMap single;
+    for (unsigned tracks = 0; tracks <= 15; ++tracks) {
+        for (unsigned clock = 1; clock <= 3; ++clock) {
+            midi::Split split{tracks,clock};
+            REQUIRE(split.valid());
+            midi::PortMap map(routes,split);
+            for (int i = 0; i < 4; ++i)
+                for (int status : {0x80,0x90}) {
+                    Msg msg{status+routes.channel(i)-1,45,92};
+                    CHECK(map.destinations(msg) == ((tracks & (1u<<i)) ? 2u : 1u));
+                    CHECK(single.destinations(msg) == 1);
+                }
+            for (int status : {0xfa,0xf8,0xfc}) {
+                CHECK(map.destinations({status}) == clock);
+                CHECK(single.destinations({status}) == 1);
+            }
+        }
+    }
+    CHECK_FALSE((midi::Split{16,1}.valid()));
+    CHECK_FALSE((midi::Split{0,0}.valid()));
+    CHECK_FALSE((midi::Split{0,4}.valid()));
+}
+
+TEST_CASE("Split MIDI flushes delivered notes on the old ports before a new map takes over") {
+    Out output;
+    midi::Routing routing;
+    routing.setOffset(100);
+    output.route(Out::all|Out::clockBit,routing);
+    midi::PortMap map(routing,{12,3});
+    midi::Sender sender;
+    std::vector<Msg> a,b;
+    auto deliver = [&](Msg m) {
+        if (map.destinations(m)&1) a.push_back(m);
+        if (map.destinations(m)&2) b.push_back(m);
+    };
+    auto play = [&] {
+        output.block(output.epoch(),0,48000,480,15,true,{1,1});
+        output.frame(0,120,false);
+        output.synth(0,0,{55,98,100,true});
+        output.drum(2,drums::kick,101);
+        output.frame(120,120,false);
+        output.drum(3,drums::snare,107);
+        sender.pump(output,110000,deliver);
+    };
+    play();
+    routing.assign(0,10);
+    output.route(0,{});
+    sender.flush(deliver);
+    CHECK(a == std::vector<Msg>{{0xfa},{0xf8},{0x90,55,98},{0xfc},{0x80,55}});
+    CHECK(b == std::vector<Msg>{{0xfa},{0xf8},{0x99,36,101},{0xfc},{0x89,36}});
+    a.clear();
+    b.clear();
+    map = midi::PortMap(routing,{12,2});
+    output.route(Out::all|Out::clockBit,routing);
+    play();
+    output.cancel();
+    sender.pump(output,~Time{},deliver);
+    CHECK(a == std::vector<Msg>{{0x99,55,98},{0x89,55}});
+    CHECK(b == std::vector<Msg>{{0xfa},{0xf8},{0x90,36,101},{0xfc},{0x80,36}});
+    a.clear();
+    b.clear();
+    output.route(Out::all,routing);
+    play();
+    for (unsigned i = 0; i < Out::capacity; ++i) output.drum(2,0,110);
+    REQUIRE(output.overloaded());
+    sender.pump(output,~Time{},deliver);
+    CHECK(a == std::vector<Msg>{{0x99,55,98},{0x89,55}});
+    CHECK(b == std::vector<Msg>{{0x90,36,101},{0x80,36}});
+}
+
+TEST_CASE("A swap within one output releases the old wire channel without restarting the sender") {
+    Out output;
+    midi::Routing routing;
+    const midi::PortMap original(routing,{3,1});
+    output.route(1,routing);
+    output.block(output.epoch(),0,48000,480,15,true,{1,1});
+    output.synth(0,0,{55,98,100,true});
+    Receiver r;
+    r.read(output);
+    routing.assign(0,2);
+    const midi::PortMap changed(routing,{3,1});
+    CHECK(original == changed);
+    output.route(1,routing);
+    output.block(output.epoch(),10000,48000,480,15,true,{1,1});
+    output.synth(0,0,{55,98,100,true});
+    r.read(output);
+    output.cancel();
+    r.read(output);
+    CHECK(r.messages == std::vector<Msg>{{0x90,55,98},{0x80,55},{0x91,55,98},{0x81,55}});
+    for (auto msg : r.messages) CHECK(changed.destinations(msg) == 2);
 }

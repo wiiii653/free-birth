@@ -970,4 +970,8 @@ PY
     "$tmp/close-window" "$win"
     wait "$pid"
     pid=
+    kill "$receiver"
+    wait "$receiver" || true
+    trap cleanup EXIT
+    source "$(dirname "$0")/midi-split.sh"
 fi

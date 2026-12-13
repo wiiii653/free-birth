@@ -2,11 +2,12 @@
 #include <alsa/asoundlib.h>
 #include <stdio.h>
 #include <time.h>
-int main(void) {
+int main(int argc, char **argv) {
+    const char *name = argc > 1 ? argv[1] : "FreeBirth capture";
     snd_seq_t *seq = NULL;
     if (snd_seq_open(&seq, "default", SND_SEQ_OPEN_INPUT, 0) < 0) return 1;
-    snd_seq_set_client_name(seq, "FreeBirth capture");
-    int port = snd_seq_create_simple_port(seq, "FreeBirth capture",
+    snd_seq_set_client_name(seq, name);
+    int port = snd_seq_create_simple_port(seq, name,
         SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE, SND_SEQ_PORT_TYPE_APPLICATION);
     if (port < 0) return 2;
     setbuf(stdout, NULL);

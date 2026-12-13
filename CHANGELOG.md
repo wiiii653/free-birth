@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 · Dual MIDI outputs
+
+- Route each part to one of two MIDI devices. Send clock to either or both with the same offset.
+- See output numbers on the Song track buttons. Keep the split across channel swaps and preset recall. Disconnecting disarms Clock.
+- Try Copper Sky and After Hours in the demo pack.
+
 ## 0.17.0 · Selective MIDI preset import
 
 - Choose individual setups from a routing file. Review five at a time beside the current routing. Checkboxes keep their state when you change pages.
