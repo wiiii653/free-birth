@@ -186,8 +186,8 @@ assert p['transport']['bpm'] == 150 and track['selected'] == 1
 bank = track['banks'][1]
 assert bank['length'] == 32 and not bank['lanes'][0][16][3]
 assert p['mixer']['tracks'][0]['pan'] < 0
-assert p['schemaVersion'] == 3 and p['transport']['swing'] > 50
-chance, count, a, b = bank['lanes'][0][17][6:]
+assert p['schemaVersion'] == 4 and p['transport']['swing'] > 50
+chance, count, a, b = bank['lanes'][0][17][6:10]
 assert 0 < chance < 100 and count == 4 and a > 0 and b > 0, (chance, count, a, b)
 delay, low = p['automation'][4], p['automation'][1]
 assert delay[0] > 0 and delay[1] > 0 and delay[4] > 0 and delay.count(-99) == 13, delay
@@ -294,7 +294,7 @@ song = json.loads((folder / 'song.rbnext').read_bytes())['song']
 assert song['enabled'] and song['length'] == 4
 assert song['scenes'][0]['clips'] == [0,4,0,0]
 assert song['scenes'][1]['clips'] == [0,0,4,0]
-assert song['scenes'][3] == {'clips':[1,0,0,0], 'bars':2}
+assert song['scenes'][3] == {'clips':[1,0,0,0], 'bars':2,'steps':0,'carry':False}
 stems = list((folder / 'song.stems').glob('*.wav'))
 assert len(stems) == 4
 for stem in stems:
@@ -357,6 +357,65 @@ d=json.load(open(sys.argv[1]))
 assert d['transport']['bpm']==145
 assert d['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True,True]
 print('Keyboard tempo, drum navigation, accent and scaled workspace passed')
+PY
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+# Record two actual bank transitions. A cancelled edit must leave the nudge and pin intact.
+launch
+xdotool windowfocus "$win" key l
+sleep .35
+click 469 542
+xdotool key bracketright
+click 389 544
+xdotool key ctrl+a minus 1 0 Return
+sleep .3
+click 781 543
+sleep .2
+xdotool key ctrl+z
+sleep .3
+click 839 185
+sleep .35
+xdotool key 2 b
+sleep .2
+xdotool mousemove --window "$win" 400 470 mousedown 1
+sleep .35
+xdotool mouseup 1
+sleep 1.5
+click 185 307
+sleep 2.2
+click 208 103
+sleep .4
+xdotool key t
+sleep .4
+xdotool key ctrl+s
+choose_file 'Save project' "$tmp/live.rbnext"
+xdotool key ctrl+o
+choose_file 'Open project' "$tmp/live.rbnext"
+xdotool key space
+sleep .45
+xdotool key space
+sleep .3
+xdotool key ctrl+e
+choose_file 'Export WAV' "$tmp/live.wav"
+for i in {1..100}; do [[ -s "$tmp/live.wav" ]] && break; sleep .1; done
+python3 - "$tmp" <<'PY'
+import json,sys,wave
+from pathlib import Path
+folder=Path(sys.argv[1])
+d=json.loads((folder/'live.rbnext').read_bytes())
+song=d['song']
+assert song['enabled'] and song['length']==3, song
+scenes=song['scenes'][:3]
+assert [s['clips'][1] for s in scenes]==[0,1,0]
+assert [s['steps'] for s in scenes[:2]]==[16,16]
+assert [s['carry'] for s in scenes]==[False,True,True]
+row=d['patterns'][0]['banks'][0]['lanes'][0]
+assert row[0][11] and row[1][10]==-10
+with wave.open(str(folder/'live.wav')) as w:
+    assert w.getnframes()==sum(s['steps'] for s in scenes)*6000
+    print('Recorded, reopened and rendered three scenes,', w.getnframes(), 'frames')
 PY
 "$tmp/close-window" "$win"
 wait "$pid"

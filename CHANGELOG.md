@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 · Live performance and groove
+
+- Press L for 16 launch pads with playable startup variations, four launch boundaries and visible pending changes.
+- Record launches into an editable song. Recorded scene changes preserve the phase of unchanged tracks. WAV and stem export include partial bars.
+- Set independent track resolutions and shift individual hits early or late. Protect important steps, mutate one row or bassline and undo the result.
+- Hold a tom fill, snare roll, echo or reverb without changing saved settings.
+- Open project schemas 1–3 and save schema 4. Use Save as to preserve an older copy.
+
 ## 0.6.0 · Desktop release checks
 
 - Resize the workspace, jump between sections with F6 and edit or reset a focused slider from the keyboard.

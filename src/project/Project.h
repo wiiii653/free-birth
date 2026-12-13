@@ -11,7 +11,7 @@ struct Bank {
 };
 
 struct Channel {
-    int selected = 0, gain = 0, pan = 0;
+    int selected = 0, gain = 0, pan = 0, resolution = 0;
     bool mute = false, solo = false;
     std::array<Bank, Pattern::slots> banks;
     bool operator==(const Channel&) const = default;
@@ -35,5 +35,6 @@ struct Project {
     void save(const std::filesystem::path&) const;
 };
 
+void loadLaunchBanks(Engine&);
 void preset(Engine&, int track, int index);
 }

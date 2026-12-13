@@ -15,3 +15,11 @@ Both locks use a normalized percentage x. Lock A sets acid cutoff to 40 × 250^(
 ## Effect automation
 
 The master has eight independent lanes with 16 positions indexed by the shared bar. At each swung edge latch a value or the manual sentinel. That target holds until the next edge, with roughly 5 ms exponential smoothing per sample. Manual knob changes update unautomated targets at the next block. The first point takes effect immediately on restart. A lane edit does not move its knob. The rack has its own 128-edit history for points and lane clears. Bypass, delay time, swing, seed and manual knobs are outside automation history. Step locks and effect automation address separate parameters.
+
+## Local timing in 0.7
+
+The shared swung clock remains authoritative. Its instantaneous position is the sixteenth ordinal times 28,800 plus the floor of 28,800 times the elapsed fraction of that sixteenth. The remainder stays in the transport. Each track counts local spans of 28,800 (sixteenth), 57,600 (eighth), 19,200 (sixteenth triplet) or 14,400 (thirty-second) ticks. All follow swing. An edited resolution restarts that track on the next global edge. A fresh clip or transport starts at local step one.
+
+The engine reads a column 12% of its local interval early. Each lane shifts the group by a signed integer percentage from −12 to +12. The cursor follows the nominal edge. The first step cannot precede a launch. Notes already anticipated by an outgoing bank can sound before the change. On the switch, discard its remaining scheduled hits. An edit after preview takes effect on a later pass. One probability draw covers the group. The counter starts at the launch's global sixteenth and advances once per local step.
+
+Ratchets use equal subdivisions of the local span from the shifted onset. At maximum late shift the fourth hit falls at 87%, before the earliest next onset at 88%. A new hit takes precedence over a coincident release. The final hit may slide. Stereo and stem exports round up to the first frame after the song's full duration, including an odd final swung sixteenth. See [ADR 009](ADR/009-live.md) for recording and launches.

@@ -9,8 +9,10 @@ struct Step {
     int note = 36, velocity = 100, gate = 60;
     bool enabled = false, accent = false, slide = false;
     int probability = 100, ratchets = 1, lockA = -1, lockB = -1;
+    int shift = 0; // signed percent of a local step
+    bool protect = false;
     bool customized() const noexcept {
-        return probability < 100 || ratchets > 1 || lockA >= 0 || lockB >= 0;
+        return shift || protect || probability < 100 || ratchets > 1 || lockA >= 0 || lockB >= 0;
     }
     bool fires(int slice) const noexcept { return enabled && slice * ratchets % 12 == 0; }
     Step decide(unsigned seed, std::uint64_t edge, int track, int row) const noexcept {
@@ -72,7 +74,8 @@ public:
             | (Word(std::clamp(s.probability, 0, 100)) << 27)
             | (Word(std::clamp(s.ratchets, 1, 4) - 1) << 34)
             | (Word(std::clamp(s.lockA, -1, 100) + 1) << 36)
-            | (Word(std::clamp(s.lockB, -1, 100) + 1) << 43);
+            | (Word(std::clamp(s.lockB, -1, 100) + 1) << 43)
+            | (Word(std::clamp(s.shift, -12, 12) + 12) << 50) | (Word(s.protect) << 55);
     }
 
     Step get(int i) const noexcept { return get(i, editing); }
@@ -86,7 +89,7 @@ public:
         return {int(w & 255), int(w >> 8 & 255), int(w >> 16 & 255),
                 bool(w & (1u << 24)), bool(w & (1u << 25)), bool(w & (1u << 26)),
                 int(w >> 27 & 127), int(w >> 34 & 3) + 1, int(w >> 36 & 127) - 1,
-                int(w >> 43 & 127) - 1};
+                int(w >> 43 & 127) - 1, int(w >> 50 & 31) - 12, bool(w >> 55 & 1)};
     }
 
 private:

@@ -4,6 +4,7 @@
 
 namespace fb {
 Device::Device() {
+    loadLaunchBanks(engine);
     startupError = manager.initialiseWithDefaultDevices(0, 2);
     manager.addAudioCallback(this);
 }

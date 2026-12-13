@@ -48,6 +48,9 @@ void Panel::setupStepTools() {
     timelineView = std::make_unique<TimelineView>(*this);
     addChildComponent(*timelineView);
     timelineView->setBounds(performance->getBounds());
+    live = std::make_unique<LiveView>(*this);
+    addChildComponent(*live);
+    live->setBounds(performance->getBounds());
     syncStepTools();
 }
 
@@ -82,6 +85,7 @@ void Panel::showTimeline(bool visible) {
 }
 
 void Panel::showEffects(bool visible) {
+    showLive(false);
     showTimeline(false);
     if (!performance || visible == performance->isVisible()) return;
     group = -1;

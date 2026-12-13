@@ -8,16 +8,22 @@ struct Scene {
     static constexpr int rest = 4;
     std::array<int, 4> clips{};
     int bars = 1;
+    int duration = 0; // non-zero overrides bars, in global sixteenths
+    bool carry = false;
+    int steps() const noexcept { return duration ? duration : bars * 16; }
     bool operator==(const Scene&) const = default;
     unsigned pack() const noexcept {
-        unsigned word = unsigned(std::clamp(bars, 1, 8));
+        unsigned word = unsigned(std::clamp(bars, 1, 8)) | (unsigned(std::clamp(duration, 0, 128)) << 4)
+                      | (unsigned(carry) << 12);
         for (auto clip : clips) word = (word << 3) | unsigned(std::clamp(clip, 0, rest));
         return word;
     }
     static Scene unpack(unsigned word) noexcept {
         Scene s;
         for (int i = 3; i >= 0; --i, word >>= 3) s.clips[i] = int(word & 7);
-        s.bars = int(word);
+        s.bars = int(word & 15);
+        s.duration = int((word >> 4) & 255);
+        s.carry = bool(word & 4096);
         return s;
     }
 };
@@ -28,9 +34,10 @@ struct Song {
     int length = 4;
     bool enabled = false;
     bool operator==(const Song&) const = default;
-    int bars() const noexcept {
+    int bars() const noexcept { return (steps() + 15) / 16; }
+    int steps() const noexcept {
         int n = 0;
-        for (int i = 0; i < std::clamp(length, 1, capacity); ++i) n += scenes[i].bars;
+        for (int i = 0; i < std::clamp(length, 1, capacity); ++i) n += scenes[i].steps();
         return n;
     }
 };
@@ -51,21 +58,22 @@ public:
         return s;
     }
     std::atomic<int> position{-1}, bar{0};
-    // Audio thread only, once per downbeat. True resets all track cursors.
-    bool advance(bool first) noexcept {
+    // Once per sixteenth. Enter and leave song mode on a downbeat. True resets all track cursors.
+    bool advance(bool first, bool downbeat = true) noexcept {
         if (first) index = -1;
         const int before = index;
-        if (!enabled.load()) index = -1;
-        else if (index < 0 || ++elapsed >= current.bars) {
+        if (downbeat && !enabled.load()) index = -1;
+        else if (index < 0 && !downbeat) return false;
+        else if (index < 0 || ++elapsed >= current.steps()) {
             index = index + 1 >= length.load() ? 0 : index + 1;
             current = Scene::unpack(slots[index].load());
             elapsed = 0;
             position.store(index);
             bar.store(0);
-            return true;
+            return index == 0 || !current.carry;
         }
         position.store(index);
-        bar.store(index < 0 ? 0 : elapsed);
+        bar.store(index < 0 ? 0 : elapsed / 16);
         return before != index;
     }
     int clip(int track, int fallback) const noexcept {

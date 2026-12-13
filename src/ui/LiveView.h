@@ -1,0 +1,40 @@
+#pragma once
+#include "audio/Engine.h"
+#include <array>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace fb {
+class Panel;
+class LiveView final : public juce::Component {
+public:
+    explicit LiveView(Panel&);
+    void paint(juce::Graphics&) override;
+    void poll();
+    void finish();
+    void visibilityChanged() override;
+    void focusEditor() { pads[0][0].grabKeyboardFocus(); }
+    bool shortcut(const juce::KeyPress&);
+    void sync();
+private:
+    void launch(int, int);
+    void move(int);
+    void change(bool);
+    void recordTake();
+    int selected() const;
+    Panel& panel;
+    Engine& engine;
+    std::array<std::array<juce::TextButton, 4>, 4> pads;
+    std::array<juce::TextButton, 4> names, holds;
+    std::array<juce::ComboBox, 4> rates;
+    juce::ComboBox grid;
+    juce::TextButton record{"Record song"}, mode{"Pattern"}, protect{"Protect"}, mutate{"Mutate"}, undo{"Undo"};
+    juce::Slider nudge, amount;
+    std::array<juce::TextButton, 16> steps;
+    juce::TextButton prev{"<"}, next{">"};
+    bool recording = false;
+    unsigned variation = 0;
+    juce::Label report;
+    juce::String status;
+    int lastPos = -1;
+};
+}

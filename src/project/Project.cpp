@@ -31,7 +31,7 @@ void setPatch(acid::Controls& controls, const acid::Patch& patch) {
 }
 
 Json encode(const Project& p) {
-    Json j = {{"schemaVersion", 3}, {"appVersion", FREEBIRTH_VERSION},
+    Json j = {{"schemaVersion", 4}, {"appVersion", FREEBIRTH_VERSION},
               {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
               {"effects", {{"values", p.effects.values}, {"division", p.effects.division},
                            {"bypass", p.effects.bypass}}},
@@ -39,7 +39,8 @@ Json encode(const Project& p) {
               {"mixer", {{"masterDb", p.master}, {"mute", p.mute}}}};
     j["song"] = {{"enabled", p.song.enabled}, {"length", p.song.length}};
     for (auto& scene : p.song.scenes)
-        j["song"]["scenes"].push_back({{"clips", scene.clips}, {"bars", scene.bars}});
+        j["song"]["scenes"].push_back({{"clips", scene.clips}, {"bars", scene.bars},
+                                       {"steps", scene.duration}, {"carry", scene.carry}});
     j["midiCC"] = p.mapping.keys;
     for (const auto& patch : p.synths) {
         Json values = Json::array();
@@ -54,14 +55,14 @@ Json encode(const Project& p) {
     }
     for (const auto& t : p.tracks) {
         j["mixer"]["tracks"].push_back({{"gainDb", t.gain}, {"pan", t.pan}, {"mute", t.mute}, {"solo", t.solo}});
-        Json track = {{"selected", t.selected}};
+        Json track = {{"selected", t.selected}, {"resolution", t.resolution}};
         for (const auto& bank : t.banks) {
             Json slot = {{"length", bank.length}};
             for (const auto& lane : bank.lanes) {
                 Json steps = Json::array();
                 for (auto s : lane)
                     steps.push_back(Json::array({s.note, s.velocity, s.gate, s.enabled, s.accent, s.slide,
-                                                 s.probability, s.ratchets, s.lockA, s.lockB}));
+                                                 s.probability, s.ratchets, s.lockA, s.lockB, s.shift, s.protect}));
                 slot["lanes"].push_back(std::move(steps));
             }
             track["banks"].push_back(std::move(slot));
@@ -72,8 +73,9 @@ Json encode(const Project& p) {
 }
 
 Project decode(const Json& j) {
+    const bool live = j.at("schemaVersion") == 4;
     const bool legacy = j.at("schemaVersion") == 1;
-    check(j.at("schemaVersion").is_number_integer() && (legacy || j.at("schemaVersion") == 2 || j.at("schemaVersion") == 3),
+    check(j.at("schemaVersion").is_number_integer() && (live || legacy || j.at("schemaVersion") == 2 || j.at("schemaVersion") == 3),
           "Unsupported project version. Open this file with its original version of FreeBirth.");
     const auto& version = j.at("appVersion");
     check(version.is_string() && !version.get_ref<const std::string&>().empty()
@@ -81,7 +83,7 @@ Project decode(const Json& j) {
     check(j.at("routing") == "stereo", "Unsupported routing.");
     check(j.at("assetReferences") == Json::array(), "External assets are unsupported.");
     Project p;
-    if (j.at("schemaVersion") == 3) {
+    if (live || j.at("schemaVersion") == 3) {
         const auto& song = j.at("song");
         p.song.enabled = song.at("enabled").get<bool>();
         p.song.length = number(song.at("length"), 1, Song::capacity);
@@ -90,6 +92,10 @@ Project decode(const Json& j) {
             auto& data = song.at("scenes")[i];
             auto& scene = p.song.scenes[i];
             scene.bars = number(data.at("bars"), 1, 8);
+            if (live) {
+                scene.duration = number(data.at("steps"), 0, 128);
+                scene.carry = data.at("carry").get<bool>();
+            }
             arraySize(data.at("clips"), 4);
             for (int k = 0; k < 4; ++k)
                 scene.clips[k] = number(data.at("clips")[k], 0, Scene::rest);
@@ -158,6 +164,7 @@ Project decode(const Json& j) {
         t.mute = m.at("mute").get<bool>();
         t.solo = m.at("solo").get<bool>();
         const auto& pat = j.at("patterns")[i];
+        if (live) t.resolution = number(pat.at("resolution"), 0, 3);
         t.selected = number(pat.at("selected"), 0, Pattern::slots - 1);
         const auto& banks = pat.at("banks");
         arraySize(banks, Pattern::slots);
@@ -171,11 +178,15 @@ Project decode(const Json& j) {
                 auto& row = bank.lanes.emplace_back();
                 int col = 0;
                 for (const auto& s : lane) {
-                    arraySize(s, legacy ? 6 : 10);
+                    arraySize(s, legacy ? 6 : live ? 12 : 10);
                     auto& step = row[col++];
                     step = {number(s[0], Pattern::minNote, Pattern::maxNote),
                             number(s[1], 1, 127), number(s[2], 1, 100),
                             s[3].get<bool>(), s[4].get<bool>(), s[5].get<bool>()};
+                    if (live) {
+                        step.shift = number(s[10], -12, 12);
+                        step.protect = s[11].get<bool>();
+                    }
                     if (!legacy) {
                         step.probability = number(s[6], 0, 100);
                         step.ratchets = number(s[7], 1, 4);
@@ -210,6 +221,7 @@ Project Project::capture(const Engine& e) {
         const auto& t = e.tracks[i];
         auto& c = p.tracks[i];
         c.selected = t.selected();
+        c.resolution = t.resolution.load();
         c.gain = t.gain.load();
         c.pan = t.pan.load();
         c.mute = t.muted.load();
@@ -257,6 +269,7 @@ void Project::apply(Engine& e) const {
         const auto& c = tracks[i];
         auto& t = e.tracks[i];
         e.selectSlot(i, c.selected);
+        t.resolution.store(c.resolution);
         t.gain.store(c.gain);
         t.pan.store(c.pan);
         t.muted.store(c.mute);
@@ -303,6 +316,41 @@ void Project::save(const std::filesystem::path& file) const {
     AtomicFile output(file);
     output.write(data.data(), data.size());
     output.commit(true);
+}
+
+// Populate only the startup performance. File loads and New remain independent.
+void loadLaunchBanks(Engine& e) {
+    constexpr int pitches[2][3][16]{
+        {{36,43,48,36,39,36,46,43,36,48,39,36,43,34,36,46},
+         {36,36,36,39,43,43,39,36,34,34,36,43,46,43,39,36},
+         {36,48,36,48,43,39,36,34,36,36,48,51,43,46,43,34}},
+        {{60,55,58,60,55,51,55,58,60,63,60,55,58,55,51,55},
+         {55,51,48,51,55,51,48,51,58,55,51,48,55,58,60,63},
+         {48,55,60,63,60,58,55,51,48,55,58,60,63,58,55,51}}
+    };
+    constexpr unsigned rhythm[2][3]{{0xd5ad, 0x4949, 0xf7df}, {0x4a54, 0x2224, 0x5ada}};
+    constexpr unsigned beats[2][3][drums::rows]{
+        {{0x1511,0x1010,0,0xaaaa,0x0040,0x8000,0x0080,0,0x0400},
+         {0x0101,0x1000,0,0x0202,0x0040,0x0080,0,0,0,0,0,0x2020},
+         {0x5111,0x9010,0,0xaaaa,0,0x4000,0x2000,0x0800,0,0,0,0,0x1111}},
+        {{0,0,0x1010,0x4141,0x0404,0,0,0,0x2080,0x0010},
+         {0x0400,0,0x0010,0x0101,0x4004,0,0,0,0x0080},
+         {0,0x8000,0x1010,0x1111,0x4444,0,0,0,0x0202,0x0100,0x0001}}
+    };
+    for (int i = 0; i < 2; ++i)
+        for (int b = 0; b < 3; ++b)
+            for (int n = 0; n < 16; ++n) {
+                const auto bit = 1u << n;
+                Step note{pitches[i][b][n], n % 4 ? 93 : 114, i ? 43 : 65,
+                          bool(rhythm[i][b] & bit), n % 4 == 0, n == 3 || n == 10};
+                e.bass[i].pattern.set(n, note, b + 1);
+                for (int row = 0; row < e.kits[i].size(); ++row) {
+                    Step hit{36, n % 4 ? 88 : 109, 60, bool(beats[i][b][row] & bit)};
+                    if (row == drums::snare) hit.shift = 5;
+                    if (b == 2 && n == 15 && row == drums::snare) hit.ratchets = i ? 2 : 3;
+                    e.kits[i].lanes[row].pattern.set(n, hit, b + 1);
+                }
+            }
 }
 
 void preset(Engine& e, int track, int index) {

@@ -20,6 +20,25 @@ public:
         }
         pattern.set(index, step);
     }
+    void mutate(int length, unsigned seed, int amount, bool drum) {
+        auto steps = copy();
+        auto draw = [&seed](unsigned limit) {
+            seed = seed * 1664525u + 1013904223u;
+            return (seed >> 8) % limit;
+        };
+        for (int i = 0; i < std::clamp(length, 0, Pattern::capacity); ++i) {
+            auto& step = steps[i];
+            if (step.protect || int(draw(100)) >= amount) continue;
+            if (!step.enabled || draw(4) == 0) step.enabled = !step.enabled;
+            step.velocity = 74 + int(draw(50));
+            step.accent = draw(4) == 0;
+            if (!drum) {
+                constexpr int intervals[]{-12, -5, 0, 7, 12};
+                step.note = std::clamp(step.note + intervals[draw(5)], Pattern::minNote, Pattern::maxNote);
+            }
+        }
+        replace(steps);
+    }
     void reset() {
         endDrag();
         for (auto& h : undoStack) h.clear();

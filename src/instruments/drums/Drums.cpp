@@ -132,9 +132,16 @@ void Machine::trigger(int step, int slot, unsigned seed, std::uint64_t edge) noe
 }
 
 void Machine::repeat(int slice) noexcept {
+    unsigned mask = 0;
+    for (int i = 0; i < size(); ++i)
+        if (group[i].fires(slice)) mask |= 1u << i;
+    playHits(group, mask);
+}
+
+void Machine::playHits(const std::array<Step, rows>& steps, unsigned mask) noexcept {
     for (int i = 0; i < size(); ++i) {
-        const auto& data = group[i];
-        if (!data.fires(slice) || (i == open && group[closed].fires(slice)))
+        const auto& data = steps[i];
+        if (!(mask & (1u << i)) || (i == open && (mask & (1u << closed))))
             continue;
         if (i == closed || i == open)
             choke(i == closed ? open : closed);

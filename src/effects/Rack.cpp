@@ -36,7 +36,9 @@ void Rack::prepare(int sampleRate) noexcept {
     points.fill(manual);
 }
 
-void Rack::block(const Controls& controls, int bpm) noexcept {
+void Rack::block(const Controls& controls, int bpm, bool echo, bool space) noexcept {
+    echoHeld = echo;
+    spaceHeld = space;
     for (int i = 0; i < count; ++i) knobs[i] = controls.values[i].load();
     interval = float(double(rate) * 15 * std::clamp(controls.division.load(), 1, 4)
                      / std::clamp(bpm, Clock::minBpm, Clock::maxBpm));
@@ -50,6 +52,8 @@ void Rack::update() noexcept {
         const int x = std::clamp(points[i] == manual ? knobs[i] : points[i], r.low, r.high);
         target[i] = i >= bass && i <= treble ? std::pow(10.f, x / 20.f) - 1.f : x * 0.01f;
     }
+    if (echoHeld) { target[delay] = 0.72f; target[feedback] = 0.68f; }
+    if (spaceHeld) { target[reverb] = 0.8f; target[decay] = 0.8f; }
 }
 
 void Rack::edge(const Controls& controls, int step, bool first) noexcept {

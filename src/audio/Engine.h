@@ -3,7 +3,7 @@
 #include "instruments/drums/Drums.h"
 #include <atomic>
 #include "effects/Rack.h"
-#include "sequencer/Song.h"
+#include "sequencer/Live.h"
 #include "midi/Input.h"
 
 namespace fb {
@@ -23,6 +23,18 @@ public:
         return sync.enabled ? sync.playing && sync.pulses != 0 : (command.load() & 1u) != 0;
     }
     Timeline timeline;
+    Take take;
+    bool record() noexcept {
+        if (midiIn.external() || timeline.read().enabled) return false;
+        auto state = command.load();
+        take.arm();
+        if (command.compare_exchange_strong(state, state | 1u)) return true;
+        take.end();
+        return false;
+    }
+    enum Gesture { fill = 1, roll = 2, echo = 4, space = 8 };
+    std::atomic<int> gestures{0};
+    std::atomic<int> cycle{0};
     midi::Input midiIn;
     midi::Mapping mapping; // message thread only
     std::atomic<int> clockBpm{0};
@@ -31,7 +43,7 @@ public:
     int bpm() const noexcept { return tempo.load(); }
     int gainDb() const noexcept { return masterDb.load(); }
     bool isMuted() const noexcept { return muted.load(); }
-    void selectSlot(int track, int slot) noexcept;
+    void selectSlot(int track, int slot, int quantum = 1) noexcept;
     void mute(bool value) noexcept { muted.store(value); }
     struct Bass {
         Pattern pattern;
@@ -39,16 +51,17 @@ public:
     };
     struct Track {
         Track() { for (auto& n : lengths) n.store(Clock::steps); }
-        void setLength(int n) noexcept { lengths[slot.load()].store(std::clamp(n, 1, Pattern::capacity)); }
+        void setLength(int n) noexcept { lengths[selected()].store(std::clamp(n, 1, Pattern::capacity)); }
         std::array<std::atomic<int>, Pattern::slots> lengths{};
         std::atomic<int> gain{0}, pan{0}, solo{0};
         std::atomic<float> peak{0};
-        int selected() const noexcept { return slot.load(); }
+        int selected() const noexcept { return slot.load() & 3; }
         int steps() const noexcept { return lengths[selected()].load(); }
+        std::atomic<int> resolution{0};
         std::atomic<int> muted{0}, position{0}, sounding{0};
     private:
         friend class Engine;
-        std::atomic<int> slot{0};
+        std::atomic<int> slot{4};
     };
     std::atomic<int> swing{50}, seed{338};
     fx::Controls effects;
@@ -75,13 +88,18 @@ private:
     bool follow(midi::Input::State, int frames) noexcept;
     std::array<acid::Voice, 2> voices;
     std::array<Step, 2> active{};
-    std::array<int, 2> repeat{};
-    std::array<bool, 2> gated{};
+    struct Sequence {
+        std::array<Groove::Lane, drums::rows> lanes{};
+        Groove::Time next = 0, nominal = 0, preview = 0;
+        int span = Clock::ticks, pending = 0;
+        std::uint64_t ordinal = 0;
+    };
+    std::array<Sequence, 4> seq{};
+    unsigned dispatch(size_t track, Groove::Time now) noexcept;
     std::array<acid::Patch, 2> manual{};
     fx::Rack rack;
-    std::uint64_t edge = 0;
+    std::uint64_t edge = 0, origin = 0;
     void updatePatch(size_t index) noexcept;
-    void triggerBass(size_t index, int slice) noexcept;
     std::array<int, 4> cursor{}, playingSlot{};
     using Stereo = std::array<float, 2>;
     std::array<Stereo, 4> gains{};

@@ -96,7 +96,9 @@ bool profile(std::ostream& out, int rate, int frames) {
             for (int i = 0; i < 16; ++i)
                 kit.lanes[row].pattern.set(i, {36, 100, 60, true, true, false, 100, 4});
     for (int i = 0; i < fb::fx::count; ++i) e.effects.values[i].store(fb::fx::ranges[i].high);
-    e.play();
+    for (int i = 0; i < 4; ++i) e.tracks[i].resolution.store(i);
+    if (!e.record()) return false;
+    e.gestures.store(15);
     std::array<double, blocks> times{};
     float left[512], right[512];
     float* planes[]{left, right};

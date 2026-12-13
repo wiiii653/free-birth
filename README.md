@@ -4,25 +4,39 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.6.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.7.0** opens on a four-track loop with two acid synths and two drum machines. Program up to 64 steps per pattern, arrange four tracks into a song, follow MIDI clock and export a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.6.0](https://github.com/wiiii653/free-birth/releases/tag/0.6.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.7.0](https://github.com/wiiii653/free-birth/releases/tag/0.7.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.6.0/FreeBirth-0.6.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.6.0/FreeBirth-0.6.0-Demo.rbnext)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.7.0/FreeBirth-0.7.0-Demo.wav) · [Open the demo project](https://github.com/wiiii653/free-birth/releases/download/0.7.0/FreeBirth-0.7.0-Demo.rbnext)
 
-![Eight scenes in Song view with Acid A playing bank B, the mixer and MIDI controls](docs/images/song.png)
+![Live performance with two banks queued and a snare roll held](docs/images/live.png)
 
 [Build from source](#build-from-source) · [Controls](#play-your-first-pattern) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Licensing](NOTICE.md)
+
+## Perform a set
+
+1. Check **Audio** at low volume. Press **L** for Live and **Space** to play. The opening set has four playable banks on each instrument. **New** clears all 16 banks.
+2. Choose **Step**, **Beat**, **Bar** or **4 bars**. Press **2** then **B** to launch the second synth’s B pattern. **NEXT** shows the queued bank. **LIVE** marks the sounding one. Click the sounding pad again to cancel a pending switch. Buttons on the right sidebar keep their immediate editor behavior.
+3. Choose 1/8, 1/16, 1/16 triplet or 1/32 beside each track. Changing speed restarts that track on the next sixteenth. Hold **Tom fill**, **Snare roll**, **Echo** or **Reverb** for a temporary variation. The two effects follow the rack bypass.
+4. In Pattern mode with internal tempo, press **Record song**. Playback starts immediately from stopped. During playback the take starts on the next bar and restarts the four patterns. Queue banks with **1–4** and **A–D** or click pads. **Finish take** keeps playback going and switches to the recorded song at the next bar. Stop, leaving Live or saving also finishes the take.
+5. Press **T** to edit the result. A take replaces the arrangement. Use **Undo** in Song to restore it. Each of the 16 scenes can hold up to eight bars. At capacity the app keeps the recorded prefix. Save the project to keep it on disk.
+
+The recorder captures bank launches and their timing. It references the current patterns and settings. Hold gestures, tempo changes and knob movements are not recorded as events. Finish before relying on recovery.
+
+### Shape the groove
+
+In Live, pick a track by its row name. Use Up and Down for drum rows, brackets for steps and the page arrows for longer patterns. A plus marks an enabled note or hit. Set **Shift** from −12% to +12% of the local step. An early first hit starts on the launch boundary. **Protect** marks a step with a star. **Odds** sets the chance that **Mutate** changes each unprotected step within the loop. It edits one bassline or drum row. Undo reverses the whole gesture.
 
 ## Play your first pattern
 
 ![Acid A with active notes, accent and slide markers](docs/images/freebirth.png)
 
-1. Open **Audio setup**, check the output device and start at low speaker volume. **Space** starts the loop. The amber step number follows playback.
+1. Open **Audio**, check the output device and start at low speaker volume. **Space** starts the loop. The amber step number follows playback.
 2. Try **Square**, turn up **Resonance**, then sweep **Cutoff**. **Env mod** sets the amount of filter movement and **Decay** sets how quickly it fades.
 3. Click a note to select its column. Change the MIDI note, velocity and gate below the grid. MIDI 60 is C4. Click **On** in any column to add a note or rest.
 4. Add **Accent** for a louder, brighter note. Enable **Slide** on the source step to glide into the next note. Slide holds through a short gate. A rest ends the connection.
@@ -36,6 +50,7 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.6.0** opens on
 | Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
 | Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
 | 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
+| L | Live launch pads, recording and groove tools |
 | T | Open or close Song and MIDI controls |
 | F | Switch between the step editor and master effects |
 | Space | Play or stop and rewind |
@@ -92,12 +107,14 @@ Select a note or drum step. The four controls below the editor belong to that st
 
 ## Arrange a song
 
+![A recorded set with nine scenes in the Song editor](docs/images/song.png)
+
 1. Prepare patterns in banks A–D. Press **T** or click **Song**. Each column is a scene. Choose the number of scenes, then click **Pattern** to switch to **Song on**.
-2. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Click the scene number to capture the four editor banks at once. The **Bars** row sets the duration from 1 to 8. Shortening a song preserves hidden scenes.
-3. Press **Space**. Each track repeats at its own length until the next scene restarts all four. An amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
+2. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Click the scene number to capture the four editor banks at once. The **Length** row sets 1–8 bars. Recorded scenes show 1–128 sixteenths with an **s** suffix. Shortening a song preserves hidden scenes.
+3. Press **Space**. Each track repeats at its own length until the next scene. Hand-built scenes restart all four tracks. Recorded transitions preserve unchanged tracks. An amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
 4. The song loops after its last scene. Editing a clip or its duration affects the next visit. Edit a bank in the step editor to change every scene that references it. **Live** identifies the sounding bank when you return to the editor.
 
-The Song view has a 128-entry history for scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Instrument presets, track length and global mute are outside these histories.
+The Song view has a 128-entry history for scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Instrument presets, track length, resolution and global mute are outside these histories.
 
 ## Connect a MIDI controller
 
@@ -115,7 +132,7 @@ The Song view has a 128-entry history for scenes, MIDI assignments, channel gain
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.6 keeps the 0.5 project format and opens 0.3 and 0.4 projects in Pattern mode. Saving upgrades to schema 3. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.7 opens 0.3 through 0.6 projects. Saving upgrades to schema 4. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

@@ -144,7 +144,10 @@ TEST_CASE("invalid data is rejected before the session changes") {
         CHECK_THROWS(Project::load(file).apply(e));
         CHECK(Project::capture(e) == state);
     };
-    reject("\"schemaVersion\":3", "\"schemaVersion\":4");
+    reject("\"schemaVersion\":4", "\"schemaVersion\":5");
+    reject("\"resolution\":0", "\"resolution\":4");
+    reject("\"steps\":0", "\"steps\":129");
+    reject("-1,-1,0,false]", "-1,-1,13,false]");
     reject("\"clips\":[0", "\"clips\":[5");
     reject("\"bars\":1", "\"bars\":0");
     reject("\"midiCC\":[-1,-1", "\"midiCC\":[1,1");
@@ -154,9 +157,9 @@ TEST_CASE("invalid data is rejected before the session changes") {
     reject("\"division\":3", "\"division\":5");
     reject("\"automation\":[[-99", "\"automation\":[[-1");
     reject("\"values\":[0,0,0", "\"values\":[0,-13,0");
-    reject(",100,1,-1,-1]", ",101,1,-1,-1]");
-    reject(",100,1,-1,-1]", ",100,5,-1,-1]");
-    reject(",100,1,-1,-1]", ",100,1,-2,-1]");
+    reject(",100,1,-1,-1,0,false]", ",101,1,-1,-1,0,false]");
+    reject(",100,1,-1,-1,0,false]", ",100,5,-1,-1,0,false]");
+    reject(",100,1,-1,-1,0,false]", ",100,1,-2,-1,0,false]");
     reject("\"bpm\":120", "\"bpm\":120.5");
     reject("\"pan\":0", "\"pan\":18446744073709551615");
     reject("\"selected\":0", "\"selected\":4");
@@ -294,7 +297,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
         REQUIRE(start != std::string::npos);
         text.replace(start, key.size(), replacement);
     };
-    replace("\"schemaVersion\":3", "\"schemaVersion\":1");
+    replace("\"schemaVersion\":4", "\"schemaVersion\":1");
     replace("\"appVersion\":\"" FREEBIRTH_VERSION "\"", "\"appVersion\":\"0.3.0\"");
     replace(",\"seed\":338,\"swing\":50", "");
     const auto start = text.find("\"automation\":");
@@ -302,7 +305,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
     REQUIRE(start < end);
     text.replace(start, end - start, "\"automation\":[],\"effects\":[],");
     size_t index = 0;
-    const std::string fields = ",100,1,-1,-1]";
+    const std::string fields = ",100,1,-1,-1,0,false]";
     while ((index = text.find(fields, index)) != std::string::npos)
         text.erase(index, fields.size() - 1);
     std::ofstream(file, std::ios::binary) << text;
@@ -417,15 +420,51 @@ TEST_CASE("schema 2 migrates with no song or mapped MIDI controls") {
     auto state = Project::capture(engine);
     state.save(file);
     auto text = bytes(file);
-    text.replace(text.find("\"schemaVersion\":3"), 17, "\"schemaVersion\":2");
+    text.replace(text.find("\"schemaVersion\":4"), 17, "\"schemaVersion\":2");
     auto remove = [&](std::string key, std::string next) {
         auto begin = text.find(key);
         auto end = text.find(next);
         REQUIRE(begin < end);
         text.erase(begin, end - begin);
     };
+    const std::string extra = ",0,false]";
+    for (size_t at = 0; (at = text.find(extra, at)) != std::string::npos;)
+        if (text.substr(at-5, 5) == "-1,-1") text.erase(at, extra.size()-1);
+        else ++at;
     remove("\"midiCC\":", "\"mixer\":");
     remove("\"song\":", "\"transport\":");
     std::ofstream(file, std::ios::binary) << text;
     CHECK(Project::load(file) == state);
+}
+
+TEST_CASE("recorded scenes preserve nudges, protection and partial swung bars through disk and export") {
+    Folder folder;
+    Engine e;
+    e.prepare(48000);
+    e.swing.store(65);
+    e.tracks[0].resolution.store(3);
+    auto note = e.bass[0].pattern.get(0);
+    note.shift = 9;
+    note.protect = true;
+    e.bass[0].pattern.set(0, note);
+    REQUIRE(e.record());
+    e.render(nullptr, 0, 500);
+    e.selectSlot(2, 1, 4);
+    e.render(nullptr, 0, 24000);
+    e.stop();
+    e.timeline.apply(e.take.read());
+    const auto state = Project::capture(e);
+    REQUIRE(state.song.steps() == 5);
+    const auto file = folder.dir / "take.rbnext";
+    state.save(file);
+    const auto loaded = Project::load(file);
+    CHECK(loaded == state);
+    Wave render{48000, 24, 1};
+    REQUIRE(render.render(loaded, folder.dir / "first.wav"));
+    REQUIRE(render.render(state, folder.dir / "second.wav"));
+    const auto result = bytes(folder.dir / "first.wav");
+    CHECK(result == bytes(folder.dir / "second.wav"));
+    CHECK(result.size() == 44 + 31800 * 6);
+    REQUIRE(render.stems(loaded, folder.dir / "stems"));
+    CHECK(fs::file_size(folder.dir / "stems/01-Acid-A.wav") == 58 + 31800 * 8);
 }

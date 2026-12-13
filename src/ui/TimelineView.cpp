@@ -52,7 +52,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
         for (int r = 0; r < 6; ++r) {
             auto& cell = cells[i][r];
             String help = r == 0 ? "Copy the four current bank selections into this scene."
-                        : r == 5 ? "Length in bars. Shift-click to decrease."
+                        : r == 5 ? "Length in bars or recorded sixteenths (s). Shift-click to decrease."
                         : String(tracks[r - 1]) + " bank A through D or rest. Shift-click to go back.";
             button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
                    "Scene " + String(i + 1) + ". " + help);
@@ -100,7 +100,12 @@ void TimelineView::edit(int column, int row) {
     const int delta = ModifierKeys::getCurrentModifiers().isShiftDown() ? -1 : 1;
     if (row == 0) {
         for (int t = 0; t < 4; ++t) scene.clips[t] = engine.tracks[t].selected();
-    } else if (row == 5) scene.bars = (scene.bars - 1 + delta + 8) % 8 + 1;
+    } else if (row == 5) {
+        if (scene.duration) {
+            scene.duration = (scene.duration - 1 + delta + 128) % 128 + 1;
+            scene.bars = (scene.duration + 15) / 16;
+        } else scene.bars = (scene.bars - 1 + delta + 8) % 8 + 1;
+    }
     else scene.clips[row - 1] = (scene.clips[row - 1] + delta + 5) % 5;
     engine.timeline.apply(song);
     refresh();
@@ -130,7 +135,8 @@ void TimelineView::refresh() {
     length.setSelectedId(song.length, dontSendNotification);
     if (panel.bars.isEnabled()) patternBars = panel.bars.getSelectedId();
     if (song.enabled) {
-        const auto text = String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
+        const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
+            : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
         panel.bars.setText("Song " + text, dontSendNotification);
     } else panel.bars.setSelectedId(patternBars, dontSendNotification);
     panel.bars.setEnabled(!song.enabled);
@@ -139,8 +145,9 @@ void TimelineView::refresh() {
     for (int i = 0; i < Song::capacity; ++i) {
         auto& col = cells[i];
         col[0].setButtonText(String(i + 1).paddedLeft('0', 2));
-        col[5].setButtonText(String(song.scenes[i].bars));
-        col[5].setTitle("Scene " + String(i + 1) + " length in bars, " + col[5].getButtonText());
+        const auto& scene = song.scenes[i];
+        col[5].setButtonText(scene.duration ? String(scene.duration) + "s" : String(scene.bars));
+        col[5].setTitle("Scene " + String(i + 1) + " length " + String(scene.steps()) + " sixteenths");
         for (int t = 0; t < 4; ++t) {
             const int clip = song.scenes[i].clips[t];
             auto& b = col[t + 1];
@@ -269,13 +276,13 @@ void TimelineView::paint(Graphics& g) {
     };
     label("SONG", 19, 14, 80, bright, 18);
     const auto song = engine.timeline.read();
-    String time = String(song.bars()) + " bars";
+    String time = song.steps() % 16 ? String(song.steps()) + " steps" : String(song.bars()) + " bars";
     if (position >= 0) time += "    /    Scene " + String(position + 1) + "  /  Bar " + String(bar + 1);
     label(time, 360, 14, 219, position >= 0 ? amber : dim);
     label("Capture", 19, 65, 80, dim);
     for (int i = 0; i < 4; ++i) label(tracks[i], 19, 104 + i * 39, 80, i < 2 ? mint : violet);
-    label("Bars", 19, 260, 80, dim);
-    label("Click a bank or bar count to cycle. Shift-click reverses. A dash means rest. Click a scene number to capture the current banks.",
+    label("Length", 19, 260, 80, dim);
+    label("Length in bars or sixteenths (s). Shift-click reverses. A dash means rest. Click a scene number to capture banks.",
           19, 298, 881, dim, 14);
     g.setColour(rim);
     g.drawHorizontalLine(342, 19, 901);

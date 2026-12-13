@@ -16,6 +16,9 @@ public:
     bool pastGate(int percent, int repeat = 0, int count = 1) const noexcept {
         return (phase - increment) * count * 100 >= duration * (100 * repeat + percent);
     }
+    // 28,800 ticks per swung sixteenth divides every local rate, nudge and ratchet.
+    static constexpr int ticks = 28800;
+    int offset() const noexcept { return int((phase - increment) * ticks / duration); }
     int slice() const noexcept { return onset; } // -1 or a twelfth of this step
     int step() const noexcept { return index; }
     std::uint64_t frame() const noexcept { return position; }

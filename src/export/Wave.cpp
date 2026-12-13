@@ -45,7 +45,9 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
     p.apply(*engine);
     engine->prepare(rate);
     engine->play();
-    const int frames = int((int64_t(duration) * 240 * rate + p.tempo - 1) / p.tempo);
+    const int steps = p.song.enabled ? p.song.steps() : 16 * bars;
+    const auto units = int64_t(steps / 2) * 100 + (steps % 2) * p.swing;
+    const int frames = int((units * 15 * rate + 50 * p.tempo - 1) / (50 * p.tempo));
     const int stride = bits / 4, size = frames * stride;
     const bool floating = bits == 32;
     AtomicFile out(file);
