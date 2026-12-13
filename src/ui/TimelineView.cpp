@@ -134,6 +134,8 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
         engine.mapping.bind(destination(), -1);
         refresh();
     };
+    button(presets,735,384,165,violet,"Save or recall MIDI channels, track switches and offset while stopped");
+    presets.onClick = [this] { showPresets(); };
     combo(outPorts,101,423,241,"MIDI output port for sequenced notes. Stop before changing routes.");
     outPorts.addItem("Output off",1);
     outPorts.onChange = [this] { connectOutput(); };
@@ -371,6 +373,7 @@ void TimelineView::showRouting() {
 void TimelineView::outputControls() {
     const bool ready = canRoute();
     defaults.setEnabled(ready);
+    presets.setEnabled(ready);
     offset.setEnabled(ready);
     outPorts.setEnabled(ready);
     outScan.setEnabled(!engine.playing() || output.connected());
@@ -569,7 +572,7 @@ void TimelineView::paint(Graphics& g) {
     const int key = engine.mapping.keys[destination()];
     label(learning ? "Move a MIDI controller..." : key < 0 ? String("Unassigned")
           : "Channel " + String(key / 128 + 1) + "    /    CC " + String(key % 128),
-          528, 384, 360, key < 0 ? dim : violet);
+          528, 384, 203, key < 0 ? dim : violet);
     label("Offset",19,454,80,dim);
     if (baseLead) {
         const auto lead = routing.leadMicros(baseLead);

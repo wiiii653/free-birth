@@ -4,19 +4,19 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.14.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.15.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.14.0](https://github.com/wiiii653/free-birth/releases/tag/0.14.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.15.0](https://github.com/wiiii653/free-birth/releases/tag/0.15.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.14.0/FreeBirth-0.14.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.14.0/FreeBirth-0.14.0-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.15.0/FreeBirth-0.15.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.15.0/FreeBirth-0.15.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.14.0/FreeBirth-0.14.0-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.15.0/FreeBirth-0.15.0-Demo.mid)
 
-![Orbit Shift sending notes and clock to a virtual receiver](docs/images/song.png)
+![Signal Garden sending notes and clock to a virtual receiver](docs/images/song.png)
 
 ## Send MIDI to a synth or DAW
 
@@ -30,7 +30,19 @@ Only the sequencer and Live drum fills send notes. Playing Keys or connecting an
 
 Output starts disconnected. Opening a project disconnects it and disarms Clock. Track switches, channels and offset stay until you quit. MIDI files always use the original channel map. The offset range is −40 to +100 ms, relative to one buffer clamped to 4–40 ms. Advancing events can increase jitter. Delaying them also delays mute and solo. Lead uses the device’s reported buffer size. The engine schedules from the first audio block, which may differ on variable-buffer devices. Timing also depends on the system and connected device. See [routing and timing](docs/ADR/016-live-routing.md).
 
-![Orbit Shift in the four-voice piano roll](docs/images/roll.png)
+### Save a routing setup
+
+Stop playback, use internal tempo and press **T**. Set up your four tracks, then choose **Routing presets**. You can do this with the output disconnected.
+
+- Type a name and click **Save new**. FreeBirth remembers up to 32 setups on this computer, including the channel of each disabled track and the timing offset.
+- Select a setup to compare **Selected** with **Current**. Click **Recall** to apply it. Your output device and **Clock** switch stay as they are.
+- **Rename** only changes the name. **Update** replaces the selected setup with the current settings. **Delete** removes it. Both Update and Delete ask for confirmation.
+
+Saved setups survive a restart. Choose one manually when you need it. The [local library](docs/ADR/017-routing-presets.md) is separate from your song.
+
+![Stage B compared with the current MIDI routing](docs/images/routing.png)
+
+![Signal Garden in the four-voice piano roll](docs/images/roll.png)
 
 ## Play a chord
 
@@ -60,7 +72,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Orbit Shift.rbnext** for a 16-bar arrangement at 125 BPM or **02 Night Signal.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Signal Garden.rbnext** for a 16-bar arrangement at 125 BPM or **02 Late Train.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 

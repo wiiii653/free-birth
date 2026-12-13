@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 · MIDI routing presets
+
+- Save up to 32 named setups in Song. Compare four channels, track switches and timing offset before recall. Your output port and Clock switch stay unchanged.
+- Rename, update and delete local presets across launches. Edits keep a backup and refuse to overwrite unreadable or changed libraries.
+- Try Signal Garden and Late Train from the new demo pack. Projects and MIDI file exports keep their previous formats.
+
 ## 0.14.0 · MIDI routing and timing
 
 - Choose channels 1–16 for each track in Song. Occupied channels swap. Panic releases notes on their original channels even after a routing change.

@@ -27,6 +27,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M12 polyphony | Play, edit and record four voices on either synth. Verify chord building, voice stealing, take undo, MIDI exchange, schema 7 and unchanged mono renders. |
 | M13 live MIDI output | Route sequenced notes and optional clock to an external port. Test pulse timing, gates, mute, Panic, overflow and disconnect with a virtual receiver. |
 | M14 MIDI routing and timing | Swap channels, adjust lead, preserve clock phase and release notes on the original channel. Verify reset and unchanged exports. |
+| M15 routing presets | Save, rename, restart and recall on a virtual MIDI receiver. Verify private backups, channel swaps, note releases, timing, port and Clock preservation. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 

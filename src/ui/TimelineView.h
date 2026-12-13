@@ -31,6 +31,7 @@ private:
     void connectOutput();
     void updateRouting();
     void showRouting();
+    void showPresets();
     bool canRoute() const;
     void outputControls();
     void applyControls();
@@ -64,7 +65,7 @@ private:
     std::array<juce::TextButton,4> routes;
     std::array<juce::ComboBox,4> channelBoxes;
     juce::Slider offset;
-    juce::TextButton defaults{"Reset"};
+    juce::TextButton defaults{"Reset"}, presets{"Routing presets"};
     midi::Routing routing;
     int baseLead{};
     unsigned selection = midi::Output::all;

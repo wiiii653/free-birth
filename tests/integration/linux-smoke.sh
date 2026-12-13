@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 280 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 350 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -41,13 +41,14 @@ HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PUL
 pid=$!
 # JUCE can replace its initial X11 peer during startup. Focus the settled window.
 wait_for_window FreeBirth >/dev/null
-sleep 0.6
+sleep 1.2
 win=$(wait_for_window "FreeBirth")
 # Some Xvfb starts leave the peer at its initial tiny geometry.
 # Coordinate-driven tests need the actual 1260 x 726 workspace.
 if ! xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'; then
     xdotool windowsize "$win" 1260 726
     sleep .3
+    win=$(wait_for_window "FreeBirth")
     xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'
 fi
 xdotool windowfocus "$win"
@@ -613,11 +614,11 @@ with wave.open(str(Path(sys.argv[1])/'Test Hit.wav'),'wb') as w:
  w.writeframes(b''.join(struct.pack('<hh',int(22000*math.sin(0.06*i)),0) for i in range(12000)))
 PY
 xdotool windowfocus "$win" key b
-sleep .35
+sleep .75
 click 340 187
 sleep .2
 xdotool key Down Return
-sleep .35
+sleep .65
 click 337 607
 choose_file 'Load sample' "$tmp/Test Hit.wav"
 sleep .25
@@ -659,6 +660,7 @@ xdotool windowfocus "$win" key ctrl+e
 choose_file 'Export WAV' "$tmp/Collected.wav"
 for i in {1..100}; do [[ -s "$tmp/Collected.wav" ]] && break; sleep .1; done
 test -s "$tmp/Collected.wav"
+sleep .5 # Give the message thread a poll to observe render completion before close.
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=
@@ -776,6 +778,56 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     [[ $(aconnect -o | grep -c '^client ') == 1 ]]
     aconnect -o | grep -q "^client 14: 'Midi Through'"
     launch
+    xdotool windowfocus "$win" key t
+    sleep .6
+    # Assign Acid A to 16. Give the 808 Acid B's channel 2, moving B to 10.
+    click 501 629
+    sleep .25
+    xdotool key --repeat 15 --delay 50 Down
+    xdotool key Return
+    sleep .35
+    click 655 629
+    sleep .25
+    xdotool key --repeat 8 --delay 50 Up
+    xdotool key Return
+    sleep .35
+    click 553 600 # Exclude Acid B
+    click 324 630
+    sleep .25
+    xdotool key ctrl+a 1 0 0 Return
+    sleep .35
+    click 790 604 # Save with Clock enabled. It must stay out of the library.
+    click 840 560
+    dialog=$(wait_for_window 'MIDI routing presets')
+    sleep .6
+    preset_name() {
+        xdotool windowfocus "$dialog" mousemove --window "$dialog" 152 243 click 1 key ctrl+a
+        xdotool type --delay 25 "$1"
+        sleep .25
+    }
+    preset_name "Studio A"
+    xdotool mousemove --window "$dialog" 406 244 click 1
+    sleep .55
+    preset_name "Stage B"
+    xdotool mousemove --window "$dialog" 508 244 click 1
+    sleep .55
+    python3 - "$tmp/.config/FreeBirth" <<'PY'
+import json,sys
+from pathlib import Path
+folder=Path(sys.argv[1])
+for filename,name in [('MidiRoutes.json','Stage B'),('MidiRoutes.json.bak','Studio A')]:
+    p=folder/filename
+    assert (p.stat().st_mode & 0o077)==0
+    assert json.loads(p.read_bytes())=={'version':1,'presets':[
+        {'name':name,'channels':[16,10,2,11],'tracks':13,'offsetMs':100}]}
+print('Saved and renamed MIDI preset with private backup and no clock or port')
+PY
+    xdotool windowfocus "$dialog" key Escape
+    sleep .55
+    "$tmp/close-window" "$win"
+    wait "$pid"
+    pid=
+    launch
     cc "$(dirname "$0")/midi-receiver.c" -lasound -o "$tmp/receiver"
     "$tmp/receiver" > "$tmp/midi-capture" &
     receiver=$!
@@ -795,22 +847,13 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     sleep 2.3
     click 870 604 # Panic
     sleep .35
-    # Assign Acid A to 16. Give the 808 Acid B's channel 2, moving B to 10.
-    click 501 629
-    sleep .25
-    xdotool key --repeat 15 --delay 50 Down
-    xdotool key Return
-    sleep .35
-    click 655 629
-    sleep .25
-    xdotool key --repeat 8 --delay 50 Up
-    xdotool key Return
-    sleep .35
-    click 553 600 # Exclude Acid B
-    click 324 630
-    sleep .25
-    xdotool key ctrl+a 1 0 0 Return
-    sleep .35
+    # Recall after a restart. It must leave the connected port and Clock on.
+    click 840 560
+    dialog=$(wait_for_window 'MIDI routing presets')
+    sleep .6
+    xdotool windowfocus "$dialog" mousemove --window "$dialog" 407 72 click 1
+    sleep .6
+    xdotool windowfocus "$win"
     python3 -c 'import time; print(time.monotonic_ns()//1000)' > "$tmp/play-time"
     click 85 105
     sleep 1.65
