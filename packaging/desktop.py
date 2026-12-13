@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as work:
     source.mkdir()
     subprocess.run(["git", "archive", "--format=tar.gz", "--prefix=FreeBirth/",
                     "-o", str(source / "FreeBirth.tar.gz"), commit], cwd=root, check=True)
-    for dep, license_file in [("juce", "LICENSE.md"), ("doctest", "LICENSE.txt")]:
+    for dep, license_file in [("juce", "LICENSE.md"), ("doctest", "LICENSE.txt"), ("json", "LICENSE.MIT")]:
         directory = build / "_deps" / (dep + "-src")
         if not directory.is_dir():
             raise SystemExit(f"Use a clean default FetchContent build. Missing {directory}")
@@ -59,10 +59,10 @@ Third-party licenses and notices are included in the dependency source trees.
 Launch {program} from the extracted directory. No installer is required.
 This is a community build without Windows publisher signing or Apple notarization.
 
-To rebuild from source, extract all three source archives into a single
+To rebuild from source, extract all four source archives into a single
 directory. From that directory substitute absolute paths for PATH below.
 Use the prerequisites listed in README.md.
-cmake -S FreeBirth -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_JUCE=PATH/juce -DFETCHCONTENT_SOURCE_DIR_DOCTEST=PATH/doctest
+cmake -S FreeBirth -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_JUCE=PATH/juce -DFETCHCONTENT_SOURCE_DIR_DOCTEST=PATH/doctest -DFETCHCONTENT_SOURCE_DIR_JSON=PATH/json
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 """, encoding="utf-8")

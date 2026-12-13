@@ -9,8 +9,8 @@ JUCE is fetched at build time and retains its [own license and notices](https://
 - Under [GNU AGPLv3](https://spdx.org/licenses/AGPL-3.0-only.html), distribute the combined work under AGPLv3, preserve notices, provide corresponding source including build scripts as required, and observe applicable network interaction provisions.
 - Alternatively, obtain and follow appropriate [JUCE licensing terms](https://juce.com/get-juce/).
 
-The portable engine builds without JUCE using `-DBUILD_APP=OFF`. The test executable uses doctest under MIT. See the [dependency register](docs/DEPENDENCIES.md) for exact versions and third-party notices.
+The portable engine builds without JUCE using `-DBUILD_APP=OFF`. Project files use JSON for Modern C++ under MIT (see json-LICENSE.MIT). The test executable uses doctest under MIT. See the [dependency register](docs/DEPENDENCIES.md) for exact versions and third-party notices.
 
 ## Official desktop archives
 
-The combined FreeBirth 0.2.0 desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
+The combined FreeBirth 0.3.0 desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.

@@ -123,10 +123,10 @@ void Machine::hit(int row, Step step) noexcept {
     }
 }
 
-void Machine::trigger(int step) noexcept {
-    const auto closedStep = lanes[closed].pattern.get(step);
+void Machine::trigger(int step, int slot) noexcept {
+    const auto closedStep = lanes[closed].pattern.get(step, slot);
     for (int i = 0; i < size(); ++i) {
-        const auto data = i == closed ? closedStep : lanes[i].pattern.get(step);
+        const auto data = i == closed ? closedStep : lanes[i].pattern.get(step, slot);
         if (!data.enabled || (i == open && closedStep.enabled))
             continue;
         if (i == closed || i == open)

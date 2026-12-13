@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 · Projects and stereo export
+
+- Save and reopen a complete four-track session with a recoverable previous version.
+- Switch four pattern slots per instrument and edit up to 64 steps per slot. Copy, paste or double a loop.
+- Recall factory sounds, mix with gain, pan, mute and solo, and watch per-track peaks.
+- Export a snapshot in the background to 16-bit, 24-bit or floating-point stereo WAV.
+- Fit the workspace to smaller screens and confirm before discarding changes.
+
 ## 0.2.0 · Four tracks
 
 - Added Acid B with an independent square-wave starter part and controls.

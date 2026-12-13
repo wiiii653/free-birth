@@ -18,17 +18,27 @@ public:
     bool playing() const noexcept { return (command.load() & 1u) != 0; }
     void setTempo(int bpm) noexcept;
     void setGain(int db) noexcept;
+    int bpm() const noexcept { return tempo.load(); }
+    int gainDb() const noexcept { return masterDb.load(); }
+    bool isMuted() const noexcept { return muted.load(); }
+    void selectSlot(int track, int slot) noexcept;
     void mute(bool value) noexcept { muted.store(value); }
     struct Bass {
         Pattern pattern;
         acid::Controls synth;
     };
     struct Track {
-        void setLength(int n) noexcept { length.store(std::clamp(n, 1, Clock::steps)); }
-        int steps() const noexcept { return length.load(); }
+        Track() { for (auto& n : lengths) n.store(Clock::steps); }
+        void setLength(int n) noexcept { lengths[slot.load()].store(std::clamp(n, 1, Pattern::capacity)); }
+        std::array<std::atomic<int>, Pattern::slots> lengths{};
+        std::atomic<int> gain{0}, pan{0}, solo{0};
+        std::atomic<float> peak{0};
+        int selected() const noexcept { return slot.load(); }
+        int steps() const noexcept { return lengths[selected()].load(); }
         std::atomic<int> muted{0}, position{0};
     private:
-        std::atomic<int> length{Clock::steps};
+        friend class Engine;
+        std::atomic<int> slot{0};
     };
     std::array<Bass, 2> bass;
     std::array<drums::Machine, 2> kits{drums::Machine(drums::Kit::round),
@@ -44,19 +54,21 @@ public:
 
 private:
     std::atomic<unsigned> command{0};
-    std::atomic<int> tempo{defaultTempo}, muted{0}, currentStep{0};
+    std::atomic<int> masterDb{defaultGain}, tempo{defaultTempo}, muted{0}, currentStep{0};
     std::atomic<float> level{0}, heldPeak{0};
     unsigned generation = 0;
     Clock clock;
     std::array<acid::Voice, 2> voices;
     std::array<Step, 2> active{};
-    std::array<int, 4> cursor{};
-    std::array<float, 4> gains{};
+    std::array<int, 4> cursor{}, playingSlot{};
+    using Stereo = std::array<float, 2>;
+    std::array<Stereo, 4> gains{};
     void resetTracks() noexcept;
     void advanceTracks() noexcept;
     std::atomic<int> testTone{0};
     int rate = 48000;
-    float blend = 0, lastSample = 0, restartTail = 0;
+    float blend = 0;
+    Stereo lastSample{}, restartTail{};
     int tailFrames = 0;
     double phase = 0, increment = 0;
     int rampLength = 1, remaining = 0;

@@ -1,9 +1,21 @@
 #include "Device.h"
 #include <cstring>
+#include "project/Project.h"
 
 namespace fb {
 Device::Device() {
     startupError = manager.initialiseWithDefaultDevices(0, 2);
+    manager.addAudioCallback(this);
+}
+
+void Device::replace(const Project& project) {
+    manager.removeAudioCallback(this);
+    try {
+        project.apply(engine);
+    } catch (...) {
+        manager.addAudioCallback(this);
+        throw;
+    }
     manager.addAudioCallback(this);
 }
 

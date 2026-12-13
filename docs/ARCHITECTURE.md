@@ -8,7 +8,7 @@ Frame zero triggers step 1. Each rendered frame adds integer BPM to a phase nume
 
 ## Four tracks
 
-[ADR 004](ADR/004-four-tracks.md) describes the shared clock, per-track wrap, kit generation and choke behavior. Each synth has independent patch, voice and step state. Each drum row uses a separate pattern. All four tracks advance even under mute. The mono sum passes through tanh before the master gain and is copied to all active outputs.
+[ADR 004](ADR/004-four-tracks.md) describes the shared clock, per-track wrap, kit generation and choke behavior. Each synth has independent patch, voice and step state. Each drum row uses a separate pattern. All four tracks advance even under mute. Each side of the stereo mix passes through tanh before the master gain.
 
 ## Acid A and B
 
@@ -23,3 +23,9 @@ A continuous 440 Hz sine uses double phase wrapped every cycle. A 5 ms linear am
 ## Boundary of the real-time contract
 
 The project callback writes directly to the host's preallocated output planes. JUCE 8.0.6 AudioDeviceManager itself takes an internal callback lock and calls tempBuffer.setSize before dispatch. It may allocate on first use or growth. No guarantee of lock-free operation across the entire backend. The selector's separate Test tone is mixed by JUCE after dispatch and bypasses the engine's mute and gain.
+
+## Projects and offline rendering
+
+[ADR 005](ADR/005-project.md) supersedes the M2 length and mixing limits. A→D bank selection takes effect at the next sixteenth, independently for each instrument. Active drum tails continue. A slide can connect across the boundary. All rows on the same kit latch the same slot. A bulk paste can span an edge. Faders approach their target by one linear gain unit per 5 ms, so a +6 dB mute can take nearly 10 ms. Each track meter measures the larger side before master processing. The master meter shows the larger output peak.
+
+The [project schema](PROJECT_SCHEMA.md) describes the saved state. A worker renders a frozen snapshot with the same engine, fixed procedural drum seeds and 512-frame blocks. The selected loops repeat from step one for 1–128 bars of 4/4. Sample count is ceil(bars × 240 × rate / BPM). At the end a 5 ms linear fade reaches exact silence in the last frame. Tails beyond the region are discarded. Mutes and solos apply, the 440 Hz monitor is excluded. No normalization or dither. Clip to ±1 before writing little-endian interleaved stereo PCM (round to nearest with symmetric full scale) or IEEE float. Identical settings repeat deterministically on the same build. No cross-platform bit identity is promised.

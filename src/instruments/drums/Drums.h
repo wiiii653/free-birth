@@ -13,6 +13,7 @@ struct Sound {
 struct Tone {
     int pitch = 0, decay = 100, level = 80, trim = 0;
     bool reverse = false;
+    bool operator==(const Tone&) const = default;
 };
 struct Lane {
     Pattern pattern;
@@ -31,7 +32,7 @@ public:
     std::array<Lane, rows> lanes;
     void prepare(int sampleRate) noexcept;
     void reset() noexcept { voices = {}; }
-    void trigger(int step) noexcept;
+    void trigger(int step, int slot = 0) noexcept;
     float next() noexcept;
     bool active(int i) const noexcept { return i >= 0 && i < size() && voices[i].left > 0; }
 

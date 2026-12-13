@@ -1,0 +1,264 @@
+#include "export/Wave.h"
+#include "project/AtomicFile.h"
+#include "sequencer/PatternEditor.h"
+#include <doctest/doctest.h>
+#include <bit>
+#include <fstream>
+#include <random>
+
+using namespace fb;
+namespace fs = std::filesystem;
+namespace {
+struct Folder {
+    fs::path dir = fs::temp_directory_path() / ("freebirth-" + std::to_string(std::random_device{}()));
+    Folder() { REQUIRE(fs::create_directory(dir)); }
+    ~Folder() { std::error_code ec; fs::remove_all(dir, ec); }
+};
+
+std::string bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+uint32_t little(const std::string& data, size_t offset, int width = 4) {
+    uint32_t v = 0;
+    for (int i = 0; i < width; ++i)
+        v |= uint32_t(uint8_t(data.at(offset + i))) << (8 * i);
+    return v;
+}
+}
+
+TEST_CASE("create, save, close, reopen, play and export the same stereo mix") {
+    Folder folder;
+    auto file = folder.dir / "new beat.rbnext";
+    Project saved;
+    {
+        Engine e;
+        preset(e, 0, 3);
+        preset(e, 3, 3);
+        e.selectSlot(0, 2);
+        e.tracks[0].setLength(64);
+        e.bass[0].pattern.set(0, {55, 119, 65, true, true, true});
+        e.bass[0].pattern.set(63, {63, 81, 50, true});
+        e.tracks[0].pan.store(-100);
+        e.tracks[0].gain.store(3);
+        e.tracks[2].muted.store(1);
+        e.tracks[3].solo.store(1);
+        e.tracks[0].solo.store(1);
+        e.tracks[3].pan.store(100);
+        e.setTempo(137);
+        e.setGain(-17);
+        e.monitor(true);
+        e.play();
+        saved = Project::capture(e);
+        saved.save(file);
+    }
+    auto loaded = Project::load(file);
+    REQUIRE(saved == loaded);
+    Engine live;
+    loaded.apply(live);
+    CHECK_FALSE(live.playing());
+    CHECK(Project::capture(live) == saved);
+    live.prepare(48000);
+    live.play();
+    float left[1024], right[1024];
+    float* planes[]{left, right};
+    live.render(planes, 2, 1024);
+    CHECK(live.takePeak() > 0.001f);
+    CHECK(live.tracks[0].peak.load() > 0);
+    CHECK(live.tracks[1].peak.load() == 0);
+    CHECK(live.tracks[2].peak.load() == 0);
+    auto wav = folder.dir / "mix.wav";
+    Wave render{48000, 32, 1};
+    REQUIRE(render.render(loaded, wav));
+    const auto audio = bytes(wav);
+    REQUIRE(audio.size() == 58 + 8 * ((48000 * 240 + 136) / 137));
+    for (int i = 0; i < 1024; ++i) {
+        CHECK(std::bit_cast<float>(little(audio, 58 + i * 8)) == left[i]);
+        CHECK(std::bit_cast<float>(little(audio, 62 + i * 8)) == right[i]);
+    }
+    CHECK(std::all_of(right, right + 1024, [](float x) { return x == 0; }));
+    CHECK(little(audio, audio.size() - 8) == 0);
+    CHECK(little(audio, audio.size() - 4) == 0);
+    live.setGain(-60);
+    live.stop();
+    REQUIRE(render.render(loaded, wav));
+    CHECK(bytes(wav) == audio);
+}
+
+TEST_CASE("all WAV rates and resolutions have exact frame count, stereo layout and bounded PCM") {
+    Folder folder;
+    auto file = folder.dir / "mix.wav";
+    Engine e;
+    e.tracks[0].solo.store(1);
+    e.tracks[0].pan.store(100);
+    e.setTempo(300);
+    auto project = Project::capture(e);
+    for (int hz : {44100, 48000, 96000}) {
+        for (int bits : {16, 24, 32}) {
+            Wave format{hz, bits, 1};
+            REQUIRE(format.render(project, file));
+            auto data = bytes(file);
+            const int start = bits == 32 ? 58 : 44;
+            const auto payload = size_t(hz * 4 / 5 * bits / 4);
+            REQUIRE(data.size() == payload + start);
+            CHECK(data.substr(0, 4) == "RIFF");
+            CHECK(little(data, 4) == data.size() - 8);
+            CHECK(data.substr(8, 8) == "WAVEfmt ");
+            CHECK(little(data, 20, 2) == (bits == 32 ? 3 : 1));
+            CHECK(little(data, 22, 2) == 2);
+            CHECK(little(data, 24) == uint32_t(hz));
+            CHECK(little(data, 34, 2) == uint32_t(bits));
+            CHECK(little(data, start - 4) == payload);
+            uint32_t left = 0, right = 0;
+            for (size_t s = start; s < data.size(); s += bits / 4) {
+                left |= little(data, s, bits / 8);
+                right |= little(data, s + bits / 8, bits / 8);
+            }
+            CHECK(left == 0);
+            CHECK(right != 0);
+        }
+    }
+    auto good = bytes(file);
+    std::atomic<bool> cancel{true};
+    CHECK_FALSE(Wave{}.render(project, file, &cancel));
+    CHECK(bytes(file) == good);
+    const Wave bad{12345, 32, 1};
+    CHECK_THROWS(bad.render(project, file));
+    CHECK(bytes(file) == good);
+}
+
+TEST_CASE("invalid data is rejected before the session changes") {
+    Folder folder;
+    auto file = folder.dir / "input.rbnext";
+    Engine e;
+    auto state = Project::capture(e);
+    state.save(file);
+    const auto original = bytes(file);
+    auto reject = [&](std::string from, std::string to) {
+        auto text = original;
+        auto at = text.find(from);
+        REQUIRE(at != std::string::npos);
+        text.replace(at, from.size(), to);
+        std::ofstream(file, std::ios::binary) << text;
+        CHECK_THROWS(Project::load(file).apply(e));
+        CHECK(Project::capture(e) == state);
+    };
+    reject("\"schemaVersion\":1", "\"schemaVersion\":2");
+    reject("\"bpm\":120", "\"bpm\":120.5");
+    reject("\"pan\":0", "\"pan\":18446744073709551615");
+    reject("\"selected\":0", "\"selected\":4");
+    reject("\"length\":16", "\"length\":65");
+    reject("\"mute\":false", "\"mute\":1");
+    reject("\"assetReferences\":[]", "\"assetReferences\":[\"../asset\"]");
+    reject("[36,116,68,true", "[36,0,68,true");
+    reject("[380,72", "[380,101");
+    reject("\"kits\":[", "\"kits\":[[],");
+    reject("{", "{\"appVersion\":\"0.0.0\",");
+    std::ofstream(file, std::ios::binary) << original << char(0) << "junk";
+    CHECK_THROWS(Project::load(file));
+    reject("{", std::string(32, '['));
+    std::ofstream(file) << original.substr(0, 1000);
+    CHECK_THROWS(Project::load(file));
+    std::ofstream(file) << std::string(1048577, ' ');
+    CHECK_THROWS(Project::load(file));
+}
+
+TEST_CASE("backup and abandoned writes preserve the last committed version") {
+    Folder folder;
+    auto file = folder.dir / "beat.rbnext";
+    auto backup = folder.dir / "beat.rbnext.bak";
+    Engine e;
+    auto first = Project::capture(e);
+    first.save(file);
+    {
+        AtomicFile abandoned(file);
+        abandoned.write("interrupted", 11);
+        CHECK(Project::load(file) == first);
+    }
+    auto invalid = first;
+    invalid.tracks[0].pan = -101;
+    CHECK_THROWS(invalid.save(file));
+    CHECK(Project::load(file) == first);
+    auto next = first;
+    next.tempo = 100;
+    next.save(file);
+    CHECK(Project::load(file) == next);
+    CHECK(Project::load(backup) == first);
+    fs::remove(backup);
+    fs::create_directory(backup);
+    CHECK_THROWS(first.save(file));
+    CHECK(Project::load(file) == next);
+    CHECK(std::distance(fs::directory_iterator(folder.dir), fs::directory_iterator{}) == 2);
+}
+
+TEST_CASE("slot switches latch at the next edge and preserve independent lengths and histories") {
+    Engine e;
+    auto& t = e.tracks[0];
+    PatternEditor edit(e.bass[0].pattern);
+    const auto copy = edit.copy();
+    e.prepare(48000);
+    e.play();
+    e.render(nullptr, 0, 6001);
+    CHECK(t.position.load() == 1);
+    e.selectSlot(0, 1);
+    edit.paste(copy);
+    t.setLength(64);
+    edit.edit(63, {77, 100, 60, true});
+    e.render(nullptr, 0, 5999);
+    CHECK(t.position.load() == 1);
+    e.render(nullptr, 0, 1);
+    CHECK(t.position.load() == 0);
+    CHECK(e.tracks[1].position.load() == 2);
+    e.render(nullptr, 0, 63 * 6000);
+    CHECK(t.position.load() == 63);
+    e.render(nullptr, 0, 6000);
+    CHECK(t.position.load() == 0);
+    e.selectSlot(0, 0);
+    CHECK(t.steps() == 16);
+    CHECK_FALSE(edit.canUndo());
+    e.selectSlot(0, 1);
+    CHECK(t.steps() == 64);
+    CHECK(edit.copy()[63].note == 77);
+    edit.undo();
+    CHECK(edit.copy() == copy);
+    edit.undo();
+    CHECK(edit.copy() == Pattern::Steps{});
+    e.selectSlot(2, 3);
+    e.kits[0].reset();
+    e.kits[0].trigger(0, 3);
+    CHECK_FALSE(e.kits[0].active(drums::kick));
+}
+
+TEST_CASE("mute wins over solo, hard pan settles, and a mono device folds down both sides") {
+    Engine e, mono;
+    for (auto* engine : {&e, &mono}) {
+        engine->tracks[0].solo.store(1);
+        engine->tracks[0].pan.store(-100);
+        engine->tracks[0].gain.store(6);
+        engine->setGain(-12);
+        engine->prepare(44100);
+        engine->play();
+    }
+    float left[1024], right[1024], centre[1024];
+    float* stereo[]{left, right};
+    float* single[]{centre};
+    e.render(stereo, 2, 1024);
+    mono.render(single, 1, 1024);
+    CHECK(e.takePeak() > 0.01f);
+    CHECK(e.tracks[0].peak.exchange(0) > 0);
+    for (int i = 0; i < 1024; ++i) {
+        REQUIRE(std::abs(left[i]) <= 0.252f);
+        REQUIRE(right[i] == 0);
+        REQUIRE(centre[i] == left[i] * 0.5f);
+    }
+    e.tracks[0].pan.store(100);
+    e.render(stereo, 2, 1024);
+    CHECK(std::all_of(left + 500, left + 1024, [](float x) { return x == 0; }));
+    CHECK(std::any_of(right + 500, right + 1024, [](float x) { return x != 0; }));
+    e.tracks[0].muted.store(1);
+    e.render(stereo, 2, 1024);
+    CHECK(std::all_of(right + 500, right + 1024, [](float x) { return x == 0; }));
+    e.render(nullptr, 0, 5000);
+    CHECK(e.tracks[0].position.load() == 1);
+}

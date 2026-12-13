@@ -1,0 +1,354 @@
+#include "Panel.h"
+
+namespace fb {
+using namespace juce;
+namespace {
+const Colour mint{0xff63ebc1}, amber{0xffffb24f}, dim{0xffa9b1bd}, bright{0xfff0f3f5},
+             violet{0xffb7a4ff}, ink{0xff090c0e}, rim{0xff373b42}, surface{0xff202328};
+std::filesystem::path pathOf(const File& file) {
+#ifdef _WIN32
+    return file.getFullPathName().toWideCharPointer();
+#else
+    return file.getFullPathName().toStdString();
+#endif
+}
+}
+
+void Panel::setupWorkspace() {
+    saved = Project::capture(device.engine);
+    addButton(empty, {966, 42, 56, 30}, mint);
+    addButton(open, {1023, 42, 62, 30}, mint);
+    addButton(save, {1086, 42, 60, 30}, mint);
+    addButton(saveAs, {1147, 42, 80, 30}, mint);
+    empty.onClick = [this] {
+        confirmDiscard([this] {
+            auto blank = Project::capture(*std::make_unique<Engine>());
+            for (auto& t : blank.tracks)
+                for (auto& lane : t.banks[0].lanes) lane = {};
+            install(std::move(blank), {});
+        });
+    };
+    open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
+    save.onClick = [this] {
+        if (currentFile == File{}) choose(Action::save);
+        else processFile(Action::save, currentFile);
+    };
+    saveAs.onClick = [this] { choose(Action::save); };
+    auto combo = [this](ComboBox& box, Rectangle<int> bounds, String name) {
+        addAndMakeVisible(box);
+        box.setBounds(bounds);
+        box.setName(name);
+        box.setTooltip(name);
+        box.setColour(ComboBox::backgroundColourId, ink);
+        box.setColour(ComboBox::outlineColourId, rim);
+    };
+    combo(rate, {967, 78, 123, 27}, "Export sample rate");
+    for (int hz : {44100, 48000, 96000}) rate.addItem(String(hz) + " Hz", hz);
+    rate.setSelectedId(48000, dontSendNotification);
+    combo(depth, {1095, 78, 131, 27}, "Export resolution");
+    depth.addItem("16-bit PCM", 16);
+    depth.addItem("24-bit PCM", 24);
+    depth.addItem("32-bit float", 32);
+    depth.setSelectedId(24, dontSendNotification);
+    combo(bars, {967, 111, 106, 28}, "Duration in 4/4 bars");
+    for (int n : {1, 2, 4, 8, 16, 32, 64, 128}) bars.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
+    bars.setSelectedId(4, dontSendNotification);
+    addButton(bounce, {1078, 109, 150, 32}, mint);
+    bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    bounce.setTooltip("Render from step one with the current mix, including mutes and solos.");
+    bounce.onClick = [this] {
+        if (worker.joinable()) cancel.store(true);
+        else choose(Action::wave);
+    };
+    combo(patches, {1040, 172, 186, 30}, "Apply a factory sound to this instrument");
+    patches.onChange = [this] {
+        if (patches.getSelectedId() == 0) return;
+        preset(device.engine, track, patches.getSelectedId() - 1);
+        selectTrack(track);
+    };
+    for (int i = 0; i < 4; ++i) {
+        auto& b = bankButtons[i];
+        addButton(b, {1021 + i * 52, 209, 50, 33}, mint);
+        b.setButtonText(String::charToString('A' + i));
+        b.setTooltip("Play this pattern from its first step on the next sixteenth.");
+        b.onClick = [this, i] {
+            editor().endDrag();
+            device.engine.selectSlot(track, i);
+            selectPage(0);
+            selectTrack(track);
+        };
+        auto& pageButton = pages[i];
+        addButton(pageButton, {966 + i * 66, 249, 64, 32}, violet);
+        pageButton.setButtonText(String(16 * i + 1) + "-" + String(16 * i + 16));
+        pageButton.setTooltip("View steps. Raise Length to include dimmed steps in playback.");
+        pageButton.onClick = [this, i] { selectPage(i); };
+        const int y = 390 + i * 79;
+        addButton(channelMute[i], {1151, y, 37, 28}, amber);
+        addButton(solo[i], {1190, y, 37, 28}, violet);
+        channelMute[i].setButtonText("M");
+        solo[i].setButtonText("S");
+        channelMute[i].setTooltip("Mute " + tabs[i].getButtonText());
+        solo[i].setTooltip("Solo " + tabs[i].getButtonText() + ". Mute takes priority.");
+        for (auto* button : {&channelMute[i], &solo[i]}) {
+            button->setTitle(button->getTooltip());
+            button->setClickingTogglesState(true);
+        }
+        channelMute[i].onClick = [this, i] {
+            trackMutes[i].setToggleState(channelMute[i].getToggleState(), dontSendNotification);
+            device.engine.tracks[i].muted.store(channelMute[i].getToggleState());
+        };
+        solo[i].onClick = [this, i] { device.engine.tracks[i].solo.store(solo[i].getToggleState()); };
+        addSlider(channelGain[i], {964, y + 32, 144, 30}, "Gain", -60, 6, 0, " dB");
+        channelGain[i].setSkewFactorFromMidPoint(-12);
+        addSlider(pan[i], {1111, y + 32, 119, 30}, "Pan", -100, 100, 0, "");
+        pan[i].setTooltip("Pan from -100 (left) to +100 (right). Double-click to centre.");
+        channelGain[i].onValueChange = [this, i] {
+            device.engine.tracks[i].gain.store(roundToInt(channelGain[i].getValue()));
+        };
+        pan[i].onValueChange = [this, i] {
+            device.engine.tracks[i].pan.store(roundToInt(pan[i].getValue()));
+        };
+    }
+    addButton(copy, {966, 292, 80, 34}, mint);
+    addButton(paste, {1048, 292, 80, 34}, mint);
+    addButton(twice, {1130, 292, 98, 34}, mint);
+    copy.setTooltip("Copy this pattern, including all drum rows and its length.");
+    paste.setTooltip("Paste into this slot. Undo edits per row.");
+    twice.setTooltip("Repeat the current loop twice in this slot, up to 64 steps.");
+    copy.onClick = [this] { copyBank(); };
+    paste.onClick = [this] { pasteBank(false); };
+    twice.onClick = [this] { pasteBank(true); };
+    syncWorkspace();
+}
+
+void Panel::syncWorkspace() {
+    patches.clear(dontSendNotification);
+    patches.setTextWhenNothingSelected("Load preset...");
+    patches.addItemList(isKit() ? StringArray{"Original", "Tight", "Sub room", "High voltage"}
+                                : StringArray{"Acid A", "Acid B", "Deep pulse", "Bright wire"}, 1);
+    for (int i = 0; i < 4; ++i)
+        bankButtons[i].setToggleState(i == device.engine.tracks[track].selected(), dontSendNotification);
+    paste.setEnabled(clipboard.lanes.size() == size_t(isKit() ? device.engine.kits[track - 2].size() : 1));
+    syncPages();
+}
+
+void Panel::syncPages() {
+    for (int i = 0; i < 4; ++i)
+        pages[i].setToggleState(i == page(), dontSendNotification);
+    twice.setEnabled(device.engine.tracks[track].steps() <= 32);
+}
+
+void Panel::selectPage(int i) {
+    editor().endDrag();
+    if (isKit()) grid().setPage(i);
+    else selectStep(i * Clock::steps + selected % Clock::steps);
+}
+
+void Panel::copyBank() {
+    clipboard.length = device.engine.tracks[track].steps();
+    const int rows = isKit() ? device.engine.kits[track - 2].size() : 1;
+    clipboard.lanes.resize(rows);
+    for (int i = 0; i < rows; ++i)
+        clipboard.lanes[i] = (isKit() ? grid().lane(i) : editor()).copy();
+    paste.setEnabled(true);
+}
+
+void Panel::pasteBank(bool duplicate) {
+    auto& t = device.engine.tracks[track];
+    const int n = t.steps();
+    if (duplicate && n > 32) return;
+    const int rows = isKit() ? device.engine.kits[track - 2].size() : 1;
+    if (!duplicate && clipboard.lanes.size() != size_t(rows)) return;
+    for (int k = 0; k < rows; ++k) {
+        auto& ed = isKit() ? grid().lane(k) : editor();
+        if (duplicate) {
+            auto steps = ed.copy();
+            std::copy_n(steps.begin(), n, steps.begin() + n);
+            ed.paste(steps);
+        } else ed.paste(clipboard.lanes[k]);
+    }
+    t.setLength(duplicate ? 2 * n : clipboard.length);
+    length.setValue(t.steps(), dontSendNotification);
+    refreshEditor();
+}
+
+void Panel::paintWorkspace(Graphics& g) {
+    auto label = [&](const String& s, int x, int y, int w, Colour colour) {
+        g.setColour(colour);
+        g.setFont(FontOptions(15.f, Font::bold));
+        g.drawText(s, x, y, w, 26, Justification::centredLeft);
+    };
+    for (auto rect : {Rectangle<float>{952, 14, 288, 134}, {952, 160, 288, 182}, {952, 354, 288, 358}}) {
+        g.setColour(surface);
+        g.fillRoundedRectangle(rect, 10);
+        g.setColour(rim);
+        g.drawRoundedRectangle(rect.reduced(0.5f), 10, 1);
+    }
+    label((dirty ? "*  " : "") + (currentFile == File{} ? String("Untitled") : currentFile.getFileName()),
+          968, 15, 169, dirty ? amber : bright);
+    label(message, 1138, 15, 91, mint);
+    label(tabs[track].getButtonText(), 968, 174, 72, mint);
+    label("Bank", 968, 212, 50, dim);
+    label("MIXER", 968, 360, 77, bright);
+    label("Gain", 1053, 360, 57, dim);
+    label("Pan", 1119, 360, 52, dim);
+    label("M / S", 1182, 360, 49, dim);
+    for (int i = 0; i < 4; ++i) {
+        const int y = 390 + i * 79;
+        g.setColour(rim);
+        g.drawHorizontalLine(y - 4, 968, 1225);
+        label(tabs[i].getButtonText(), 968, y, 68, track == i ? mint : bright);
+        const float db = Decibels::gainToDecibels(peaks[i]);
+        for (int j = 0; j < 18; ++j) {
+            g.setColour(db < -54 + j * 3 ? ink : j >= 16 ? amber : mint);
+            g.fillRoundedRectangle(1035 + 6.f * j, float(y + 9), 4, 9, 1);
+        }
+    }
+}
+
+void Panel::pollWorkspace() {
+    for (int i = 0; i < 4; ++i) {
+        auto& t = device.engine.tracks[i];
+        channelMute[i].setToggleState(t.muted.load(), dontSendNotification);
+        peaks[i] = jmax(t.peak.exchange(0), peaks[i] * 0.83f);
+        if (peaks[i] < 0.00001f) peaks[i] = 0;
+    }
+    if (++tick == 10) {
+        tick = 0;
+        dirty = saved != Project::capture(device.engine);
+        if (dirty && message == "Saved") message.clear();
+    }
+    if (worker.joinable()) {
+        if (complete.load()) {
+            worker.join();
+            bounce.setButtonText("Export WAV");
+            message = exportError.isEmpty() ? "Exported" : "";
+            if (exportError == "Cancelled") message = exportError;
+            else if (exportError.isNotEmpty()) showError(exportError);
+        } else bounce.setButtonText("Cancel   " + String(progress.load()) + "%");
+    }
+    repaint(952, 14, 288, 700);
+}
+
+void Panel::confirmDiscard(std::function<void()> action) {
+    if (saved == Project::capture(device.engine)) {
+        action();
+        return;
+    }
+    AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon, "Unsaved changes",
+        "Discard changes to this project? Cancel to return and save first.", "Discard", "Cancel", this,
+        ModalCallbackFunction::create([safe = SafePointer<Panel>(this), action](int ok) {
+            if (safe && ok) action();
+        }));
+}
+
+void Panel::requestClose() {
+    if (isCurrentlyBlockedByAnotherModalComponent()) {
+        inputAttemptWhenModal();
+        return;
+    }
+    if (worker.joinable()) {
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Export running",
+                                         "Wait for the render or cancel it before closing.");
+        return;
+    }
+    confirmDiscard([] { JUCEApplication::quit(); });
+}
+
+void Panel::showError(const String& error) {
+    AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "FreeBirth", error);
+}
+
+void Panel::choose(Action action) {
+    const bool reading = action == Action::open, audio = action == Action::wave;
+    auto file = currentFile == File{} ? File::getSpecialLocation(File::userDocumentsDirectory)
+                                          .getChildFile("Untitled.rbnext") : currentFile;
+    if (audio) file = file.withFileExtension(".wav");
+    if (reading) file = file.getParentDirectory();
+    chooser = std::make_unique<FileChooser>(reading ? "Open project" : audio ? "Export WAV" : "Save project",
+                                            file, audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
+    int flags = FileBrowserComponent::canSelectFiles |
+                (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode);
+    chooser->launchAsync(flags, [safe = SafePointer<Panel>(this), action, reading, audio](const FileChooser& fc) {
+        auto result = fc.getResult();
+        if (!safe || result == File{}) return;
+        if (!reading) {
+            result = result.withFileExtension(audio ? ".wav" : ".rbnext");
+            if (result.exists()) {
+                AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon, "Replace existing file?",
+                    result.getFullPathName(), "Replace", "Cancel", safe.getComponent(),
+                    ModalCallbackFunction::create([safe, action, result](int ok) {
+                        if (safe && ok) safe->processFile(action, result);
+                    }));
+                return;
+            }
+        }
+        safe->processFile(action, result);
+    });
+}
+
+void Panel::processFile(Action action, const File& file) {
+    try {
+        if (action == Action::wave) startExport(file);
+        else if (action == Action::open) {
+            auto project = Project::load(pathOf(file));
+            install(std::move(project), file.hasFileExtension("rbnext") ? file : File{});
+        } else {
+            auto state = Project::capture(device.engine);
+            state.save(pathOf(file));
+            saved = std::move(state);
+            currentFile = file;
+            dirty = false;
+            message = "Saved";
+        }
+    } catch (const std::exception& e) {
+        showError(String::fromUTF8(e.what()));
+    }
+}
+
+void Panel::install(Project state, File file) {
+    device.replace(state);
+    saved = std::move(state);
+    currentFile = file;
+    dirty = false;
+    message.clear();
+    for (auto& ed : editors) ed.reset();
+    for (auto& g : grids) g->reset();
+    monitor.setToggleState(false, dontSendNotification);
+    mute.setToggleState(saved.mute, dontSendNotification);
+    gain.setValue(saved.master, dontSendNotification);
+    tempo.setValue(saved.tempo, dontSendNotification);
+    for (int i = 0; i < 4; ++i) {
+        const auto& t = saved.tracks[i];
+        channelGain[i].setValue(t.gain, dontSendNotification);
+        pan[i].setValue(t.pan, dontSendNotification);
+        trackMutes[i].setToggleState(t.mute, dontSendNotification);
+        channelMute[i].setToggleState(t.mute, dontSendNotification);
+        solo[i].setToggleState(t.solo, dontSendNotification);
+    }
+    peaks = {};
+    meter = 0;
+    selections = {};
+    selected = 0;
+    selectTrack(0);
+}
+
+void Panel::startExport(File file) {
+    if (worker.joinable()) return;
+    const Wave options{rate.getSelectedId(), depth.getSelectedId(), bars.getSelectedId()};
+    progress.store(0);
+    complete.store(false);
+    cancel.store(false);
+    exportError.clear();
+    message.clear();
+    worker = std::thread([this, options, file, state = Project::capture(device.engine)] {
+        try {
+            ScopedNoDenormals denormals;
+            if (!options.render(state, pathOf(file), &cancel, &progress)) exportError = "Cancelled";
+        } catch (const std::exception& e) {
+            exportError = String::fromUTF8(e.what());
+        }
+        complete.store(true);
+    });
+}
+}

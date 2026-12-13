@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(FreeBirth VERSION 0.2.0 LANGUAGES C CXX)
+project(FreeBirth VERSION 0.3.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -7,7 +7,14 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 include(FetchContent)
 add_library(engine src/audio/Engine.cpp src/transport/Clock.cpp src/instruments/acid/Acid.cpp src/instruments/drums/Drums.cpp)
+target_sources(engine PRIVATE src/project/Project.cpp src/project/AtomicFile.cpp src/export/Wave.cpp)
 target_include_directories(engine PUBLIC src)
+target_compile_definitions(engine PUBLIC FREEBIRTH_VERSION="${PROJECT_VERSION}")
+FetchContent_Declare(json SOURCE_SUBDIR single_include
+    URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.11.3
+    URL_HASH SHA256=0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406)
+FetchContent_MakeAvailable(json)
+target_include_directories(engine SYSTEM PRIVATE ${json_SOURCE_DIR}/single_include)
 
 option(BUILD_APP "Build the JUCE desktop application" ON)
 if(BUILD_APP)
@@ -16,8 +23,8 @@ if(BUILD_APP)
         URL_HASH SHA256=95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11)
     FetchContent_MakeAvailable(JUCE)
     juce_add_gui_app(FreeBirth PRODUCT_NAME "FreeBirth" BUNDLE_ID "local.freebirth.standalone")
-    target_sources(FreeBirth PRIVATE src/app/Main.cpp src/ui/Panel.cpp src/ui/DrumGrid.cpp src/audio/Device.cpp)
-    target_compile_definitions(FreeBirth PRIVATE FREEBIRTH_VERSION="${PROJECT_VERSION}"
+    target_sources(FreeBirth PRIVATE src/app/Main.cpp src/ui/Panel.cpp src/ui/Workspace.cpp src/ui/DrumGrid.cpp src/audio/Device.cpp)
+    target_compile_definitions(FreeBirth PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JUCE_MODAL_LOOPS_PERMITTED=0 JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0)
     target_link_libraries(FreeBirth PRIVATE engine juce::juce_audio_utils)
@@ -30,7 +37,7 @@ if(BUILD_TESTING)
         URL https://codeload.github.com/doctest/doctest/tar.gz/refs/tags/v2.4.11
         URL_HASH SHA256=632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186)
     FetchContent_MakeAvailable(doctest)
-    add_executable(engine_tests tests/main.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp)
+    add_executable(engine_tests tests/main.cpp tests/unit/Project.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp)
     target_link_libraries(engine_tests PRIVATE engine)
     target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
     add_test(NAME engine_tests COMMAND engine_tests)

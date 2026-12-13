@@ -3,6 +3,8 @@
 #include "DrumGrid.h"
 #include "sequencer/PatternEditor.h"
 #include <array>
+#include "export/Wave.h"
+#include <thread>
 #include <juce_audio_utils/juce_audio_utils.h>
 
 namespace fb {
@@ -10,11 +12,44 @@ class Panel final : public juce::Component, private juce::Timer {
 public:
     explicit Panel(Device&);
     ~Panel() override;
+    void requestClose();
     void paint(juce::Graphics&) override;
     bool keyPressed(const juce::KeyPress&) override;
 
 private:
     void timerCallback() override;
+    void setupWorkspace();
+    void paintWorkspace(juce::Graphics&);
+    void pollWorkspace();
+    void syncWorkspace();
+    void syncPages();
+    void selectPage(int);
+    int page() { return isKit() ? grid().page() : selected / Clock::steps; }
+    void copyBank();
+    void pasteBank(bool duplicate);
+    void confirmDiscard(std::function<void()>);
+    enum class Action { open, save, wave };
+    void choose(Action);
+    void processFile(Action, const juce::File&);
+    void install(Project, juce::File);
+    void startExport(juce::File);
+    void showError(const juce::String&);
+    juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
+    juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"};
+    juce::ComboBox rate, depth, bars, patches;
+    std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
+    std::array<juce::Slider, 4> channelGain, pan;
+    std::array<float, 4> peaks{};
+    Bank clipboard;
+    Project saved;
+    juce::File currentFile;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::String message, exportError;
+    bool dirty = false;
+    int tick = 0;
+    std::atomic<int> progress{0};
+    std::atomic<bool> complete{false}, cancel{false};
+    std::thread worker;
     void showSettings();
     void togglePlayback();
     void selectStep(int);

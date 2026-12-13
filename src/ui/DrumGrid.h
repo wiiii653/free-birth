@@ -13,6 +13,10 @@ public:
     void paint(juce::Graphics&) override;
     void setPosition(int position, int length);
     void moveStep(int offset);
+    int page() const { return step / Clock::steps; }
+    void setPage(int p) { select(row, p * Clock::steps + step % Clock::steps); }
+    PatternEditor& lane(int i) { return *history[i]; }
+    void reset();
     void toggle(bool accent);
     void refresh();
     PatternEditor& editor() { return *history[row]; }

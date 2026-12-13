@@ -9,6 +9,7 @@ public:
     ~Device() override;
     bool ready() const noexcept { return state.load() == online; }
     bool updateStatus(juce::String& text); // message thread only
+    void replace(const struct Project&);
     Engine engine;
     juce::AudioDeviceManager manager;
 
