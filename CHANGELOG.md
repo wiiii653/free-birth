@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 · Live MIDI output and clock
+
+- Press T and select a MIDI output. Send any combination of the four tracks on channels 1, 2, 10 and 11. Clock can independently send Start, 24 pulses per quarter and Stop.
+- Output follows pattern and song playback, polyphonic gates, groove, live fills, mute and solo. Panic releases outgoing notes. The port stays out of project files and disconnects on project replacement.
+- Improve the contrast of active buttons during playback. Add Pulse Courier and Blue Relay to the downloadable demo pack.
+
 ## 0.12.0 · Four-voice synths and chord editing
 
 - Play and record up to four notes on each synth. Each note has its own gate, slide, filter and step settings. Mono remains the default.

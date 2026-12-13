@@ -1,6 +1,7 @@
 #pragma once
 #include "sequencer/Session.h"
 #include <array>
+#include "midi/Port.h"
 #include "sequencer/Arrangement.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -25,6 +26,11 @@ private:
     void showMapping();
     void scan();
     void connect();
+    void scanOutputs();
+    void disconnectOutput();
+    void connectOutput();
+    void updateRouting();
+    void outputControls();
     void applyControls();
     void edit(int column, int row);
     struct Cell final : juce::TextButton {
@@ -49,6 +55,13 @@ private:
     juce::ComboBox length, ports, destinations;
     juce::Array<juce::MidiDeviceInfo> devices;
     std::unique_ptr<juce::MidiInput> input;
+    midi::Port output{engine.midiOut};
+    juce::Array<juce::MidiDeviceInfo> outputs;
+    juce::ComboBox outPorts;
+    juce::TextButton outScan{"Scan"}, clockOut{"Clock"}, panic{"Panic"};
+    std::array<juce::TextButton,4> routes;
+    unsigned selection = midi::Output::all;
+    int checkOutput = 0;
     int checkPort = 0;
     int position = -1, bar = 0, idle = 0;
     bool learning = false, scanned = false;

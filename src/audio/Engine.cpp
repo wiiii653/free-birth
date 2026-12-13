@@ -92,6 +92,7 @@ void Engine::advanceTracks() noexcept {
                 if (i < 2) {
                     active[i] = {};
                     for (int r = 0; r < parts[i]; ++r) {
+                        midiOut.release(int(i),r);
                         updatePatch(i,r);
                         if (player.track != int(i) || !player.holding(r)) voices[i][r].release();
                     }
@@ -118,8 +119,10 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
             const auto& pattern = acidTrack ? bass[i].lane(row) : kits[i - 2].lanes[row].pattern;
             const auto step = pattern.get(s.pending, slot).decide(key, s.ordinal, int(i), row);
             s.lanes[row].schedule(step, s.nominal, s.span, first);
-            if (first && acidTrack && s.lanes[row].onset > now && !(player.track == int(i) && player.holding(row)))
-                voices[i][row].release();
+            if (first && acidTrack && s.lanes[row].onset > now) {
+                midiOut.release(int(i),row);
+                if (!(player.track == int(i) && player.holding(row))) voices[i][row].release();
+            }
         }
         ++s.ordinal;
         s.preview = s.nominal + s.span - s.span * 12 / 100;
@@ -140,8 +143,10 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
                 if (!held) active[i][row] = step;
                 if (lane.hits == 1) updatePatch(i,row);
                 step.slide &= lane.hits == step.ratchets;
+                midiOut.synth(int(i),row,step);
                 if (!held) voice.trigger(step);
             } else if (now >= lane.release) {
+                midiOut.release(int(i),row);
                 if (!held) voice.release();
                 lane.release = Groove::never;
             }
@@ -159,7 +164,13 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
         }
         s.next = std::min(s.next, lane.next());
     }
-    if (mask) kits[i - 2].playHits(hits, mask);
+    if (mask) {
+        kits[i - 2].playHits(hits, mask);
+        if (midiOut.enabled())
+            for (int r = 0; r < count; ++r)
+                if ((mask & (1u << r)) && !(r == drums::open && (mask & (1u << drums::closed))))
+                    midiOut.drum(int(i),r,hits[r].velocity);
+    }
     return mask;
 }
 
@@ -196,6 +207,7 @@ void Engine::stop() noexcept {
     // Writers only. Invalidate the previous run even if Play follows immediately.
     auto old = command.load();
     while (!command.compare_exchange_weak(old, (old + 2u) & ~1u)) {}
+    midiOut.cancel();
 }
 
 void Engine::setTempo(int bpm) noexcept {
@@ -302,6 +314,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     if (frames <= 0) return;
     for (auto& kit : kits) kit.block();
     listen.block(rate);
+    const auto outputEpoch = midiOut.epoch();
     const auto request = command.load();
     const int oldTrack = player.track;
     unsigned heldMask = 0;
@@ -342,6 +355,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     std::array<Stereo, 4> targets{};
     std::array<float, 4> peaks{};
     std::array<bool, 4> solo{};
+    unsigned audible = 0;
     bool soloing = false;
     for (size_t i = 0; i < tracks.size(); ++i) {
         solo[i] = tracks[i].solo.load();
@@ -350,6 +364,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     for (size_t i = 0; i < tracks.size(); ++i) {
         auto& t = tracks[i];
         if (t.muted.load() || (soloing && !solo[i])) continue;
+        audible |= 1u << i;
         const float gain = std::pow(10.f, std::clamp(t.gain.load(), -60, 6) / 20.f);
         const float pan = std::clamp(t.pan.load(), -100, 100) / 100.f;
         targets[i] = {gain * std::min(1.f, 1 - pan), gain * std::min(1.f, 1 + pan)};
@@ -382,7 +397,10 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     const int held = gestures.load();
     rack.block(effects, bpm, held & echo, held & space);
     if (firstPreview || (starting && preroll)) rack.edge(effects, 0, true);
-    const float next = (running || preview) && !muted.load() ? level.load() : 0.f;
+    const bool silent = muted.load();
+    midiOut.block(outputEpoch,micros,rate,frames,silent || monitorMix ? 0u : audible,
+                  running && !sync.enabled && stem < 0,parts);
+    const float next = (running || preview) && !silent ? level.load() : 0.f;
     if (next != target) {
         target = next;
         remaining = rampLength;
@@ -399,11 +417,13 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             units = int(std::min<std::uint64_t>(budget, speed + catchup));
             budget -= units;
         }
-        if (running && clock.tick(units)) {
-            if (preroll) {
-                --preroll;
-                player.counting.store((preroll + 3) / 4);
-            }
+        const bool tick = running && clock.tick(units);
+        if (tick && preroll) {
+            --preroll;
+            player.counting.store((preroll + 3) / 4);
+        }
+        if (midiOut.enabled()) midiOut.frame(i,bpm,preroll > 0);
+        if (tick) {
             if (clock.step() % 4 == 0) player.beat(clock.step() / 4, preroll > 0);
             if (!preroll) advanceTracks();
             if (edge) player.sustain(Groove::Time(edge - 1) * Clock::ticks + clock.offset(), false);
@@ -416,12 +436,17 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             if (held && clock.slice() >= 0 && clock.slice() % 3 == 0) {
                 std::array<Step, drums::rows> hits{};
                 hits[drums::snare] = {36, 76, 60, true, clock.slice() == 0};
-                if ((held & roll) && !(fired[2] & (1u << drums::snare)))
+                if ((held & roll) && !(fired[2] & (1u << drums::snare))) {
                     kits[0].playHits(hits, 1u << drums::snare);
+                    midiOut.drum(2,drums::snare,76);
+                }
                 if ((held & fill) && clock.slice() % 6 == 0) {
                     const int tom = drums::highTom - (clock.step() / 2) % 3;
                     hits[tom] = {36, 90, 60, true};
-                    if (!(fired[3] & (1u << tom))) kits[1].playHits(hits, 1u << tom);
+                    if (!(fired[3] & (1u << tom))) {
+                        kits[1].playHits(hits, 1u << tom);
+                        midiOut.drum(3,tom,90);
+                    }
                 }
             }
         }

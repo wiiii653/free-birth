@@ -109,6 +109,7 @@ bool profile(std::ostream& out, int rate, int frames) {
     auto samples = fb::drums::factory(0);
     samples[0].normalize = true;
     e.kits[0].assign(samples);
+    e.midiOut.route(fb::midi::Output::all | fb::midi::Output::clockBit);
     if (!e.record()) return false;
     e.gestures.store(15);
     std::array<double, blocks> times{};
@@ -133,12 +134,16 @@ bool profile(std::ostream& out, int rate, int frames) {
             e.player.post(51, i % 2 ? 0 : 108, 0, 2);
             e.player.post(62, i % 2 ? 0 : 84, 0);
         }
+        const auto micros = std::uint64_t(i)*frames*1000000/rate;
         const auto start = Timer::now();
         measuring = true;
-        e.render(planes, 2, frames);
+        e.render(planes, 2, frames, -1, micros);
         measuring = false;
         times[i] = std::chrono::duration<double, std::micro>(Timer::now() - start).count();
         late += times[i] > budget;
+        if (e.midiOut.overloaded()) return false;
+        fb::midi::Output::Event event;
+        while (e.midiOut.pop(micros,event)) {}
         for (auto channel : planes)
             for (int j = 0; j < frames; ++j) {
                 if (!std::isfinite(channel[j]) || std::abs(channel[j]) > 1) return false;

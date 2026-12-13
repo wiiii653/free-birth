@@ -4,19 +4,32 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.12.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, follow MIDI clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.13.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.12.0](https://github.com/wiiii653/free-birth/releases/tag/0.12.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.13.0](https://github.com/wiiii653/free-birth/releases/tag/0.13.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.12.0/FreeBirth-0.12.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.12.0/FreeBirth-0.12.0-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.13.0/FreeBirth-0.13.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.13.0/FreeBirth-0.13.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.12.0/FreeBirth-0.12.0-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.13.0/FreeBirth-0.13.0-Demo.mid)
 
-![Glass Arcade in the four-voice piano roll](docs/images/roll.png)
+![Pulse Courier sending notes and clock to a virtual receiver](docs/images/song.png)
+
+## Send MIDI to a synth or DAW
+
+1. Press **T** and stop playback. Check the volume on both devices. In **MIDI out**, select the receiving device. The lower **Scan** refreshes outputs and disconnects the current one. If you have enabled **Follow clock**, press Stop first.
+2. Choose the parts you want to send. **A** and **B** use channels 1 and 2. **808** and **909** use channels 10 and 11. The numbers on the buttons show these channels. Turn all four off to send clock alone. The local mix still plays.
+3. Enable **Clock** if FreeBirth should start and stop the other device. Set that device to receive MIDI clock. Press **Space**. Notes follow your groove, while the clock ticks evenly at 24 pulses per quarter. Count-in stays local.
+4. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. Choose **Output off** to disconnect.
+
+Only the sequencer and Live drum fills send notes. Playing Keys or connecting an input does not echo your notes back to your controller. Recorded edits can play on the next pass. The output follows gates, shifts, ratchets and same-pitch ties. Synth patches, continuous glide, effects and mixer levels stay local. Drum hits have 30 ms gates. If a cable is unplugged mid-note, you may need to stop notes at the receiver.
+
+Output is off by default. Opening a project disconnects it. FreeBirth schedules MIDI about one audio buffer ahead (4–40 ms) to smooth clock timing. Device timing and MIDI bandwidth can affect delivery. See [MIDI output design](docs/ADR/015-midi-output.md).
+
+![Pulse Courier in the four-voice piano roll](docs/images/roll.png)
 
 ## Play a chord
 
@@ -46,7 +59,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Glass Arcade.rbnext** for a 16-bar arrangement at 125 BPM or **02 Violet Hour.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Pulse Courier.rbnext** for a 16-bar arrangement at 125 BPM or **02 Blue Relay.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 
@@ -176,8 +189,6 @@ Select a note or drum step. The four controls below the editor belong to that st
 
 ## Arrange a song
 
-![Glass Arcade with ten scenes in the Song editor](docs/images/song.png)
-
 1. Prepare patterns in banks A–D. Press **T** or click **Song**. Each column is a scene. Choose the number of scenes, then click **Pattern** to switch to **Song on**.
 2. Click a scene number to select it. **Capture** writes the four editor banks into that scene. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Ctrl/Cmd-click a bank to edit it. Each scene referencing it will hear the change.
 3. **Duplicate** inserts a copy using the first inactive slot. Drag the scene number or use **Left** and **Right** to reorder. **Delete** closes the gap and parks the removed scene in the first inactive slot. Shortening a song hides the remaining scenes. Use **Steps** for exact durations of 1–128 sixteenths. The **Length** row shows whole bars or sixteenths with an **s** suffix.
@@ -193,7 +204,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 - Press **T**, choose an input and select a gain, pan or effect under **Map to**. Press **Learn** and move one knob. Channel and CC number appear next to **Clear**. Reusing the same CC on the same channel moves its assignment. An active automation point takes priority over an effect knob.
 - Choose **Follow clock** to arm MIDI Start, Stop and Continue. Start rewinds and waits for clock. Stop pauses. Continue resumes. A lost clock pauses after about half a second. Send a new Start or Continue to resume. Local **Stop** or **Space** disarms sync and rewinds.
-- **Scan** disconnects the current port and refreshes the list. Mappings travel with the project. Input selection and external sync are session-only. This version receives clock at 24 pulses per quarter and sends no live MIDI. Export uses the project's internal BPM.
+- **Scan** disconnects the current port and refreshes the list. Mappings travel with the project. Input selection and external sync are session-only. Follow clock receives 24 pulses per quarter and is available when MIDI output is off. Export uses the project's internal BPM.
 
 ## Save and export
 
@@ -205,7 +216,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar.
 
-FreeBirth 0.12 opens 0.3 through 0.11 projects. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 0.13 opens 0.3 through 0.12 projects. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

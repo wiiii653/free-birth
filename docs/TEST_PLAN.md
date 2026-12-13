@@ -82,3 +82,9 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - Check all-or-nothing chord editing, range failures, phrase undo, take history across mode changes, MIDI unisons and full columns. Round-trip schema 7 including muted rows and samples. Compare old demo audio on the same host.
 - The Linux script builds a chord, undoes and redoes it, switches voice, transposes one tone, auditions, saves and reopens. It records four held keys on another bank and checks all four rows. Compare Glass Arcade WAV and MIDI exports from the extracted pack.
 - On hardware, check five-note stealing and releases with a MIDI keyboard, focus and screen reader feedback, long sessions at 128 frames and gain changes at matched listening levels.
+
+## M13 · MIDI output
+
+- Check unswung clock against integer frame deadlines at 44.1, 48 and 96 kHz in uneven blocks. Test gates, shifts, chance, repeated notes, slides, unisons, hat choke, mute, solo, count-in and mode changes. Simulate alternating callback delays and a stall. Check average pulse intervals at the ALSA receiver and report the extrema. Force overflow and cancel during delivery. Verify stale messages never start another take. The render probe includes all four routes and clock, with the consumer outside the measured region.
+- On Linux, run the virtual audio workflow with `FB_MIDI_TEST=1` in the environment. This requires ALSA sequencer, alsa-utils and only the default MIDI Through output at startup. The optional test creates its own ALSA destination and checks the sender PID before playing. It checks channels 1, 2, 10 and 11, then 1, 10 and 11, balanced note pairs, clock, Start, Panic and a port disconnect while running.
+- On hardware, compare output against an external clock monitor across tempo changes, long sessions and device replacement. Test receiver recovery after a cable disconnect and verify behavior on each desktop system. Virtual capture does not establish physical timing.
