@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/Device.h"
 #include "DrumGrid.h"
+#include "Performance.h"
 #include "sequencer/PatternEditor.h"
 #include <array>
 #include "export/Wave.h"
@@ -18,6 +19,10 @@ public:
 
 private:
     void timerCallback() override;
+    friend class Performance;
+    void setupStepTools();
+    void syncStepTools();
+    void showEffects(bool);
     void setupWorkspace();
     void paintWorkspace(juce::Graphics&);
     void pollWorkspace();
@@ -91,6 +96,9 @@ private:
     struct Column { juce::TextButton pitch, on, accent, slide; };
     std::array<Column, Clock::steps> columns;
     int selected = 0;
+    juce::TextButton showRack{"FX + Swing"};
+    std::array<juce::Slider, 4> tools;
+    std::unique_ptr<Performance> performance;
     juce::TooltipWindow tips{this, 500};
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     juce::String status;

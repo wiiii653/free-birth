@@ -31,9 +31,11 @@ void setPatch(acid::Controls& controls, const acid::Patch& patch) {
 }
 
 Json encode(const Project& p) {
-    Json j = {{"schemaVersion", 1}, {"appVersion", FREEBIRTH_VERSION},
-              {"transport", {{"bpm", p.tempo}}}, {"routing", "stereo"},
-              {"effects", Json::array()}, {"automation", Json::array()}, {"assetReferences", Json::array()},
+    Json j = {{"schemaVersion", 2}, {"appVersion", FREEBIRTH_VERSION},
+              {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
+              {"effects", {{"values", p.effects.values}, {"division", p.effects.division},
+                           {"bypass", p.effects.bypass}}},
+              {"automation", p.effects.lanes}, {"assetReferences", Json::array()},
               {"mixer", {{"masterDb", p.master}, {"mute", p.mute}}}};
     for (const auto& patch : p.synths) {
         Json values = Json::array();
@@ -54,7 +56,8 @@ Json encode(const Project& p) {
             for (const auto& lane : bank.lanes) {
                 Json steps = Json::array();
                 for (auto s : lane)
-                    steps.push_back(Json::array({s.note, s.velocity, s.gate, s.enabled, s.accent, s.slide}));
+                    steps.push_back(Json::array({s.note, s.velocity, s.gate, s.enabled, s.accent, s.slide,
+                                                 s.probability, s.ratchets, s.lockA, s.lockB}));
                 slot["lanes"].push_back(std::move(steps));
             }
             track["banks"].push_back(std::move(slot));
@@ -65,15 +68,38 @@ Json encode(const Project& p) {
 }
 
 Project decode(const Json& j) {
-    check(j.at("schemaVersion").is_number_integer() && j.at("schemaVersion") == 1,
+    const bool legacy = j.at("schemaVersion") == 1;
+    check(j.at("schemaVersion").is_number_integer() && (legacy || j.at("schemaVersion") == 2),
           "Unsupported project version. Open this file with its original version of FreeBirth.");
     const auto& version = j.at("appVersion");
     check(version.is_string() && !version.get_ref<const std::string&>().empty()
           && version.get_ref<const std::string&>().size() <= 64, "Invalid application version.");
     check(j.at("routing") == "stereo", "Unsupported routing.");
-    for (auto field : {"effects", "automation", "assetReferences"})
-        check(j.at(field) == Json::array(), "This version cannot open effects, automation or external assets.");
+    check(j.at("assetReferences") == Json::array(), "External assets are unsupported.");
     Project p;
+    if (legacy) {
+        check(j.at("effects") == Json::array() && j.at("automation") == Json::array(),
+              "Unexpected effect data in a version 1 file.");
+    } else {
+        p.swing = number(j.at("transport").at("swing"), 50, 75);
+        p.seed = number(j.at("transport").at("seed"), 1, 99999);
+        const auto& settings = j.at("effects");
+        const auto& lanes = j.at("automation");
+        p.effects.division = number(settings.at("division"), 1, 4);
+        p.effects.bypass = settings.at("bypass").get<bool>();
+        arraySize(settings.at("values"), fx::count);
+        arraySize(lanes, fx::count);
+        for (int i = 0; i < fx::count; ++i) {
+            const auto& range = fx::ranges[i];
+            p.effects.values[i] = number(settings.at("values")[i], range.low, range.high);
+            arraySize(lanes[i], Clock::steps);
+            for (int s = 0; s < Clock::steps; ++s) {
+                const int value = number(lanes[i][s], fx::manual, range.high);
+                check(value == fx::manual || value >= range.low, "Invalid automation point.");
+                p.effects.lanes[i][s] = value;
+            }
+        }
+    }
     const auto& mixer = j.at("mixer");
     p.tempo = number(j.at("transport").at("bpm"), Clock::minBpm, Clock::maxBpm);
     p.master = number(mixer.at("masterDb"), Engine::minGain, Engine::maxGain);
@@ -119,10 +145,17 @@ Project decode(const Json& j) {
                 auto& row = bank.lanes.emplace_back();
                 int col = 0;
                 for (const auto& s : lane) {
-                    arraySize(s, 6);
-                    row[col++] = {number(s[0], Pattern::minNote, Pattern::maxNote),
-                                  number(s[1], 1, 127), number(s[2], 1, 100),
-                                  s[3].get<bool>(), s[4].get<bool>(), s[5].get<bool>()};
+                    arraySize(s, legacy ? 6 : 10);
+                    auto& step = row[col++];
+                    step = {number(s[0], Pattern::minNote, Pattern::maxNote),
+                            number(s[1], 1, 127), number(s[2], 1, 100),
+                            s[3].get<bool>(), s[4].get<bool>(), s[5].get<bool>()};
+                    if (!legacy) {
+                        step.probability = number(s[6], 0, 100);
+                        step.ratchets = number(s[7], 1, 4);
+                        step.lockA = number(s[8], -1, 100);
+                        step.lockB = number(s[9], -1, 100);
+                    }
                 }
             }
         }
@@ -134,6 +167,9 @@ Project decode(const Json& j) {
 Project Project::capture(const Engine& e) {
     Project p;
     p.tempo = e.bpm();
+    p.swing = e.swing.load();
+    p.seed = e.seed.load();
+    p.effects = e.effects.read();
     p.master = e.gainDb();
     p.mute = e.isMuted();
     for (int i = 0; i < 2; ++i) {
@@ -177,6 +213,9 @@ void Project::apply(Engine& e) const {
     e.stop();
     e.monitor(false);
     e.setTempo(tempo);
+    e.swing.store(swing);
+    e.seed.store(seed);
+    e.effects.apply(effects);
     e.setGain(master);
     e.mute(mute);
     for (int i = 0; i < 2; ++i) {

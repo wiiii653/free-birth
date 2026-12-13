@@ -144,7 +144,15 @@ TEST_CASE("invalid data is rejected before the session changes") {
         CHECK_THROWS(Project::load(file).apply(e));
         CHECK(Project::capture(e) == state);
     };
-    reject("\"schemaVersion\":1", "\"schemaVersion\":2");
+    reject("\"schemaVersion\":2", "\"schemaVersion\":3");
+    reject("\"swing\":50", "\"swing\":76");
+    reject("\"seed\":338", "\"seed\":0");
+    reject("\"division\":3", "\"division\":5");
+    reject("\"automation\":[[-99", "\"automation\":[[-1");
+    reject("\"values\":[0,0,0", "\"values\":[0,-13,0");
+    reject(",100,1,-1,-1]", ",101,1,-1,-1]");
+    reject(",100,1,-1,-1]", ",100,5,-1,-1]");
+    reject(",100,1,-1,-1]", ",100,1,-2,-1]");
     reject("\"bpm\":120", "\"bpm\":120.5");
     reject("\"pan\":0", "\"pan\":18446744073709551615");
     reject("\"selected\":0", "\"selected\":4");
@@ -268,4 +276,74 @@ TEST_CASE("mute wins over solo, hard pan settles, and a mono device folds down b
     CHECK(std::all_of(right + 500, right + 1024, [](float x) { return x == 0; }));
     e.render(nullptr, 0, 5000);
     CHECK(e.tracks[0].position.load() == 1);
+}
+
+TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
+    Folder folder;
+    auto file = folder.dir / "legacy.rbnext";
+    Engine engine;
+    auto state = Project::capture(engine);
+    state.save(file);
+    auto text = bytes(file);
+    auto replace = [&](std::string key, std::string replacement) {
+        const auto start = text.find(key);
+        REQUIRE(start != std::string::npos);
+        text.replace(start, key.size(), replacement);
+    };
+    replace("\"schemaVersion\":2", "\"schemaVersion\":1");
+    replace("\"appVersion\":\"" FREEBIRTH_VERSION "\"", "\"appVersion\":\"0.3.0\"");
+    replace(",\"seed\":338,\"swing\":50", "");
+    const auto start = text.find("\"automation\":");
+    const auto end = text.find("\"instruments\":");
+    REQUIRE(start < end);
+    text.replace(start, end - start, "\"automation\":[],\"effects\":[],");
+    size_t index = 0;
+    const std::string fields = ",100,1,-1,-1]";
+    while ((index = text.find(fields, index)) != std::string::npos)
+        text.erase(index, fields.size() - 1);
+    std::ofstream(file, std::ios::binary) << text;
+    auto loaded = Project::load(file);
+    CHECK(loaded == state);
+    loaded.save(file);
+    CHECK(Project::load(file) == state);
+    CHECK(bytes(folder.dir / "legacy.rbnext.bak") == text);
+}
+
+TEST_CASE("project automation and fixed seeds yield repeatable wet WAVs after reopen") {
+    Folder folder;
+    Engine engine;
+    auto state = Project::capture(engine);
+    state.swing = 66;
+    state.tempo = 190;
+    state.seed = 481;
+    for (auto& s : state.tracks[0].banks[0].lanes[0]) {
+        s.probability = 52;
+        s.ratchets = 3;
+        s.lockA = 42;
+        s.lockB = 99;
+    }
+    state.effects.division = 2;
+    state.effects.values[fx::delay] = 45;
+    state.effects.values[fx::reverb] = 33;
+    state.effects.lanes[fx::mid][5] = -9;
+    state.effects.lanes[fx::drive][7] = 98;
+    const auto file = folder.dir / "wet.rbnext";
+    state.save(file);
+    const auto loaded = Project::load(file);
+    REQUIRE(loaded == state);
+    loaded.apply(engine);
+    REQUIRE(Project::capture(engine) == loaded);
+    Wave options{44100, 24, 1};
+    const auto wav = folder.dir / "render.wav";
+    REQUIRE(options.render(state, wav));
+    const auto first = bytes(wav);
+    REQUIRE(options.render(loaded, wav));
+    CHECK(bytes(wav) == first);
+    state.effects.bypass = true;
+    REQUIRE(options.render(state, wav));
+    CHECK(bytes(wav) != first);
+    state.effects.bypass = false;
+    state.seed = 482;
+    REQUIRE(options.render(state, wav));
+    CHECK(bytes(wav) != first);
 }

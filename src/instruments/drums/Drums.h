@@ -32,8 +32,9 @@ public:
     const Sound& sound(int i) const noexcept;
     std::array<Lane, rows> lanes;
     void prepare(int sampleRate) noexcept;
-    void reset() noexcept { voices = {}; }
-    void trigger(int step, int slot = 0) noexcept;
+    void reset() noexcept { voices = {}; group = {}; }
+    void trigger(int step, int slot = 0, unsigned seed = 0, std::uint64_t edge = 0) noexcept;
+    void repeat(int slice) noexcept;
     float next() noexcept;
     bool active(int i) const noexcept { return i >= 0 && i < size() && voices[i].left > 0; }
 
@@ -48,6 +49,7 @@ private:
     void choke(int row) noexcept;
     void hit(int row, Step) noexcept;
     double synth(int row, Voice&) noexcept;
+    std::array<Step, rows> group{};
     Kit kit;
     int rate = 48000, fadeLength = 48;
     std::array<Voice, rows> voices{};

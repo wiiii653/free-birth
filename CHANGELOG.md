@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 · Swing and effects
+
+- Set a repeatable probability, one to four hits and two sound locks on each step. Swing changes preserve the duration of a sixteenth-note pair.
+- Add distortion, three-band EQ, tempo-synced ping-pong delay and stereo reverb to the master mix.
+- Automate all eight continuous effects controls in one-bar lanes, with independent automation history.
+- Save the seed, locks, swing, effects and automation in schema 2 projects. Open schema 1 with dry, straight defaults.
+
 ## 0.3.0 · Projects and stereo export
 
 - Save and reopen a complete four-track session with a recoverable previous version.

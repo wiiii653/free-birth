@@ -154,6 +154,7 @@ Panel::Panel(Device& d) : device(d),
     setupPattern();
     setupTracks();
     setupWorkspace();
+    setupStepTools();
     timerCallback();
     startTimerHz(30);
 }
@@ -182,7 +183,7 @@ void Panel::setupTracks() {
         addChildComponent(g);
         g.setLookAndFeel(&style);
         g.setBounds(20, 205, 920, 438);
-        g.changed = [this] { updateHistory(); syncPages(); };
+        g.changed = [this] { updateHistory(); syncPages(); syncStepTools(); };
     }
     addSlider(length, {753, 168, 169, 32}, "Track length", 1, Pattern::capacity, 16, "");
     length.onValueChange = [this] {
@@ -193,6 +194,7 @@ void Panel::setupTracks() {
 }
 
 void Panel::selectTrack(int i) {
+    showEffects(false);
     editor().endDrag();
     if (!isKit())
         selections[track] = selected;
@@ -334,6 +336,7 @@ void Panel::selectStep(int i) {
     updateHistory();
     selected = i;
     syncPages();
+    syncStepTools();
     const auto step = bass().pattern.get(i);
     note.setValue(step.note, dontSendNotification);
     velocity.setValue(step.velocity, dontSendNotification);
@@ -383,6 +386,10 @@ bool Panel::keyPressed(const KeyPress& key) {
     if (ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
         return false;
     if (key.getModifiers().isCommandDown() && letter == 'Z') {
+        if (performance->isVisible()) {
+            performance->history(key.getModifiers().isShiftDown());
+            return true;
+        }
         if (key.getModifiers().isShiftDown()) editor().redo();
         else editor().undo();
         refreshEditor();
@@ -400,10 +407,13 @@ bool Panel::keyPressed(const KeyPress& key) {
         return false;
     if (key == KeyPress::spaceKey)
         togglePlayback();
+    else if (letter == 'F' || (key == KeyPress::escapeKey && performance->isVisible()))
+        showEffects(!performance->isVisible());
     else if (letter == 'M')
         mute.triggerClick();
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
+    else if (performance->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key.isKeyCode('[') || key.isKeyCode(']')) grid().moveStep(key.isKeyCode('[') ? -1 : 1);
@@ -444,6 +454,7 @@ void Panel::showSettings() {
 
 void Panel::timerCallback() {
     pollWorkspace();
+    if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
     play.setEnabled(ready);
     if (device.updateStatus(status)) {
@@ -474,12 +485,16 @@ void Panel::paint(Graphics& g) {
         g.fillRoundedRectangle(26.f + 7 * i, 39 - h / 2, 4.f, h, 2.f);
     }
     label(g, "FreeBirth", 70, 18, 188, 42, 30, bright);
-    label(g, status, 24, 682, 490, 34, 14, device.ready() ? dim : amber);
-    label(g, "Vibecoded by Ognjen. December 2026.", 610, 652, 326, 36, 14, dim, Justification::centredRight);
-    label(g, "FreeBirth " FREEBIRTH_VERSION "   /   AGPLv3   /   No warranty", 534, 682, 306, 34, 14, dim, Justification::centredRight);
-    label(g, isKit() ? "1-4   Track     [  ]   Step     G   Hit     Shift-click   Accent     Undo per row"
-                     : "1-4   Track     [  ]   Step     Z / X   Pitch     G   On     A   Accent     S   Slide",
-          24, 652, 586, 36, 14, dim);
+    label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
+    label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
+    label(g, FREEBIRTH_VERSION "  /  AGPLv3  /  No warranty", 611, 682, 228, 34, 14, dim, Justification::centredRight);
+    if (performance->isVisible()) {
+        label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 744, 32, 15, dim);
+    } else {
+        const char* names[]{"Chance", "Ratchet", isKit() ? "Pitch lock" : "Cut lock", isKit() ? "Decay lock" : "Res lock"};
+        for (int i = 0; i < 4; ++i)
+            label(g, names[i], 24 + 193 * i, 652, 76, 32, 14, i < 2 ? dim : lilac);
+    }
     box(g, {20, 66, 920, 82}, surface, rim);
     label(g, "BPM", 410, 88, 48, 38, 14, dim);
     const float db = Decibels::gainToDecibels(meter);
@@ -514,6 +529,10 @@ void Panel::paint(Graphics& g) {
     label(g, "Slide", 40, 517, 70, 24, 15, lilac);
     for (int i = 0; i < Clock::steps; ++i) {
         const int x = columnX(i);
+        if (bass().pattern.get(page() * Clock::steps + i).customized()) {
+            g.setColour(lilac);
+            g.fillRoundedRectangle(float(x + 11), 419, 24, 3, 1);
+        }
         if (running && page() * Clock::steps + i == step)
             box(g, {float(x + 2), 396, 42, 23}, amber, amber, 4);
         label(g, String(page() * Clock::steps + i + 1).paddedLeft('0', 2), x, 396, 46, 23, 15,

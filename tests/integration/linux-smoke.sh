@@ -133,6 +133,22 @@ click 1176 307
 click 1063 262
 click 138 475
 click 1131 435
+# Step locks, probability and ratchet on the second page.
+click 188 441
+click 125 668
+click 337 668
+click 517 668
+click 719 668
+click 879 666
+click 327 187
+click 63 525
+click 119 568
+click 282 506
+xdotool key ctrl+z
+click 786 414 # Redo
+click 200 361 # Low EQ lane
+click 119 565
+click 879 666
 click 1113 55
 choose_file 'Save project' "$tmp/beat.rbnext"
 test -s "$tmp/beat.rbnext"
@@ -170,6 +186,13 @@ assert p['transport']['bpm'] == 150 and track['selected'] == 1
 bank = track['banks'][1]
 assert bank['length'] == 32 and not bank['lanes'][0][16][3]
 assert p['mixer']['tracks'][0]['pan'] < 0
+assert p['schemaVersion'] == 2 and p['transport']['swing'] > 50
+chance, count, a, b = bank['lanes'][0][17][6:]
+assert 0 < chance < 100 and count == 4 and a > 0 and b > 0, (chance, count, a, b)
+delay, low = p['automation'][4], p['automation'][1]
+assert delay[0] > 0 and delay[1] > 0 and delay[4] > 0 and delay.count(-99) == 13, delay
+assert -12 <= low[1] < 0 and low.count(-99) == 15, low
+print('Step 18', chance, count, a, b, 'swing', p['transport']['swing'], 'delay', delay)
 audio = array('f', (folder/'reopened.raw').read_bytes())
 assert max(map(abs, audio)) > 0.003 and audio[::2] != audio[1::2]
 with wave.open(str(folder/'beat.wav')) as w:

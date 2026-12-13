@@ -2,6 +2,7 @@
 #include "instruments/acid/Acid.h"
 #include "instruments/drums/Drums.h"
 #include <atomic>
+#include "effects/Rack.h"
 
 namespace fb {
 static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -40,6 +41,8 @@ public:
         friend class Engine;
         std::atomic<int> slot{0};
     };
+    std::atomic<int> swing{50}, seed{338};
+    fx::Controls effects;
     std::array<Bass, 2> bass;
     std::array<drums::Machine, 2> kits{drums::Machine(drums::Kit::round),
                                         drums::Machine(drums::Kit::punch)};
@@ -60,6 +63,13 @@ private:
     Clock clock;
     std::array<acid::Voice, 2> voices;
     std::array<Step, 2> active{};
+    std::array<int, 2> repeat{};
+    std::array<bool, 2> gated{};
+    std::array<acid::Patch, 2> manual{};
+    fx::Rack rack;
+    std::uint64_t edge = 0;
+    void updatePatch(size_t index) noexcept;
+    void triggerBass(size_t index, int slice) noexcept;
     std::array<int, 4> cursor{}, playingSlot{};
     using Stereo = std::array<float, 2>;
     std::array<Stereo, 4> gains{};

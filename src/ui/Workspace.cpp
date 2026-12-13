@@ -139,6 +139,7 @@ void Panel::syncPages() {
 }
 
 void Panel::selectPage(int i) {
+    showEffects(false);
     editor().endDrag();
     if (isKit()) grid().setPage(i);
     else selectStep(i * Clock::steps + selected % Clock::steps);
@@ -154,6 +155,7 @@ void Panel::copyBank() {
 }
 
 void Panel::pasteBank(bool duplicate) {
+    showEffects(false);
     auto& t = device.engine.tracks[track];
     const int n = t.steps();
     if (duplicate && n > 32) return;
@@ -310,6 +312,7 @@ void Panel::processFile(Action action, const File& file) {
 
 void Panel::install(Project state, File file) {
     device.replace(state);
+    performance->reset();
     saved = std::move(state);
     currentFile = file;
     clipboard = {};
