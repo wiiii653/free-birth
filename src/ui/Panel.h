@@ -5,6 +5,7 @@
 #include "TimelineView.h"
 #include "LiveView.h"
 #include "SoundView.h"
+#include "PlayView.h"
 #include <optional>
 #include "sequencer/PatternEditor.h"
 #include <array>
@@ -27,6 +28,11 @@ private:
     friend class TimelineView;
     friend class LiveView;
     friend class SoundView;
+    friend class PlayView;
+    void showPlaying(bool);
+    bool keyStateChanged(bool) override;
+    juce::TextButton keysButton{"Keys   R"};
+    std::unique_ptr<PlayView> playingView;
     void coverEditor(bool);
     void showSound(bool);
     void syncVoice();
@@ -55,7 +61,7 @@ private:
     void copyBank();
     void pasteBank(bool duplicate);
     void confirmDiscard(std::function<void()>);
-    enum class Action { open, save, wave, stems };
+    enum class Action { open, save, wave, stems, readMidi, writeMidi };
     void choose(Action);
     void processFile(Action, const juce::File&);
     void install(Project, juce::File);

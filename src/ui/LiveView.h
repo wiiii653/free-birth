@@ -11,6 +11,7 @@ public:
     void paint(juce::Graphics&) override;
     void poll();
     void finish();
+    bool inTake() const { return recording; }
     void visibilityChanged() override;
     void focusEditor() { pads[0][0].grabKeyboardFocus(); }
     bool shortcut(const juce::KeyPress&);

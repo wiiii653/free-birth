@@ -21,6 +21,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M6 release | Platform results, packaging, licensing, accessibility and profiling evidence |
 | M7 live performance and groove | Quantized launches, mixed track rates, microtiming, protected mutation and live gestures. A recorded take reopens and exports with its original timing. |
 | M8 sound design and dynamics | Voice layers, filter modulation, distortion, chorus and linked compression. Check legacy audio, master bypass, stereo timing and dry stems. |
+| M9 playing and MIDI recording | Keyboard, pads, external note input, count-in, groove, overdub and take undo. Reopen recorded patterns and verify MIDI import, MIDI export and WAV rendering. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 

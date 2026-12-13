@@ -113,7 +113,15 @@ bool profile(std::ostream& out, int rate, int frames) {
     const double budget = frames * 1.0e6 / rate;
     int late = 0;
     for (int i = 0; i < blocks; ++i) {
-        if (i == 256) { e.stop(); e.play(); }
+        if (i == 256) {
+            e.stop();
+            e.player.select(1);
+            if (!e.recordNotes(false)) return false;
+        }
+        if (i >= 256) {
+            e.player.post(51, i % 2 ? 0 : 108, 0, 2);
+            e.player.post(62, i % 2 ? 0 : 84, 0);
+        }
         const auto start = Timer::now();
         measuring = true;
         e.render(planes, 2, frames);

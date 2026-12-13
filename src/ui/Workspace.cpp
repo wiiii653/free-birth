@@ -75,8 +75,9 @@ void Panel::setupWorkspace() {
         b.setTooltip("Edit this bank. In Pattern mode it plays on the next sixteenth.");
         b.onClick = [this, i] {
             editor().endDrag();
+            playingView->finish();
             device.engine.selectSlot(track, i);
-            selectPage(0);
+            if (!playingView->isVisible()) selectPage(0);
             selectTrack(track);
         };
         auto& pageButton = pages[i];
@@ -120,8 +121,8 @@ void Panel::setupWorkspace() {
     paste.setTooltip("Paste into this slot. Undo edits per row.");
     twice.setTooltip("Repeat the current loop twice in this slot, up to 64 steps.");
     copy.onClick = [this] { copyBank(); };
-    paste.onClick = [this] { pasteBank(false); };
-    twice.onClick = [this] { pasteBank(true); };
+    paste.onClick = [this] { playingView->finish(); pasteBank(false); };
+    twice.onClick = [this] { playingView->finish(); pasteBank(true); };
     syncWorkspace();
 }
 
@@ -302,15 +303,18 @@ void Panel::pollWorkspace() {
 }
 
 void Panel::confirmDiscard(std::function<void()> action) {
-    live->finish();
-    if (!recovered && saved == Project::capture(device.engine)) {
+    if (!playingView->inTake() && !live->inTake() && !recovered && saved == Project::capture(device.engine)) {
         action();
         return;
     }
     AlertWindow::showOkCancelBox(MessageBoxIconType::WarningIcon, "Unsaved changes",
         "Discard changes to this project? Cancel to return and save first.", "Discard", "Cancel", this,
         ModalCallbackFunction::create([safe = SafePointer<Panel>(this), action](int ok) {
-            if (safe && ok) action();
+            if (safe && ok) {
+                safe->playingView->finish();
+                safe->live->finish();
+                action();
+            }
         }));
 }
 
@@ -332,22 +336,26 @@ void Panel::showError(const String& error) {
 }
 
 void Panel::choose(Action action) {
+    playingView->finish();
     live->finish();
-    const bool reading = action == Action::open, audio = action == Action::wave, stems = action == Action::stems;
+    const bool midi = action == Action::readMidi || action == Action::writeMidi;
+    const bool reading = action == Action::open || action == Action::readMidi;
+    const bool audio = action == Action::wave, stems = action == Action::stems;
     auto file = currentFile == File{} ? File::getSpecialLocation(File::userDocumentsDirectory)
                                           .getChildFile("Untitled.rbnext") : currentFile;
+    if (midi) file = file.withFileExtension(".mid");
     if (audio) file = file.withFileExtension(".wav");
     if (stems) file = file.withFileExtension(".stems");
     if (reading) file = file.getParentDirectory();
-    chooser = std::make_unique<FileChooser>(reading ? "Open project" : stems ? "Export stems" : audio ? "Export WAV" : "Save project",
-                                            file, stems ? "*.stems" : audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
+    chooser = std::make_unique<FileChooser>(midi ? (reading ? "Import MIDI" : "Export MIDI") : reading ? "Open project" : stems ? "Export stems" : audio ? "Export WAV" : "Save project",
+                                            file, midi ? "*.mid;*.midi" : stems ? "*.stems" : audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
     int flags = FileBrowserComponent::canSelectFiles |
                 (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode);
-    chooser->launchAsync(flags, [safe = SafePointer<Panel>(this), action, reading, audio, stems](const FileChooser& fc) {
+    chooser->launchAsync(flags, [safe = SafePointer<Panel>(this), action, reading, audio, stems, midi](const FileChooser& fc) {
         auto result = fc.getResult();
         if (!safe || result == File{}) return;
         if (!reading) {
-            result = result.withFileExtension(stems ? ".stems" : audio ? ".wav" : ".rbnext");
+            result = result.withFileExtension(midi ? ".mid" : stems ? ".stems" : audio ? ".wav" : ".rbnext");
             if (stems && result.exists()) {
                 safe->showError("Choose a new name. The stem folder already exists.");
                 return;
@@ -366,9 +374,12 @@ void Panel::choose(Action action) {
 }
 
 void Panel::processFile(Action action, const File& file) {
+    playingView->finish();
     live->finish();
     try {
-        if (action == Action::wave || action == Action::stems) startExport(file, action == Action::stems);
+        if (action == Action::readMidi) playingView->importFile(pathOf(file));
+        else if (action == Action::writeMidi) playingView->exportFile(pathOf(file));
+        else if (action == Action::wave || action == Action::stems) startExport(file, action == Action::stems);
         else if (action == Action::open) {
             auto project = Project::load(pathOf(file));
             recovered = file == recovery || !file.hasFileExtension("rbnext");
@@ -389,6 +400,8 @@ void Panel::processFile(Action action, const File& file) {
 }
 
 void Panel::install(Project state, File file) {
+    showPlaying(false);
+    playingView->reset();
     device.replace(state);
     if (!recovered) discardRecovery();
     timelineView->reset();

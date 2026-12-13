@@ -43,3 +43,9 @@ Stem export uses four deterministic passes over the frozen snapshot, one tap per
 ## Sound editor
 
 The [Sound design decision](ADR/010-sound.md) defines the voice layers, master chain and control handoff. Sound and Song use the same message-thread session snapshots. The original automated Drive stays upstream of the new distortion. The master chain runs once per stereo frame. Aligned stems retain synth settings and skip the master chain. The reduction meter reads an atomic block-end value. See the [DSP specification](DSP_SPEC.md).
+
+## Playing notes
+
+[ADR 011](ADR/011-recording.md) details the two input queues, conversion from callback times to frames, click generator and recording handoff. The audio writer publishes tagged note cells. The message thread polls and commits them to the normal bank. Keys history spans every row in the take. File import builds a temporary bank before changing any live steps. MIDI export reads a project snapshot and writes through AtomicFile.
+
+Project replacement removes the application callback under JUCE's audio callback lock before applying the project. Offline rendering constructs a separate Engine for each pass. Device stop and error paths can cancel note input and disarm the transport through atomic writes. Neither callback edits the message-thread bank history.

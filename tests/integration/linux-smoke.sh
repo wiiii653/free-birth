@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 145 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 180 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -47,7 +47,7 @@ click() { xdotool mousemove --window "$win" "$1" "$2" click 1; }
 sleep 1
 click 377 108
 xdotool key ctrl+a 1 5 0 Return
-click 510 106 # Reference tone
+click 510 92 # Reference tone
 click 95 108  # Play
 sleep 0.7
 click 880 108 # Mute
@@ -59,7 +59,7 @@ sleep 0.5
 kill "$rec"
 wait "$rec" || true
 rec=
-click 510 106 # Return to the arrangement
+click 510 92 # Return to the arrangement
 click 486 33 # Isolate Acid A for the clear and undo checks
 click 629 33
 click 772 33
@@ -465,6 +465,87 @@ print('Reopened Sound settings', sound)
 assert sound['voices'][0][0]==0 and sound['voices'][1][0]==63
 assert sound['voices'][1][4]==37
 assert sound['bus'][2]==42 and sound['bus'][11]==79
+PY
+"$tmp/close-window" "$win"
+wait "$pid"
+pid=
+
+# Stopped audition, replace a bassline and drum rows, undo and redo, exchange MIDI.
+launch
+xdotool windowfocus "$win" key r
+sleep .3
+parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/keys.raw" &
+rec=$!
+sleep .4
+xdotool keydown d
+sleep .4
+xdotool keyup d
+sleep .6
+kill "$rec"
+wait "$rec" || true
+rec=
+click 484 194
+click 384 192
+click 254 192
+sleep .18
+xdotool keydown a
+sleep .22
+xdotool keyup a
+sleep .17
+xdotool keydown g
+sleep .09
+xdotool keyup g
+sleep .2
+click 847 505
+sleep .2
+click 254 192
+sleep .2
+xdotool key BackSpace
+sleep .25
+xdotool key ctrl+z
+sleep .2
+xdotool key ctrl+shift+z
+sleep .2
+xdotool key 3
+sleep .3
+click 254 192
+sleep .25
+click 99 364
+click 223 420
+sleep .25
+click 254 192
+sleep .2
+xdotool key space
+sleep .3
+xdotool key ctrl+s
+choose_file 'Save project' "$tmp/played.rbnext"
+click 841 619
+choose_file 'Export MIDI' "$tmp/take.mid"
+xdotool windowfocus "$win" key 2
+sleep .25
+click 699 619
+choose_file 'Import MIDI' "$tmp/take.mid"
+sleep .4
+xdotool windowfocus "$win" key ctrl+shift+s
+choose_file 'Save project' "$tmp/midi.rbnext"
+python3 - "$tmp" <<'PY'
+from pathlib import Path
+import sys,array,json
+p=Path(sys.argv[1])
+a=array.array('f',(p/'keys.raw').read_bytes())
+print('Audition peak',max(a),'tail',max(a[-12000:]))
+assert max(a)>.0005 and max(a[-12000:]) < .000001
+assert (p/'take.mid').read_bytes().startswith(b'MThd')
+d=json.loads((p/'played.rbnext').read_bytes())
+loaded=json.loads((p/'midi.rbnext').read_bytes())
+def hits(doc,t,r):
+ return [s[:6] for s in doc['patterns'][t]['banks'][0]['lanes'][r][:16] if s[3]]
+notes=hits(d,0,0)
+print('Keys', notes, 'Drums',hits(d,2,0),hits(d,2,1))
+assert {36,43,59}.issubset({s[0] for s in notes}),notes
+assert len(hits(d,2,0))==len(hits(d,2,1))==1
+assert hits(d,2,0)[0][1]>hits(d,2,1)[0][1]
+assert hits(d,1,0)!=hits(loaded,1,0)
 PY
 "$tmp/close-window" "$win"
 wait "$pid"

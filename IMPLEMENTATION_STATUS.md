@@ -1,24 +1,24 @@
-# FreeBirth 0.8.0 · M8
+# FreeBirth 0.9.0 · M9
 
 ## Implemented
 
-- Sound view (V) for both acid tracks with sub, detuned saw, pulse width, filter LFO and four new voice presets. The two synths share one history with Song and mix changes.
-- Three distortion curves, stereo chorus and linked parallel compression with gain reduction display. Five master presets and whole-rack bypass. The existing eight effect lanes and MIDI assignments keep their meaning. See [ADR 010](docs/ADR/010-sound.md).
-- [Schema 5](docs/PROJECT_SCHEMA.md) stores both voices and the master bus, reads schemas 1–4 with neutral additions and rejects invalid settings before applying a project. Stems retain layers and exclude master processing.
+- Keys (R) plays the selected synth or kit from the computer keyboard, on-screen keys and velocity-sensitive pads, or an external MIDI input. Includes stopped audition, channel selection, live feedback and panic.
+- Record into one Pattern bank with an optional four-beat count-in, metronome, overdub or replace, three quantization settings, gate length and tied notes. Undo and redo cover a whole pass or import. See [ADR 011](docs/ADR/011-recording.md).
+- Read a section of a format 0 or 1 MIDI file. Export four parts plus tempo for patterns or a song. Native projects remain on [schema 5](docs/PROJECT_SCHEMA.md).
 
 ## Tested
 
-- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and the engine-only AddressSanitizer and UndefinedBehaviorSanitizer build passed 71 cases with 78,109 assertions and the render probe. New coverage includes pulse DC, the sub octave, distortion curves, chorus impulse timing, compressor stereo balance and time constants, bypass, undo, migration and stems.
-- On a Ryzen 7 5800X3D the Release render probe measured 277 µs p99 at 48 kHz and 128 frames. Across 4,608 blocks it detected no late blocks, heap calls or mutex calls. Offline wall times exclude the driver. See the [measurement limits](docs/RELEASE.md).
-- Two simulated half hours at 48 kHz, 128 frames, 137 BPM and 64% swing produced 16,440 steps each with internal and simulated MIDI clock. The 0.7 demo rendered byte-identically. The new 12-bar project and 24-bit stereo WAV reproduced exactly on a second run.
-- Linux Release and Debug with Xvfb, ALSA Pulse at 44.1 kHz and 512 frames feeding a 48 kHz virtual PipeWire sink. The [workflow](tests/integration/linux-smoke.sh) checked voice switching, decimal LFO entry, undo and redo, Sound persistence, three recorded scenes, crash recovery and four aligned stems.
-- Two opencode2 reviews covered DSP, UI and persistence. Changes include explicit dependencies, bounds checks, a shared editor visibility helper and clearer wet-path gain and rate labels. The [desktop workflow](https://github.com/wiiii653/free-birth/actions/workflows/build.yml) records individual target results. See the [release](https://github.com/wiiii653/free-birth/releases/tag/0.8.0) for the corresponding run and profiles.
+- Ubuntu 26.04.1 x86-64, GCC 15.2, CMake 4.2.3. Release, Debug and engine-only AddressSanitizer and UndefinedBehaviorSanitizer builds passed 78 cases with 78,418 assertions and the render probe. New tests include timestamps, input overload, channel filtering, swing, all four grids, held notes, count-in, bank history, malformed files, song MIDI exchange and WAV replay.
+- The Ryzen 7 5800X3D Release probe measured 252 µs p99 at 48 kHz and 128 frames. No late blocks or detected heap or mutex calls across 4,608 blocks. These offline measurements exclude the driver. See [measurement limits](docs/RELEASE.md).
+- Two simulated half hours at 48 kHz, 128 frames, 137 BPM and 64% swing produced 16,440 steps each with internal and simulated MIDI clock. The 0.8 demo rendered byte-identically. The new ten-scene demo uses the recorder for both synths. Its project, MIDI and 24-bit stereo WAV reproduced exactly on a second run.
+- Linux Release and Debug with Xvfb, ALSA Pulse at 44.1 kHz and 512 frames feeding a 48 kHz virtual PipeWire sink passed the [desktop workflow](tests/integration/linux-smoke.sh). The first Debug run missed the silence window after Stop. A full rerun passed unchanged. The virtual ALSA MIDI source test captured pitches 63 and 67 at velocities 94 and 118, then ended the held note on port removal.
+- opencode2 reviewed the audio, UI and MIDI paths. Follow-up work included explicit lock-free checks, individual key names, status notifications and preserving active takes when cancelling a discard prompt. The [desktop workflow](https://github.com/wiiii653/free-birth/actions/workflows/build.yml) records individual target results. See the [release](https://github.com/wiiii653/free-birth/releases/tag/0.9.0) for the corresponding run and profiles.
 
 ## Partial
 
-New controls are manual and stored per project. Sound changes and live gestures do not write automation. Compression uses peak detection without lookahead. Strong clipping and folding can alias. Recording still captures bank launches on internal tempo with up to 16 scenes. Unfinished takes have no recovery copy.
+Recording uses internal tempo and one selected bank. Timing shifts stop at ±12% of the local step. Incoming events are timestamped on receipt and normally play in the next buffer. Physical latency and jitter are unmeasured. MIDI import takes one section into a bank. It ignores tempo maps, unsupported notes and controllers. Instrument settings and effects require the native project. Recorded notes and MIDI files do not create automation.
 
-Small windows reduce target size. Physical listening, hardware clock jitter, hot unplug, long hardware runs, screen reader behavior and interactive Windows and macOS testing remain unverified. JUCE may lock or grow buffers before application dispatch. Its device test signal bypasses master mute.
+Small windows reduce target size. Physical listening, hardware MIDI, hot unplug of physical devices, long hardware runs, screen readers and interactive Windows and macOS testing remain unverified. JUCE may lock or grow buffers before application dispatch. Its device test signal bypasses master mute.
 
 ## Blocked
 
@@ -26,4 +26,4 @@ Native publisher signing, Apple notarization and public name clearance remain op
 
 ## Not started
 
-Next validation work is hands-on testing with assistive technology and physical interfaces. MIDI output, note recording and sample import are future work.
+Next validation work is hands-on testing with assistive technology and physical interfaces. Live MIDI output, user sample import and a sample browser are future work.

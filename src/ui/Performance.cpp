@@ -58,6 +58,9 @@ void Panel::setupStepTools() {
     sound = std::make_unique<SoundView>(*this);
     addChildComponent(*sound);
     sound->setBounds(performance->getBounds());
+    playingView = std::make_unique<PlayView>(*this);
+    addChildComponent(*playingView);
+    playingView->setBounds(performance->getBounds());
     syncStepTools();
 }
 
@@ -79,7 +82,7 @@ void Panel::coverEditor(bool covered) {
     group = -1;
     editor().endDrag();
     for (auto* child : getChildren()) {
-        if (child == performance.get() || child == live.get() || child == timelineView.get() || child == sound.get())
+        if (child == playingView.get() || child == performance.get() || child == live.get() || child == timelineView.get() || child == sound.get())
             continue;
         if (child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
             child->setEnabled(!covered);
@@ -99,6 +102,7 @@ void Panel::showTimeline(bool visible) {
 }
 
 void Panel::showEffects(bool visible) {
+    showPlaying(false);
     showSound(false);
     showLive(false);
     showTimeline(false);
