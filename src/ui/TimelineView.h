@@ -30,6 +30,8 @@ private:
     void disconnectOutput();
     void connectOutput();
     void updateRouting();
+    void showRouting();
+    bool canRoute() const;
     void outputControls();
     void applyControls();
     void edit(int column, int row);
@@ -60,6 +62,11 @@ private:
     juce::ComboBox outPorts;
     juce::TextButton outScan{"Scan"}, clockOut{"Clock"}, panic{"Panic"};
     std::array<juce::TextButton,4> routes;
+    std::array<juce::ComboBox,4> channelBoxes;
+    juce::Slider offset;
+    juce::TextButton defaults{"Reset"};
+    midi::Routing routing;
+    int baseLead{};
     unsigned selection = midi::Output::all;
     int checkOutput = 0;
     int checkPort = 0;

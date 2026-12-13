@@ -1,10 +1,49 @@
 #pragma once
 #include "Player.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
 
 namespace fb::midi {
+// A live channel belongs to exactly one track, even while that track is off.
+// Keep file export independent of the connected rig. See ADR 016.
+class Routing {
+public:
+    static constexpr int earliest = -40, latest = 100;
+    int channel(int track) const noexcept { return map[track]; }
+    void assign(int track, int number) noexcept {
+        if (track < 0 || track >= 4 || number < 1 || number > 16) return;
+        for (auto& other : map)
+            if (other == number) {
+                std::swap(other,map[track]);
+                return;
+            }
+        map[track] = number;
+    }
+    void setOffset(int ms) noexcept { offset = std::clamp(ms,earliest,latest); }
+    int offsetMs() const noexcept { return offset; }
+    static int baseLead(int frames, int rate) noexcept {
+        return int(std::clamp<std::int64_t>(std::int64_t(frames)*1000000/rate,4000,40000));
+    }
+    int leadMicros(int base) const noexcept { return std::max(1000,base + 1000*offset); }
+
+private:
+    friend class Output;
+    std::array<int,4> map = std::to_array(channels);
+    int offset{};
+    // 5 route flags, four 4-bit channels, 8-bit biased offset.
+    unsigned pack(unsigned flags) const noexcept {
+        unsigned word = (flags & 31u) | (unsigned(offset-earliest) << 21);
+        for (int i = 0; i < 4; ++i) word |= unsigned(map[i]-1) << (5+4*i);
+        return word;
+    }
+    void unpack(unsigned word) noexcept {
+        for (int i = 0; i < 4; ++i) map[i] = 1 + int((word >> (5+4*i)) & 15u);
+        offset = int(word >> 21) + earliest;
+    }
+};
+
 // One audio producer, one port worker. See ADR 015 for invalidation and overflow.
 class Output {
 public:
@@ -20,8 +59,8 @@ public:
         Message data;
     };
     // Port owner only. Change routing while stopped.
-    void route(unsigned selection) noexcept {
-        mask.store(selection & (all | clockBit));
+    void route(unsigned selection, const Routing& setup) noexcept {
+        settings.store(setup.pack(selection));
         fault.store(false);
         cancel();
     }
@@ -29,7 +68,8 @@ public:
     bool overloaded() const noexcept { return fault.load(); }
     unsigned epoch() const noexcept { return generation.load(); }
 
-    // Audio only. Capture the epoch before the transport request.
+    // Audio only. Pass epoch() captured before the transport request.
+    // A concurrent Stop can invalidate that snapshot at any point.
     void block(unsigned id, Time micros, int sampleRate, int frames, unsigned audible,
                bool internal, const std::array<int,2>& parts) noexcept;
     void frame(int offset, int bpm, bool countIn) noexcept;
@@ -43,13 +83,16 @@ public:
 
 private:
     std::array<Event,capacity> queue{};
-    std::atomic<unsigned> write{}, read{}, generation{1}, mask{};
+    std::atomic<unsigned> write{}, read{}, generation{1}, settings{};
+    Routing routing;
     std::atomic<bool> fault{};
     unsigned session{}, routes{}, playing{};
     int rate{}, sample{};
     bool started{};
     Time stamp{}, phase{}, position{}, nextOff{};
-    Time nextStamp{}, lead{}, remainder{};
+    Time nextStamp{}, remainder{};
+    int lead{};
+    unsigned driftFraction{};
     void schedule(Time micros, int frames, bool reset) noexcept;
     std::array<std::array<int,drums::rows>,4> held{};
     std::array<std::array<bool,Poly::count>,2> legato{};
@@ -65,11 +108,11 @@ public:
     template<class Send> void flush(Send&& send) {
         if (clock) send(Output::Message{0xfc});
         clock = false;
-        for (int t = 0; t < 4; ++t)
+        for (int ch = 0; ch < 16; ++ch)
             for (int n = 0; n < 128; ++n)
-                if (active[t][n]) {
-                    send(Output::Message{0x80 + channels[t] - 1,n});
-                    active[t][n] = false;
+                if (active[ch][n]) {
+                    send(Output::Message{0x80 + ch,n});
+                    active[ch][n] = false;
                 }
     }
     template<class Send> void pump(Output& output, Output::Time now, Send&& send) {
@@ -89,15 +132,13 @@ public:
             send(m);
             if (m.status == 0xfa) clock = true;
             if (m.status < 0xf0)
-                for (int t = 0; t < 4; ++t)
-                    if ((m.status & 15) == channels[t]-1)
-                        active[t][m.note] = (m.status & 0xf0) == 0x90;
+                active[m.status & 15][m.note] = (m.status & 0xf0) == 0x90;
         }
         check(); // Stop may have arrived while the driver was sending.
     }
 private:
     unsigned session{};
     bool clock{};
-    std::array<std::array<bool,128>,4> active{};
+    std::array<std::array<bool,128>,16> active{};
 };
 }

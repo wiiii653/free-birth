@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 · MIDI routing and timing
+
+- Choose channels 1–16 for each track in Song. Occupied channels swap. Panic releases notes on their original channels even after a routing change.
+- Align live notes and clock with one adjustable offset. The lead display shows the nominal delay and indicates when an advance reaches the minimum. Reset restores the default map and timing.
+- Keep the live setup across songs while disconnecting the port and disarming Clock. MIDI files and saved projects remain compatible. Play Orbit Shift and Night Signal from the new demo pack.
+
 ## 0.13.0 · Live MIDI output and clock
 
 - Press T and select a MIDI output. Send any combination of the four tracks on channels 1, 2, 10 and 11. Clock can independently send Start, 24 pulses per quarter and Stop.

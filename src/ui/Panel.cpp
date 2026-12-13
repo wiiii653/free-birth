@@ -654,7 +654,7 @@ void Panel::paint(Graphics& g) {
     } else if (live->isVisible()) {
         label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 676, 32, 15, dim);
     } else if (timelineView->isVisible()) {
-        label(g, "Drag scene numbers to reorder. Ctrl/Cmd-click a clip to edit. Length in sixteenths.", 24, 653, 676, 32, 15, dim);
+        label(g, "Drag scenes to reorder. MIDI channels swap when occupied. Negative offsets send earlier.", 24, 653, 676, 32, 15, dim);
     } else if (performance->isVisible()) {
         label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 676, 32, 15, dim);
     } else {

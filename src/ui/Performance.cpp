@@ -15,7 +15,7 @@ void Panel::setupStepTools() {
     soundButton.onClick = [this] { showSound(!sound->isVisible()); };
     addButton(showSong, {789, 653, 65, 32}, mint);
     showSong.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    showSong.setTooltip("Song timeline, MIDI input, mixer undo and stems (T).");
+    showSong.setTooltip("Song timeline, MIDI input and output, mixer undo and stems (T).");
     showSong.onClick = [this] { showTimeline(!timelineView->isVisible()); };
     addButton(showRack, {856, 653, 84, 32}, violet);
     showRack.setColour(TextButton::buttonColourId, Colour{0xff554b7d});

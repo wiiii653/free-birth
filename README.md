@@ -4,32 +4,33 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.13.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. **0.14.0** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, send notes and MIDI clock to external gear, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
 ## Desktop downloads
 
-[Download FreeBirth 0.13.0](https://github.com/wiiii653/free-birth/releases/tag/0.13.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 0.14.0](https://github.com/wiiii653/free-birth/releases/tag/0.14.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.13.0/FreeBirth-0.13.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.13.0/FreeBirth-0.13.0-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/0.14.0/FreeBirth-0.14.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/0.14.0/FreeBirth-0.14.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.13.0/FreeBirth-0.13.0-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/0.14.0/FreeBirth-0.14.0-Demo.mid)
 
-![Pulse Courier sending notes and clock to a virtual receiver](docs/images/song.png)
+![Orbit Shift sending notes and clock to a virtual receiver](docs/images/song.png)
 
 ## Send MIDI to a synth or DAW
 
-1. Press **T** and stop playback. Check the volume on both devices. In **MIDI out**, select the receiving device. The lower **Scan** refreshes outputs and disconnects the current one. If you have enabled **Follow clock**, press Stop first.
-2. Choose the parts you want to send. **A** and **B** use channels 1 and 2. **808** and **909** use channels 10 and 11. The numbers on the buttons show these channels. Turn all four off to send clock alone. The local mix still plays.
+1. Press **T** and stop playback. Check the volume on both devices. In **MIDI out**, select the receiving device. The lower **Scan** disconnects the current output immediately, even during playback, and refreshes the list. If you have enabled **Follow clock**, press Stop first.
+2. Enable the parts you want to send. Choose a channel from **1–16** below each track. Picking an occupied channel swaps the two assignments, even if one part is off. For example, give the 808 channel 2 and Acid B moves to 10. Turn all four off for clock alone. The local mix still plays.
 3. Enable **Clock** if FreeBirth should start and stop the other device. Set that device to receive MIDI clock. Press **Space**. Notes follow your groove, while the clock ticks evenly at 24 pulses per quarter. Count-in stays local.
-4. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. Choose **Output off** to disconnect.
+4. To align a synth, play matching short notes on both devices. If the external synth sounds late, stop and try **Offset** at −3 ms. If it sounds early, try +3 ms. Repeat in small steps. The setting moves all outgoing notes and clock together. **Lead** estimates how far ahead FreeBirth schedules events. **Min lead** means you have reached the 1 ms floor.
+5. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. **Reset** restores channels 1, 2, 10 and 11 and zero offset while keeping the track and clock switches. Choose **Output off** to disconnect.
 
 Only the sequencer and Live drum fills send notes. Playing Keys or connecting an input does not echo your notes back to your controller. Recorded edits can play on the next pass. The output follows gates, shifts, ratchets and same-pitch ties. Synth patches, continuous glide, effects and mixer levels stay local. Drum hits have 30 ms gates. If a cable is unplugged mid-note, you may need to stop notes at the receiver.
 
-Output is off by default. Opening a project disconnects it. FreeBirth schedules MIDI about one audio buffer ahead (4–40 ms) to smooth clock timing. Device timing and MIDI bandwidth can affect delivery. See [MIDI output design](docs/ADR/015-midi-output.md).
+Output starts disconnected. Opening a project disconnects it and disarms Clock. Track switches, channels and offset stay until you quit. MIDI files always use the original channel map. The offset range is −40 to +100 ms, relative to one buffer clamped to 4–40 ms. Advancing events can increase jitter. Delaying them also delays mute and solo. Lead uses the device’s reported buffer size. The engine schedules from the first audio block, which may differ on variable-buffer devices. Timing also depends on the system and connected device. See [routing and timing](docs/ADR/016-live-routing.md).
 
-![Pulse Courier in the four-voice piano roll](docs/images/roll.png)
+![Orbit Shift in the four-voice piano roll](docs/images/roll.png)
 
 ## Play a chord
 
@@ -59,7 +60,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Pulse Courier.rbnext** for a 16-bar arrangement at 125 BPM or **02 Blue Relay.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Orbit Shift.rbnext** for a 16-bar arrangement at 125 BPM or **02 Night Signal.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 
