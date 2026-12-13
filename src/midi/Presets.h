@@ -1,5 +1,6 @@
 #pragma once
 #include "Output.h"
+#include <array>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -21,4 +22,13 @@ inline constexpr size_t presetLimit = 32;
 Presets loadPresets(const std::filesystem::path& file);
 // Caller serializes writers. Refuse to replace an unreadable or stale library.
 void savePresets(const std::filesystem::path& file, const Presets& expected, const Presets& next);
+
+// Preview owns the exact rows to append. Import never recalls a route.
+struct PresetImport {
+    Presets additions;
+    int skipped{}, renamed{};
+};
+PresetImport previewPresets(const std::filesystem::path& file, const Presets& local);
+// For replacement pass the snapshot read before showing the confirmation.
+void exportPresets(const std::filesystem::path& file, const Presets&, const Presets* previous = nullptr);
 }

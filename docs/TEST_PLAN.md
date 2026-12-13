@@ -101,3 +101,9 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - Run [the storage tests](../tests/unit/Presets.cpp). Check offset limits, disabled channels, both Clock states, malformed files, duplicate names and keys, 24-code-point UTF-8 names, capacity, stale edits, backups, failed writes and all-or-nothing recall.
 - The optional ALSA test saves the M14 custom route with Clock enabled, renames it and inspects both files. After restart verify the default map first, then recall while connected and measure the custom route. Keep the M14 Reset and disconnect checks.
 - With a disposable settings folder, compare two setups side by side. Cancel Update and Delete before confirming each. Check the current routing stays unchanged until Recall. Verify the control is unavailable in playback and Follow clock. Try a second instance with the library open. Check invalid files are preserved. Repeat with keyboard navigation and a screen reader on each platform.
+
+## M16 · Portable routing
+
+- Run [Presets.cpp](../tests/unit/Presets.cpp). Check reserved names, repeated imports, UTF-8 suffixes, legacy names, invalid portable data, duplicate skipping at capacity, stale replacement, unreadable files and backups.
+- Run the optional Linux MIDI test. Export one setup, restart with a conflicting library, cancel the first preview, import the numbered copy and export both. Check exact file contents, the backup, the connected receiver, clock, delayed start, note pairs and Reset.
+- Extract the demo pack and import Stage.fbroutes. Review Drums only, Synth pair and Full band. Confirm that importing twice leaves the backup unchanged. Cancel an overwrite, then confirm it. Check the replaced file and its backup. Try a read-only destination and a source on removable media. Verify keyboard focus and screen reader feedback on each platform.

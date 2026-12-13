@@ -1,5 +1,6 @@
 #include "Presets.h"
 #include "project/AtomicFile.h"
+#include <algorithm>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -112,22 +113,113 @@ Presets loadPresets(const fs::path& file) {
             result.push_back(std::move(p));
         }
     } catch (const Json::exception&) {
-        throw std::runtime_error("Cannot read MIDI routing presets. Check the library and its .bak file.");
+        throw std::runtime_error("Cannot read MIDI routing presets. Check the file format.");
     }
     validate(result);
     return result;
 }
 
+namespace {
+void checkPortable(const Presets&);
+}
+
 void savePresets(const fs::path& file, const Presets& expected, const Presets& next) {
     validate(next);
     Json rows = Json::array();
-    for (const auto& p : next)
+    for (const auto& p : next) {
+        // Existing v1 names stay editable. Require portable names on add or rename.
+        if (std::none_of(expected.begin(),expected.end(),[&](const auto& old) { return old.name == p.name; }))
+            checkPortable({p});
         rows.push_back({{"name",p.name},{"channels",p.channels},{"tracks",p.tracks},{"offsetMs",p.offsetMs}});
+    }
     const auto data = Json{{"version",1},{"presets",rows}}.dump();
     require(data.size() <= byteLimit);
     require(loadPresets(file) == expected, "Library changed. Reopen MIDI presets to refresh the list.");
     AtomicFile output(file);
     output.write(data.data(),data.size());
     output.commit(true);
+}
+
+namespace {
+// Local v1 libraries predate exchange. Keep them readable, but refuse control
+// characters and directional overrides in names crossing the file boundary.
+void checkPortable(const Presets& rows) {
+    require(!rows.empty(), "The file must contain at least one routing preset.");
+    for (const auto& p : rows) {
+        // Decoding is safe after the strict UTF-8 check in validate().
+        for (size_t i = 0; i < p.name.size();) {
+            const auto start = i;
+            unsigned c = static_cast<unsigned char>(p.name[i++]);
+            if (c >= 0xc0) {
+                c &= c < 0xe0 ? 31 : c < 0xf0 ? 15 : 7;
+                while (i < p.name.size() && (p.name[i] & 0xc0) == 0x80)
+                    c = (c << 6) | (p.name[i++] & 63);
+            }
+            const bool space = c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a)
+                || c == 0x202f || c == 0x205f || c == 0x3000;
+            require(!(space && (start == 0 || i == p.name.size())) && !(c >= 0x80 && c <= 0x9f)
+                    && !(c >= 0x2028 && c <= 0x202e) && !(c >= 0x2066 && c <= 0x2069)
+                    && c != 0xfeff && c != 0x200b && c != 0x061c && c != 0x2060
+                    && c != 0x200e && c != 0x200f,
+                    "A preset name contains unsupported spacing or control characters.");
+        }
+    }
+}
+
+std::string numbered(const std::string& name, int number) {
+    const auto suffix = " (" + std::to_string(number) + ")";
+    size_t end = 0, count = suffix.size();
+    while (end < name.size() && count < 24) {
+        ++count;
+        ++end;
+        while (end < name.size() && (name[end] & 0xc0) == 0x80) ++end;
+    }
+    return name.substr(0,end) + suffix;
+}
+}
+
+PresetImport previewPresets(const fs::path& file, const Presets& local) {
+    validate(local);
+    auto incoming = loadPresets(file);
+    checkPortable(incoming);
+    PresetImport plan;
+    // Reserve the entire file first so an alias cannot displace a later name.
+    std::set<std::string> reserved;
+    for (const auto& p : incoming) reserved.insert(p.name);
+    for (auto& row : incoming) {
+        const auto original = row.name;
+        for (int n = 1; ; ++n) {
+            if (n > 1) {
+                row.name = numbered(original,n);
+                if (reserved.contains(row.name)) continue;
+            }
+            const auto found = std::find_if(local.begin(),local.end(),
+                [&](const auto& p) { return p.name == row.name; });
+            if (found == local.end()) {
+                reserved.insert(row.name);
+                plan.renamed += n > 1;
+                plan.additions.push_back(std::move(row));
+                break;
+            }
+            if (*found == row) {
+                reserved.insert(row.name);
+                ++plan.skipped;
+                break;
+            }
+        }
+    }
+    require(local.size() + plan.additions.size() <= presetLimit,
+            "Not enough free slots. Remove some presets or import a smaller file.");
+    validate(plan.additions);
+    return plan;
+}
+
+void exportPresets(const fs::path& file, const Presets& rows, const Presets* previous) {
+    require(file.extension() == ".fbroutes", "Use a .fbroutes file for routing exports.");
+    validate(rows);
+    checkPortable(rows);
+    require(previous || !fs::exists(fs::symlink_status(file)),
+            "File already exists. Choose another name or confirm replacement.");
+    savePresets(file,previous ? *previous : Presets{},rows);
 }
 }
