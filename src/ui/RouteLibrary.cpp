@@ -55,8 +55,34 @@ public:
         button(writeOne,156,318,166,dim,"Export the selected saved preset");
         button(writeAll,330,318,144,dim,"Export every saved preset");
         button(done,564,318,96,dim,"Close without recalling a preset");
-        button(accept,20,318,196,mint,"Add all previewed setups to this library");
+        button(accept,20,318,196,mint,"Add checked setups on all pages to this library");
         button(cancel,564,318,96,dim,"Discard this import");
+        button(all,301,12,105,violet,"Select every setup on all pages");
+        button(none,412,12,92,dim,"Clear the selection on all pages");
+        button(back,235,318,88,dim,"Previous page of setups");
+        button(forward,435,318,88,dim,"Next page of setups");
+        all.onClick = [this] { plan.selectAll(true); updateReview(); };
+        none.onClick = [this] { plan.selectAll(false); updateReview(); };
+        back.onClick = [this] {
+            if (page > 0) { --page; updateReview(); }
+        };
+        forward.onClick = [this] {
+            if (page+1 < pages()) { ++page; updateReview(); }
+        };
+        for (size_t i = 0; i < checks.size(); ++i) {
+            auto& box = checks[i];
+            addChildComponent(box);
+            box.setBounds(24,116+int(i)*32,246,30);
+            box.setColour(ToggleButton::textColourId,bright);
+            box.setColour(ToggleButton::tickColourId,mint);
+            box.setColour(ToggleButton::tickDisabledColourId,dim);
+            box.onClick = [this,i] {
+                const auto index = page*checks.size()+i;
+                if (index >= plan.additions.size()) return;
+                plan.included.set(index,checks[i].getToggleState());
+                updateReview();
+            };
+        }
         readFile.onClick = [this] { choose(Transfer::read); };
         writeOne.onClick = [this] { choose(Transfer::one); };
         writeAll.onClick = [this] { choose(Transfer::all); };
@@ -99,6 +125,33 @@ public:
         text(reviewing() ? "Review import" : "Routing presets",20,15,300,bright,22);
         text(String(int(presets.size())) + " / " + String(int(midi::presetLimit)) + " saved",560,15,104,dim);
         const char* labels[]{"Acid A","Acid B","808","909","Offset"};
+        if (reviewing()) {
+            text("Setup",30,51,200,dim);
+            for (int i = 0; i < 5; ++i)
+                text(labels[i],277+i*77,51,75,i < 2 ? mint : i < 4 ? violet : dim);
+            auto values = [&](const midi::RoutePreset& p,int y,bool checked) {
+                g.setColour(checked ? Colour(0xff18352f) : ink);
+                g.fillRoundedRectangle(20.f,float(y),640.f,30.f,4.f);
+                for (int i = 0; i < 4; ++i) {
+                    const bool on = (p.tracks & (1u << i)) != 0;
+                    text(String(on ? "On  " : "Off  ") + String(p.channels[i]),
+                         277+i*77,y+2,74,on ? bright : dim);
+                }
+                text(String(p.offsetMs) + " ms",585,y+2,74,bright);
+            };
+            values(current,78,false);
+            text("Current routing",30,80,224,amber);
+            for (size_t i = 0; i < checks.size(); ++i) {
+                const auto index = page*checks.size()+i;
+                if (index >= plan.additions.size()) break;
+                values(plan.additions[index],116+int(i)*32,plan.included.test(index));
+            }
+            if (pages() > 1)
+                text("Page " + String(int(page+1)) + " / " + String(int(pages())),342,322,90,dim);
+            text(String(int(plan.additions.size())) + " incoming     /     " + String(plan.renamed)
+                 + " renamed     /     " + String(plan.skipped) + " already saved",20,365,635,dim);
+            return;
+        }
         for (int i = 0; i < 5; ++i)
             text(labels[i],146+i*104,98,94,i < 2 ? mint : i < 4 ? violet : dim);
         auto row = [&](const char* title,const midi::RoutePreset* p,int y) {
@@ -113,26 +166,20 @@ public:
             }
             text(String(p->offsetMs) + " ms",562,y+4,95,bright);
         };
-        row(reviewing() ? "Incoming" : "Selected",selected(),128);
+        row("Selected",selected(),128);
         row("Current",&current,168);
         g.setColour(rim);
         g.drawHorizontalLine(303,20,660);
-        if (reviewing()) {
-            text(String(int(plan.additions.size())) + " to add     /     " + String(plan.renamed)
-                 + " renamed     /     " + String(plan.skipped) + " already saved",20,226,640,mint);
-            text("Choose a setup above to inspect it. Add saves the whole preview.",20,364,640,dim);
-        } else {
-            text("Recall leaves the output port and Clock switch unchanged.",20,364,640,dim);
-        }
+        text("Recall leaves the output port and Clock switch unchanged.",20,364,640,dim);
     }
 private:
     enum class Action { add, rename, update, remove };
     enum class Transfer { read, one, all };
     bool reviewing() const { return !plan.additions.empty(); }
-    const midi::Presets& rows() const { return reviewing() ? plan.additions : presets; }
+    size_t pages() const { return (plan.additions.size()+checks.size()-1)/checks.size(); }
     const midi::RoutePreset* selected() const {
         const auto i = size_t(choices.getSelectedItemIndex());
-        return i < rows().size() ? &rows()[i] : nullptr;
+        return i < presets.size() ? &presets[i] : nullptr;
     }
     void close() {
         if (auto* dialog = findParentComponentOfClass<DialogWindow>()) dialog->exitModalState(0);
@@ -142,30 +189,61 @@ private:
         status.setText(message,dontSendNotification);
     }
     void select() {
+        if (reviewing()) return;
         const auto* p = selected();
-        if (reviewing()) {
-            report("Existing presets and live routing will stay unchanged.",dim);
-            repaint();
-            return;
-        }
         name.setText(p ? String::fromUTF8(p->name.c_str()) : String{},false);
         for (auto* b : {&rename,&remove,&update,&recall,&writeOne,&writeAll}) b->setEnabled(p != nullptr);
         report(p ? "Save new stores the current row. Rename changes only the selected name."
                  : "Name the current routing, then choose Save new.",dim);
         repaint();
     }
+    void updateReview() {
+        if (!reviewing()) return;
+        for (size_t i = 0; i < checks.size(); ++i) {
+            const auto idx = page*checks.size()+i;
+            auto& box = checks[i];
+            box.setVisible(idx < plan.additions.size());
+            if (!box.isVisible()) continue;
+            const auto& row = plan.additions[idx];
+            auto title = String::fromUTF8(row.name.c_str());
+            box.setButtonText(title);
+            const char* labels[]{"Acid A","Acid B","808","909"};
+            for (int track = 0; track < 4; ++track)
+                title += String(", ") + labels[track] + ((row.tracks & (1u << track)) ? " on " : " off ")
+                         + String(row.channels[track]);
+            box.setTitle(title + ", offset " + String(row.offsetMs) + " ms");
+            box.setToggleState(plan.included.test(idx),dontSendNotification);
+        }
+        const auto count = plan.included.count();
+        const auto free = midi::presetLimit-presets.size();
+        const bool valid = count > 0 && count <= free;
+        accept.setEnabled(valid);
+        accept.setButtonText("Add " + String(int(count)) + (count == 1 ? " preset" : " presets"));
+        back.setEnabled(page > 0);
+        forward.setEnabled(page+1 < pages());
+        String message = String(int(count)) + " selected   /   " + String(int(free)) + " free";
+        if (!free) message += "     Cancel and delete a saved setup to make room.";
+        else if (count > free) message += "     Uncheck some setups to fit.";
+        else if (!count) message += "     Check the setups you want to add.";
+        else message += "     Live routing will stay unchanged.";
+        report(message,valid ? mint : amber);
+        repaint();
+    }
     void refresh(int index) {
         const bool review = reviewing();
         name.setVisible(!review);
+        choices.setVisible(!review);
+        status.setBounds(16,review ? 277 : 264,648,38);
         for (auto* b : {&rename,&remove,&update,&recall,&save,&done,&readFile,&writeOne,&writeAll})
             b->setVisible(!review);
-        for (auto* b : {&accept,&cancel}) b->setVisible(review);
-        choices.setName(review ? "Incoming routing preset" : "Saved MIDI routing preset");
-        choices.setBounds(20,54,review ? 640 : 324,34);
+        for (auto* b : {&accept,&cancel,&all,&none}) b->setVisible(review);
+        for (auto* b : {&back,&forward}) b->setVisible(pages() > 1);
+        if (review) return updateReview();
+        for (auto& box : checks) box.setVisible(false);
         choices.clear(dontSendNotification);
-        for (int i = 0; i < int(rows().size()); ++i)
-            choices.addItem(String::fromUTF8(rows()[i].name.c_str()),i+1);
-        choices.setSelectedItemIndex(jmin(index,int(rows().size())-1),dontSendNotification);
+        for (int i = 0; i < int(presets.size()); ++i)
+            choices.addItem(String::fromUTF8(presets[i].name.c_str()),i+1);
+        choices.setSelectedItemIndex(jmin(index,int(presets.size())-1),dontSendNotification);
         select();
     }
     void choose(Transfer type) {
@@ -217,10 +295,9 @@ private:
                 return;
             }
             savedIndex = choices.getSelectedItemIndex();
-            accept.setButtonText("Add " + String(int(plan.additions.size()))
-                                 + (plan.additions.size() == 1 ? " preset" : " presets"));
+            page = 0;
             refresh(0);
-            choices.grabKeyboardFocus();
+            checks.front().grabKeyboardFocus();
         } catch (const std::exception& e) {
             report(String::fromUTF8(e.what()),amber);
         }
@@ -238,10 +315,8 @@ private:
     void importRows() {
         if (!reviewing()) return;
         try {
-            const int index = int(presets.size()) + choices.getSelectedItemIndex();
-            auto next = presets;
-            next.insert(next.end(),plan.additions.begin(),plan.additions.end());
-            commit(std::move(next));
+            const int index = int(presets.size());
+            commit(plan.mergedWith(presets));
             finishPreview(index);
             report("Import complete. Select a preset and choose Recall to use it.",mint);
         } catch (const std::exception& e) {
@@ -293,6 +368,8 @@ private:
     bool locked{};
     midi::Presets presets;
     midi::PresetImport plan;
+    std::array<ToggleButton,5> checks;
+    size_t page{};
     int savedIndex{};
     std::unique_ptr<FileChooser> chooser;
     ComboBox choices;
@@ -301,6 +378,7 @@ private:
                recall{"Recall"}, done{"Close"};
     TextButton readFile{"Import..."}, writeOne{"Export selected..."}, writeAll{"Export all..."},
                accept{"Add"}, cancel{"Cancel"};
+    TextButton all{"Select all"}, none{"Clear all"}, back{"Previous"}, forward{"Next"};
     Label status;
 };
 }

@@ -208,10 +208,28 @@ PresetImport previewPresets(const fs::path& file, const Presets& local) {
             }
         }
     }
-    require(local.size() + plan.additions.size() <= presetLimit,
-            "Not enough free slots. Remove some presets or import a smaller file.");
     validate(plan.additions);
+    // Never choose an arbitrary prefix when there is too little room.
+    plan.selectAll(local.size() + plan.additions.size() <= presetLimit);
     return plan;
+}
+
+void PresetImport::selectAll(bool select) {
+    included.reset();
+    if (select)
+        for (size_t i = 0; i < additions.size(); ++i) included.set(i);
+}
+
+Presets PresetImport::mergedWith(const Presets& local) const {
+    require(included.any(), "Select at least one setup to import.");
+    require(additions.size() <= presetLimit && local.size() <= presetLimit - included.count(),
+            "Select fewer setups to fit the free slots.");
+    auto next = local;
+    for (size_t i = 0; i < additions.size(); ++i)
+        if (included.test(i)) next.push_back(additions[i]);
+    require(next.size() == local.size() + included.count(), "Invalid preset selection.");
+    validate(next);
+    return next;
 }
 
 void exportPresets(const fs::path& file, const Presets& rows, const Presets* previous) {

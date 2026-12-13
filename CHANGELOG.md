@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 · Selective MIDI preset import
+
+- Choose individual setups from a routing file. Review five at a time beside the current routing. Checkboxes keep their state when you change pages.
+- Import a smaller selection when the whole file would exceed the 32-slot library. Add saves the checked rows in file order. Recall stays manual.
+- Try eight Stage.fbroutes setups with Silver Current and Night Ferry in the demo pack.
+
 ## 0.16.0 · Portable MIDI routing
 
 - Export a single saved setup or the whole library as a `.fbroutes` file. Review incoming channels, track switches and timing before adding them.

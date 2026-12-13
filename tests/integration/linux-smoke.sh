@@ -779,18 +779,17 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     aconnect -o | grep -q "^client 14: 'Midi Through'"
     launch
     xdotool windowfocus "$win" key t
-    sleep .6
-    # Assign Acid A to 16. Give the 808 Acid B's channel 2, moving B to 10.
+    sleep 1.2
+    # On the 1280x1024 Xvfb display both channel menus open upwards.
+    # Click the entries directly so delayed key repeats cannot change the route.
     click 501 629
-    sleep .25
-    xdotool key --repeat 15 --delay 50 Down
-    xdotool key Return
-    sleep .35
+    sleep .75
+    click 475 601 # Acid A to 16
+    sleep .6
     click 655 629
-    sleep .25
-    xdotool key --repeat 8 --delay 50 Up
-    xdotool key Return
-    sleep .35
+    sleep .75
+    click 627 251 # 808 to 2, moving Acid B to 10
+    sleep .6
     click 553 600 # Exclude Acid B
     click 324 630
     sleep .25
@@ -831,6 +830,16 @@ PY
     route_file 235 Export Stage
     library="$tmp/.config/FreeBirth/MidiRoutes.json"
     cmp "$library" "$tmp/Stage.fbroutes"
+    # Fill an incoming file to capacity, with the exported setup in row one.
+    python3 - "$tmp" <<'PY'
+import json,sys
+from pathlib import Path
+folder=Path(sys.argv[1])
+doc=json.loads((folder/'Stage.fbroutes').read_bytes())
+doc['presets'].extend(dict(doc['presets'][0],name=f"Tour {i}",tracks=i%16,offsetMs=i)
+                      for i in range(2,33))
+(folder/'Tour.fbroutes').write_text(json.dumps(doc))
+PY
     xdotool windowfocus "$dialog" key Escape
     sleep .55
     "$tmp/close-window" "$win"
@@ -858,40 +867,63 @@ PY
     click 85 105
     sleep 2.3
     click 870 604 # Panic
-    sleep .35
-    # Review and cancel without writing. Add a numbered copy, then recall it.
+    sleep 1
+    # Review and cancel without writing. 32 incoming rows exceed 31 free slots.
     click 840 560
     dialog=$(wait_for_window 'MIDI routing presets')
     sleep .6
-    route_file 84 Import Stage
+    route_file 84 Import Tour
+    review_click() {
+        xdotool mousemove --window "$dialog" "$1" "$2" click 1
+        sleep .35
+    }
+    review_click 112 335 # Empty selection
+    review_click 350 30  # Select all
+    review_click 112 335 # Too many
     cmp "$library" "$tmp/before"
     xdotool mousemove --window "$dialog" 610 335 click 1
     sleep .5
     cmp "$library" "$tmp/before"
-    route_file 84 Import Stage
-    xdotool mousemove --window "$dialog" 112 335 click 1
+    route_file 84 Import Tour
+    review_click 350 30
+    review_click 451 30 # Clear all pages
+    for i in {1..6}; do review_click 474 335; done
+    review_click 36 162 # Row 32 on the last page
+    for i in {1..6}; do review_click 275 335; done
+    review_click 36 130 # Row 1, saved as Stage B (2)
+    review_click 112 335
     sleep .5
     cmp "$library.bak" "$tmp/before"
-    route_file 397 Export Both
-    cmp "$library" "$tmp/Both.fbroutes"
+    route_file 397 Export Merged
+    sleep .8 # Let the chooser release its modal peer before pressing Recall.
+    cmp "$library" "$tmp/Merged.fbroutes"
     python3 - "$tmp" <<'PY'
 import json,sys
 from pathlib import Path
 def rows(file):
     return json.loads((Path(sys.argv[1])/file).read_bytes())['presets']
-assert rows('Both.fbroutes') == rows('before') + [dict(rows('Stage.fbroutes')[0],name='Stage B (2)')]
-print('Exported one route, cancelled preview, merged a conflict and exported both')
+assert rows('Merged.fbroutes') == rows('before') + [
+    dict(rows('Stage.fbroutes')[0],name='Stage B (2)'),rows('Tour.fbroutes')[-1]]
+print('Selected rows 1 and 32 across pages, preserved the original and exported all three')
 PY
     xdotool windowfocus "$dialog" mousemove --window "$dialog" 407 72 click 1
-    sleep .6
+    for i in {1..40}; do
+        xdotool search --onlyvisible --name '^MIDI routing presets$' >/dev/null || break
+        sleep .1
+    done
+    if xdotool search --onlyvisible --name '^MIDI routing presets$' >/dev/null; then
+        echo "Recall did not close the routing dialog" >&2
+        exit 1
+    fi
+    sleep .8
     xdotool windowfocus "$win"
     python3 -c 'import time; print(time.monotonic_ns()//1000)' > "$tmp/play-time"
     click 85 105
     sleep 1.65
     click 870 600 # Panic with future events still pending
-    sleep .35
+    sleep 1
     click 398 630 # Reset channels and offset, preserve track switches and clock
-    sleep .3
+    sleep .6
     click 85 105
     sleep 1.65
     click 389 605 # Disconnect during playback

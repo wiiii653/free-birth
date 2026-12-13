@@ -29,6 +29,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M14 MIDI routing and timing | Swap channels, adjust lead, preserve clock phase and release notes on the original channel. Verify reset and unchanged exports. |
 | M15 routing presets | Save, rename, restart and recall on a virtual MIDI receiver. Verify private backups, channel swaps, note releases, timing, port and Clock preservation. |
 | M16 portable routing | Export one or all setups, preview, cancel and merge a conflicting file. Verify backups, capacity, Unicode names and explicit recall on a virtual receiver. |
+| M17 selective import | Choose rows across pages from an over-capacity file. Verify cancellation, slot limits, order, backup, export and explicit recall on a virtual receiver. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 

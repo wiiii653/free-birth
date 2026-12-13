@@ -5,7 +5,7 @@ Use the [Releases page](https://github.com/wiiii653/free-birth/releases) for ver
 With OpenSSH in a POSIX shell, substitute your archive name and run:
 
 ```sh
-file=FreeBirth-0.16.0-Linux-x64.tar.gz
+file=FreeBirth-0.17.0-Linux-x64.tar.gz
 ssh-keygen -Y verify -f allowed_signers -I ognjen -n freebirth-release -s "$file.sig" < "$file"
 ```
 

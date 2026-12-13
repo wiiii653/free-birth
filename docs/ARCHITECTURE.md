@@ -71,3 +71,5 @@ Project replacement removes the application callback under JUCE's audio callback
 [ADR 017](ADR/017-routing-presets.md) adds a local MIDI routing library. The Song dialog compares the current settings with a saved setup. File reads, validation and atomic edits run on the message thread. Recall uses the existing stopped routing controls and preserves the current connection and Clock switch.
 
 [ADR 018](ADR/018-portable-routing.md) extends the same parser and atomic writer to portable routing files. The message thread stages a bounded merge, previews the proposed names and appends the approved rows without changing the engine. A separate Recall applies the selected route.
+
+[ADR 019](ADR/019-selective-import.md) separates the file preview from the import selection. The message thread retains one bit per proposed addition across pages. Only the checked rows are appended, in file order, after a second capacity check.

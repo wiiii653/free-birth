@@ -1,6 +1,7 @@
 #pragma once
 #include "Output.h"
 #include <array>
+#include <bitset>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -23,10 +24,13 @@ Presets loadPresets(const std::filesystem::path& file);
 // Caller serializes writers. Refuse to replace an unreadable or stale library.
 void savePresets(const std::filesystem::path& file, const Presets& expected, const Presets& next);
 
-// Preview owns the exact rows to append. Import never recalls a route.
+// The preview fixes names and file order before selection. Import never recalls a route.
 struct PresetImport {
     Presets additions;
+    std::bitset<presetLimit> included;
     int skipped{}, renamed{};
+    void selectAll(bool);
+    Presets mergedWith(const Presets& local) const;
 };
 PresetImport previewPresets(const std::filesystem::path& file, const Presets& local);
 // For replacement pass the snapshot read before showing the confirmation.

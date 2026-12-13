@@ -193,11 +193,88 @@ TEST_CASE("Portable routing checks capacity after skipping duplicates and never 
     CHECK(previewPresets(file,{}).additions == full);
     full.back().tracks = 4;
     savePresets(lib.file,{},full);
-    CHECK_THROWS(previewPresets(file,full));
+    auto plan = previewPresets(file,full);
+    CHECK(plan.included.none());
+    CHECK(plan.skipped == 31);
+    CHECK_THROWS(plan.mergedWith(full));
+    plan.selectAll(true);
+    CHECK_THROWS(plan.mergedWith(full));
     CHECK(loadPresets(lib.file) == full);
     CHECK_FALSE(fs::exists(lib.backup));
     full.pop_back();
     CHECK(previewPresets(file,full).additions.size() == 1);
+}
+
+TEST_CASE("Selective routing imports keep file order, alias names and the reviewed snapshot") {
+    Library lib;
+    const auto file = lib.dir / "Selection.fbroutes";
+    const Presets local{RoutePreset::capture("Club",{},1)};
+    const Presets source{RoutePreset::capture("Club",{},2),RoutePreset::capture("Spare",{},1),
+                           RoutePreset::capture("Club (2)",{},3),RoutePreset::capture("Solo",{},4)};
+    exportPresets(file,source);
+    savePresets(lib.file,{},local);
+    auto plan = previewPresets(file,local);
+    CHECK(plan.included.count() == 4);
+    plan.selectAll(false);
+    CHECK_THROWS(plan.mergedWith(local));
+    plan.included.set(3).set(0);
+    fs::remove(file);
+    const auto next = plan.mergedWith(local);
+    REQUIRE(next.size() == 3);
+    CHECK(next.front() == local.front());
+    CHECK(next[1].name == "Club (3)");
+    CHECK(next[1].tracks == 2);
+    CHECK(next.back() == source.back());
+    CHECK(loadPresets(lib.file) == local);
+    savePresets(lib.file,local,next);
+    CHECK(loadPresets(lib.backup) == local);
+    CHECK(loadPresets(lib.file) == next);
+    exportPresets(file,source);
+    const auto again = previewPresets(file,next);
+    CHECK(again.skipped == 2);
+    CHECK(again.included.count() == 2);
+    CHECK(again.additions == Presets{source[1],source[2]});
+}
+
+TEST_CASE("Selective routing can fill the last two slots from a 32-row preview") {
+    Library lib;
+    const auto file = lib.dir / "Tour.fbroutes";
+    Presets local, incoming;
+    for (size_t i = 0; i < presetLimit; ++i) {
+        incoming.push_back(RoutePreset::capture("Tour "+std::to_string(i),{},unsigned(i)));
+        if (i < presetLimit-2) local.push_back(RoutePreset::capture(std::to_string(i),{},7));
+    }
+    exportPresets(file,incoming);
+    auto plan = previewPresets(file,local);
+    REQUIRE(plan.additions.size() == 32);
+    CHECK(plan.included.none());
+    plan.selectAll(true);
+    CHECK(plan.included.count() == 32);
+    CHECK_THROWS(plan.mergedWith(local));
+    plan.selectAll(false);
+    plan.included.set(31).set(0);
+    auto merged = plan.mergedWith(local);
+    REQUIRE(merged.size() == 32);
+    CHECK(merged[30] == incoming.front());
+    CHECK(merged[31] == incoming.back());
+    plan.included.set(5);
+    CHECK_THROWS(plan.mergedWith(local));
+}
+
+TEST_CASE("Selective routing refuses invalid selection bits and stale destination writes") {
+    Library lib;
+    const auto file = lib.dir / "Single.fbroutes";
+    const Presets incoming{RoutePreset::capture("New",{},15)};
+    exportPresets(file,incoming);
+    auto plan = previewPresets(file,{});
+    plan.included.set(31);
+    CHECK_THROWS(plan.mergedWith({}));
+    plan.selectAll(true);
+    const Presets other{RoutePreset::capture("Other",{},8)};
+    savePresets(lib.file,{},other);
+    CHECK_THROWS(savePresets(lib.file,{},plan.mergedWith({})));
+    CHECK(loadPresets(lib.file) == other);
+    CHECK_FALSE(fs::exists(lib.backup));
 }
 
 TEST_CASE("Portable routing export requires confirmation and leaves unreadable files alone") {

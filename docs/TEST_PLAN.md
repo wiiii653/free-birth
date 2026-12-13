@@ -107,3 +107,9 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 - Run [Presets.cpp](../tests/unit/Presets.cpp). Check reserved names, repeated imports, UTF-8 suffixes, legacy names, invalid portable data, duplicate skipping at capacity, stale replacement, unreadable files and backups.
 - Run the optional Linux MIDI test. Export one setup, restart with a conflicting library, cancel the first preview, import the numbered copy and export both. Check exact file contents, the backup, the connected receiver, clock, delayed start, note pairs and Reset.
 - Extract the demo pack and import Stage.fbroutes. Review Drums only, Synth pair and Full band. Confirm that importing twice leaves the backup unchanged. Cancel an overwrite, then confirm it. Check the replaced file and its backup. Try a read-only destination and a source on removable media. Verify keyboard focus and screen reader feedback on each platform.
+
+## M17 · Selective MIDI preset import
+
+- Run [the preset tests](../tests/unit/Presets.cpp). Check initially selected rows, exact duplicates, conflict suffixes, missing source after preview, stale destination, invalid selection bits and the last two free slots. An oversized selection must never commit a prefix.
+- In the optional Linux MIDI test start with one saved setup and a 32-entry file. Check that empty and over-capacity selections cannot save. Cancel, reopen, clear all, check row 32 and then row 1. Confirm saved order, backup and full export contents. Recall the first appended setup while connected. Verify Clock, channels, delayed start, Reset, Panic and balanced releases.
+- Import the example Stage.fbroutes. Choose Clear all, check Drums only and on the next page check Acid A solo. Add both, reimport the remaining six, then repeat. The final pass should skip all eight without writing. Check navigation and checkbox feedback with a keyboard and assistive technology on each platform.
