@@ -29,3 +29,9 @@ Ratchets use equal subdivisions of the local span from the shifted onset. At max
 The four rows share one track clock and slot. The row number participates in the seeded chance decision. Each row schedules its own shift, locks, ratchets, gate and outgoing slide. A held key temporarily overrides triggers and releases on its row. The next scheduled onset after release can sound again. Changing the mode does not rewind the transport.
 
 MIDI export includes the sounding lanes on the existing track channel. Retriggers preserve a new onset and overlapping unisons share a final release. Import in Poly chooses a free lane at the quantized onset. Extra notes at a full onset count as collisions. A MIDI file does not describe the original row assignments. See [ADR 014](ADR/014-polyphony.md).
+
+## Live MIDI events
+
+A routed synth uses the sequencer's actual onsets and release deadlines. A same-pitch slide continues without a new attack unless the destination ratchets. Different pitches retrigger. Each voice holds one pitch. A new attack on an already sounding unison releases and retriggers that channel pitch. Only the last remaining voice releases it. Rests, shrinking a synth to Mono and muting a track release affected notes. Unmuting waits for the next onset. Solo, master mute and the reference tone also gate outgoing notes. Gain and pan have no MIDI effect.
+
+Drums use the printed key map with 30 ms gates rounded to frames. Retrigger and opposite hats release the earlier hit. A simultaneous closed hat takes priority. Start and 24 pulses per quarter follow the internal unswung tempo. Clock keeps running through mute. Stop invalidates the queue and ends the external transport when clock was enabled. See [ADR 015](ADR/015-midi-output.md).

@@ -38,7 +38,7 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     const auto text = b.getButtonText();
     const bool isPlay = text == "Play";
     const bool icon = isPlay || text == "Stop";
-    const auto colour = !b.isEnabled() ? dim : isPlay || b.getToggleState() ? ink : bright;
+    const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
     const float x = b.getWidth() * 0.5f - 32, y = b.getHeight() * 0.5f;
     g.setColour(colour);
     if (isPlay) {

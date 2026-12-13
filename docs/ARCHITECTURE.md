@@ -61,3 +61,7 @@ Project replacement removes the application callback under JUCE's audio callback
 ## Four-voice playback
 
 [ADR 014](ADR/014-polyphony.md) describes the fixed lanes, mode handoff, held-note priority and recording cells. The roll, Keys, file import and project loader address the same voice rows. The step editor targets row one. Pattern history stores all four synth rows together. A controller take uses its own history. Offline sessions restore the mode before preparation and sum the voices into the original stereo channel and stem.
+
+## MIDI output
+
+[ADR 015](ADR/015-midi-output.md) adds an optional path from engine dispatch through a fixed ring to a JUCE port worker. The worker owns the sent-note ledger and handles Stop independently of audio callbacks. The Song view manages routing, port lifetime and removal checks on the message thread. A fresh offline engine has no connected output. The project schema and file export remain unchanged.

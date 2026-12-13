@@ -105,34 +105,63 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
         for (int t = 0; t < 4; ++t) a.song.scenes[selected].clips[t] = engine.tracks[t].selected();
         arrange(a);
     };
-    combo(ports, 101, 365, 241, "MIDI input port");
+    combo(ports, 101, 351, 241, "MIDI input port");
     ports.onChange = [this] { connect(); };
-    button(refreshPorts, 347, 364, 67, mint, "Disconnect and scan for MIDI inputs");
+    button(refreshPorts, 347, 350, 67, mint, "Disconnect and scan for MIDI inputs");
     refreshPorts.onClick = [this] { scan(); };
-    button(sync, 428, 364, 134, amber, "Arm external MIDI Start, Stop, Continue and 24 PPQN clock. Local Stop disarms.");
+    button(sync, 428, 350, 134, amber, "Arm external MIDI Start, Stop, Continue and 24 PPQN clock. Local Stop disarms.");
     sync.onClick = [this] {
+        if (output.connected()) return;
         const bool arm = !engine.midiIn.external();
         engine.stop();
         engine.midiIn.arm(arm);
     };
-    combo(destinations, 101, 410, 241, "Map a MIDI controller to this parameter");
+    combo(destinations, 101, 390, 241, "Map a MIDI controller to this parameter");
     for (int i = 0; i < 8; ++i)
         destinations.addItem(String(tracks[i % 4]) + (i < 4 ? " gain" : " pan"), i + 1);
     for (int i = 0; i < fx::count; ++i) destinations.addItem(String("FX   /   ") + fx::ranges[i].name, i + 9);
     destinations.setSelectedId(1, dontSendNotification);
     destinations.onChange = [this] { learning = false; showMapping(); };
-    button(learn, 347, 409, 86, violet, "Learn the next controller and channel from the input port.");
+    button(learn, 347, 389, 86, violet, "Learn the next controller and channel from the input port.");
     learn.onClick = [this] {
         engine.midiIn.lastKey();
         learning = !learning;
         showMapping();
     };
-    button(unbind, 436, 409, 74, amber, "Remove this mapping.");
+    button(unbind, 436, 389, 74, amber, "Remove this mapping.");
     unbind.onClick = [this] {
         learning = false;
         engine.mapping.bind(destination(), -1);
         refresh();
     };
+    combo(outPorts,101,429,241,"MIDI output port for sequenced notes. Stop before changing routes.");
+    outPorts.addItem("Output off",1);
+    outPorts.onChange = [this] { connectOutput(); };
+    button(outScan,347,428,67,mint,"Disconnect and scan for MIDI outputs");
+    outScan.setName("Scan for MIDI outputs");
+    refreshPorts.setName("Scan for MIDI inputs");
+    outScan.onClick = [this] { scanOutputs(); };
+    const char* names[]{"A   1","B   2","808   10","909   11"};
+    for (int i = 0; i < 4; ++i) {
+        auto& b = routes[i];
+        b.setButtonText(names[i]);
+        const auto title = String("Send ") + tracks[i] + " on MIDI channel " + String(midi::channels[i]);
+        button(b,422+i*77,428,74,i < 2 ? mint : violet,title);
+        b.setName(title);
+        b.onClick = [this,i] {
+            if (engine.playing() || engine.midiIn.external()) return;
+            selection ^= 1u << i;
+            updateRouting();
+        };
+    }
+    button(clockOut,735,428,78,amber,"Send MIDI Start, 24 clocks per quarter and Stop");
+    clockOut.onClick = [this] {
+        if (engine.playing() || engine.midiIn.external()) return;
+        selection ^= midi::Output::clockBit;
+        updateRouting();
+    };
+    button(panic,818,428,82,amber,"Stop playback and release outgoing notes");
+    panic.onClick = [this] { engine.stop(); };
     ports.addItem("MIDI off", 1);
     ports.setSelectedId(1, dontSendNotification);
     reset();
@@ -210,6 +239,8 @@ void TimelineView::showMapping() {
 }
 
 void TimelineView::reset() {
+    selection = midi::Output::all;
+    disconnectOutput();
     selected = 0;
     learning = false;
     idle = 0;
@@ -300,6 +331,57 @@ void TimelineView::visibilityChanged() {
     }
 }
 
+void TimelineView::outputControls() {
+    const bool ready = !engine.playing() && !engine.midiIn.external() && panel.device.ready();
+    outPorts.setEnabled(ready);
+    outScan.setEnabled(!engine.playing() || output.connected());
+    clockOut.setEnabled(ready);
+    clockOut.setToggleState(selection & midi::Output::clockBit,dontSendNotification);
+    for (int i = 0; i < 4; ++i) {
+        routes[i].setEnabled(ready);
+        routes[i].setToggleState(selection & (1u << i),dontSendNotification);
+    }
+    panic.setEnabled(output.connected());
+    sync.setEnabled(input != nullptr && panel.device.ready() && !output.connected());
+}
+
+void TimelineView::updateRouting() {
+    if (output.connected()) engine.midiOut.route(selection);
+    outputControls();
+    repaint();
+}
+
+void TimelineView::disconnectOutput() {
+    output.close();
+    outPorts.setSelectedId(1,dontSendNotification);
+    outputControls();
+    repaint();
+}
+
+void TimelineView::scanOutputs() {
+    disconnectOutput();
+    outputs = MidiOutput::getAvailableDevices();
+    outPorts.clear(dontSendNotification);
+    outPorts.addItem("Output off",1);
+    for (int i = 0; i < outputs.size(); ++i)
+        outPorts.addItem(outputs[i].name,i+2);
+    outPorts.setSelectedId(1,dontSendNotification);
+}
+
+void TimelineView::connectOutput() {
+    const int i = outPorts.getSelectedId()-2;
+    if (i < 0 || i >= outputs.size() || engine.playing() || engine.midiIn.external()) {
+        disconnectOutput();
+        return;
+    }
+    if (!output.open(outputs[i],selection) || !output.available()) {
+        disconnectOutput();
+        panel.showError("Cannot open the MIDI output. Check the connection and scan again.");
+    }
+    outputControls();
+    repaint();
+}
+
 void TimelineView::scan() {
     ports.clear(dontSendNotification);
     ports.addItem("MIDI off", 1);
@@ -340,6 +422,16 @@ void TimelineView::handleIncomingMidiMessage(MidiInput*, const MidiMessage& msg)
 }
 
 void TimelineView::poll() {
+    if (output.connected()) {
+        const bool full = engine.midiOut.overloaded();
+        const bool check = ++checkOutput >= 30;
+        if (check) checkOutput = 0;
+        if (full || (check && !output.available())) {
+            disconnectOutput();
+            panel.showError(full ? "MIDI output overloaded. Output closed. Select a port again after stopping."
+                                 : "MIDI output disconnected. Check the receiving device and scan again.");
+        }
+    }
     if (input && ++checkPort >= 30) {
         checkPort = 0;
         const auto id = input->getIdentifier();
@@ -374,8 +466,9 @@ void TimelineView::poll() {
     if (!scanned) {
         scanned = true;
         scan();
+        scanOutputs();
     }
-    sync.setEnabled(input != nullptr && panel.device.ready());
+    outputControls();
     sync.setToggleState(engine.midiIn.external(), dontSendNotification);
     undo.setEnabled(changes.canUndo() || idle);
     redo.setEnabled(changes.canRedo());
@@ -388,7 +481,8 @@ void TimelineView::poll() {
     }
     bar = engine.timeline.bar.load();
     repaint(350, 8, 226, 44);
-    repaint(565, 362, 338, 42);
+    repaint(565, 347, 338, 40);
+    repaint(15,462,890,25);
 }
 
 void TimelineView::paint(Graphics& g) {
@@ -414,18 +508,23 @@ void TimelineView::paint(Graphics& g) {
         if (song.scenes[i].carry) g.fillRoundedRectangle(float(xOf(i) + 10), 56.f, 25.f, 3.f, 1.f);
     g.setColour(rim);
     g.drawHorizontalLine(342, 19, 901);
-    label("MIDI", 19, 364, 80, bright, 17);
-    label("Map to", 19, 409, 80, dim);
+    label("MIDI in", 19, 350, 80, bright, 16);
+    label("MIDI out",19,428,80,output.connected() ? mint : bright,16);
+    label("Map to", 19, 389, 80, dim);
     const auto bpm = engine.clockBpm.load();
     const auto state = engine.midiIn.read();
     label(!state.enabled ? "Internal tempo" : !state.playing ? "Waiting for Start or Continue"
           : bpm ? "External   /   " + String(bpm) + " BPM" : String("Waiting for clock"),
-          582, 364, 317, state.enabled ? amber : dim);
+          582, 350, 317, state.enabled ? amber : dim);
     const int key = engine.mapping.keys[destination()];
     label(learning ? "Move a MIDI controller..." : key < 0 ? String("Unassigned")
           : "Channel " + String(key / 128 + 1) + "    /    CC " + String(key % 128),
-          528, 409, 360, key < 0 ? dim : violet);
-    label("Choose an input to enable Learn. Follow clock arms external transport. Stop returns to internal tempo.",
-          19, 447, 882, dim, 14);
+          528, 389, 360, key < 0 ? dim : violet);
+    const auto hint = state.enabled ? String("Output unavailable while following clock. Stop to return to internal tempo.")
+        : !output.connected() ? String("Select an output while stopped. Track buttons show MIDI channels. Clock also sends Start and Stop.")
+        : !selection ? String("Output connected. Enable a track or Clock while stopped.")
+        : String(engine.playing() ? "Sending" : "Ready") + "   /   " + outPorts.getText()
+          + "    /    Sequencer only. Mute and solo apply to notes. Stop to change routing.";
+    label(hint,19,458,882,output.connected() ? mint : dim,14);
 }
 }

@@ -5,7 +5,7 @@
 #include "effects/Rack.h"
 #include "sequencer/Live.h"
 #include "midi/Input.h"
-#include "midi/Player.h"
+#include "midi/Output.h"
 
 namespace fb {
 static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -37,6 +37,7 @@ public:
     std::atomic<int> gestures{0};
     std::atomic<int> cycle{0};
     midi::Input midiIn;
+    midi::Output midiOut;
     midi::Player player;
     drums::Preview listen;
     bool recordNotes(bool count) noexcept {

@@ -4,7 +4,7 @@ set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 240 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    exec timeout 280 xvfb-run -a bash "$0" "$app" --inside-xvfb
 fi
 tmp=$(mktemp -d)
 sink=freebirth_test_$$
@@ -23,13 +23,33 @@ cat > "$tmp/alsa.conf" <<END
 pcm.!default { type pulse device "$sink" hint { show on description "Test Output" } }
 seq.default { type hw }
 END
+# A window may disappear while X_QueryTree is walking the display.
+wait_for_window() {
+    local id attempt
+    for attempt in {1..100}; do
+        if id=$(xdotool search --onlyvisible --name "^$1$" 2>/dev/null | sed -n '1p') && [[ -n "$id" ]]; then
+            echo "$id"
+            return
+        fi
+        sleep .1
+    done
+    echo "Missing test window: $1" >&2
+    return 1
+}
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" &
 pid=$!
 # JUCE can replace its initial X11 peer during startup. Focus the settled window.
-xdotool search --sync --onlyvisible --name '^FreeBirth$' >/dev/null
+wait_for_window FreeBirth >/dev/null
 sleep 0.6
-win=$(xdotool search --sync --onlyvisible --name '^FreeBirth$' | sed -n '1p')
+win=$(wait_for_window "FreeBirth")
+# Some Xvfb starts leave the peer at its initial tiny geometry.
+# Coordinate-driven tests need the actual 1260 x 726 workspace.
+if ! xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'; then
+    xdotool windowsize "$win" 1260 726
+    sleep .3
+    xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'
+fi
 xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys
@@ -123,22 +143,34 @@ kill "$rec"
 wait "$rec" || true
 rec=
 click 868 34
-setup=$(xdotool search --sync --onlyvisible --name '^Audio setup$' | sed -n '1p')
+setup=$(wait_for_window "Audio setup")
 sleep 0.4
 xdotool windowfocus "$setup" key Escape
 sleep 0.4
 choose_file() {
     local dialog
-    dialog=$(xdotool search --onlyvisible --sync --name "^$1$" | sed -n '1p')
+    dialog=$(wait_for_window "$1")
     sleep 0.4
     xdotool windowfocus "$dialog" mousemove --window "$dialog" 263 435 click 1 key ctrl+a
     xdotool type --delay 8 "$2"
     xdotool key Return
-    sleep 0.3
-    if xdotool search --onlyvisible --name "^$1$" > /dev/null; then
+    # Navigating to a typed path can complete after the first confirmation.
+    # Do not let subsequent playback clicks land on a still-modal file chooser.
+    for attempt in 1 2 3 4; do
+        sleep 0.5
+        if ! xdotool search --onlyvisible --name "^$1$" >/dev/null; then
+            sleep 0.7
+            xdotool windowfocus "$win"
+            return
+        fi
         xdotool mousemove --window "$dialog" 544 474 click 1
-    fi
+    done
     sleep 0.8
+    if xdotool search --onlyvisible --name "^$1$" >/dev/null; then
+        echo "Dialog remained open: $1" >&2
+        return 1
+    fi
+    xdotool windowfocus "$win"
 }
 # Copy Acid A into bank B, double the length, edit step 17 and pan left.
 click 262 35
@@ -172,7 +204,7 @@ test -s "$tmp/beat.rbnext"
 wait "$pid"
 pid=
 launch
-xdotool key ctrl+o
+xdotool windowfocus "$win" key ctrl+o
 choose_file 'Open project' "$tmp/beat.rbnext"
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/reopened.raw" &
 rec=$!
@@ -332,7 +364,7 @@ xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1134$' >/dev/null
 xdotool key F6 Return
 sleep 0.2
 xdotool key ctrl+a 1 4 5 F1
-guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | sed -n '1p')
+guide=$(wait_for_window "FreeBirth help")
 sleep 0.4
 xdotool windowfocus "$guide" key Escape
 sleep 0.35
@@ -347,7 +379,7 @@ xdotool key space
 sleep 1
 for i in 1 2; do
     xdotool windowfocus "$win" key F1
-    guide=$(xdotool search --onlyvisible --sync --name '^FreeBirth help$' | sed -n '1p')
+    guide=$(wait_for_window "FreeBirth help")
     sleep 0.5
     xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
     sleep 0.4
@@ -407,13 +439,13 @@ xdotool key t
 sleep .4
 xdotool key ctrl+s
 choose_file 'Save project' "$tmp/live.rbnext"
-xdotool key ctrl+o
+xdotool windowfocus "$win" key ctrl+o
 choose_file 'Open project' "$tmp/live.rbnext"
 xdotool key space
 sleep .45
 xdotool key space
 sleep .3
-xdotool key ctrl+e
+xdotool windowfocus "$win" key ctrl+e
 choose_file 'Export WAV' "$tmp/live.wav"
 for i in {1..100}; do [[ -s "$tmp/live.wav" ]] && break; sleep .1; done
 python3 - "$tmp" <<'PY'
@@ -466,9 +498,9 @@ xdotool key space
 sleep .35
 xdotool key ctrl+s
 choose_file 'Save project' "$tmp/sound.rbnext"
-xdotool key ctrl+o
+xdotool windowfocus "$win" key ctrl+o
 choose_file 'Open project' "$tmp/sound.rbnext"
-xdotool key ctrl+shift+s
+xdotool windowfocus "$win" key ctrl+shift+s
 choose_file 'Save project' "$tmp/reopened.rbnext"
 python3 - "$tmp" <<'PY'
 import json,sys
@@ -663,7 +695,7 @@ xdotool keydown ctrl
 click 290 282
 xdotool keyup ctrl
 sleep .35
-xdotool key ctrl+shift+s
+xdotool windowfocus "$win" key ctrl+shift+s
 choose_file 'Save project' "$tmp/Roll.rbnext"
 python3 - "$tmp/Roll.rbnext" <<'END'
 import json,sys
@@ -699,7 +731,7 @@ xdotool key ctrl+z ctrl+shift+z k Up
 sleep .3
 click 678 557
 sleep .4
-xdotool key ctrl+shift+s
+xdotool windowfocus "$win" key ctrl+shift+s
 choose_file 'Save project' "$tmp/Chord.rbnext"
 xdotool windowfocus "$win" key ctrl+o
 choose_file 'Open project' "$tmp/Chord.rbnext"
@@ -708,16 +740,16 @@ sleep .35
 click 1096 226
 click 480 192
 click 260 191
-sleep .26
-xdotool keydown a keydown d keydown g keydown j
-sleep .36
+sleep .6
+xdotool windowfocus "$win" keydown a sleep .035 keydown d sleep .035 keydown g sleep .035 keydown j
+sleep .48
 xdotool keyup a keyup d keyup g keyup j
-sleep .2
+sleep .45
 xdotool key p
 sleep .25
 xdotool key space
 sleep .3
-xdotool key ctrl+shift+s
+xdotool windowfocus "$win" key ctrl+shift+s
 choose_file 'Save project' "$tmp/Take.rbnext"
 python3 - "$tmp" <<'PY'
 import json,sys
@@ -737,3 +769,76 @@ PY
 "$tmp/close-window" "$win"
 wait "$pid"
 pid=
+
+# Optional, requires ALSA sequencer with only MIDI Through and this test sink.
+if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
+    command -v aconnect >/dev/null
+    [[ $(aconnect -o | grep -c '^client ') == 1 ]]
+    aconnect -o | grep -q "^client 14: 'Midi Through'"
+    launch
+    cc "$(dirname "$0")/midi-receiver.c" -lasound -o "$tmp/receiver"
+    "$tmp/receiver" > "$tmp/midi-capture" &
+    receiver=$!
+    trap 'kill "$receiver" 2>/dev/null || true; cleanup' EXIT
+    sleep .35
+    grep -q '^destination ' "$tmp/midi-capture"
+    xdotool windowfocus "$win" key t
+    sleep .6
+    click 194 603
+    sleep .3
+    click 191 695
+    sleep .6
+    # Never play unless the receiver confirmed our own app's connection.
+    grep -qx "connected $pid" "$tmp/midi-capture"
+    click 790 604 # Clock
+    click 85 105
+    sleep 2.3
+    click 870 604 # Panic
+    sleep .35
+    click 553 605 # Exclude Acid B
+    click 85 105
+    sleep 1.65
+    click 389 605 # Disconnect during playback
+    sleep .4
+    click 190 105
+    python3 - "$tmp/midi-capture" <<'PY'
+from pathlib import Path
+import sys
+channels,clocks,active=[],[],set()
+running=False
+for line in Path(sys.argv[1]).read_text().splitlines()[2:]:
+    if line=='start':
+        assert not running and not active
+        channels.append(set())
+        clocks.append([])
+        running=True
+    elif line=='stop':
+        assert running
+        running=False
+    elif line.startswith('clock '):
+        assert running
+        clocks[-1].append(int(line.split()[1]))
+    else:
+        kind,ch,note,v=line.split()
+        key=int(ch),int(note)
+        if kind=='on':
+            assert running and key not in active and 0<int(v)<128
+            channels[-1].add(int(ch))
+            active.add(key)
+        else:
+            assert kind=='off'
+            active.remove(key)
+assert not running and not active
+assert channels==[{1,2,10,11},{1,10,11}],channels
+for times in clocks:
+    assert len(times)>40,len(times)
+    intervals=[(b-a)/1000 for a,b in zip(times,times[1:])]
+    mean=sum(intervals)/len(intervals)
+    print('MIDI clock pulses, mean/min/max interval in ms',len(times),round(mean,3),min(intervals),max(intervals))
+    assert 18 < mean < 24,mean  # 120 BPM, 24 clocks per quarter
+print('MIDI output channels, panic, disconnect and balanced notes passed',channels)
+PY
+    "$tmp/close-window" "$win"
+    wait "$pid"
+    pid=
+fi

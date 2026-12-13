@@ -25,6 +25,7 @@ Work in small, demonstrable slices. Complete the requested task and report its e
 | M10 sampler and custom kits | Import and preview WAVs, edit samples, exchange kits, move and relink collected projects and verify deterministic mix and stem exports. |
 | M11 piano roll and arrangement | Edit, transpose, resize and repeat tied notes. Reorder scenes with exact lengths and carry. Verify undo, save, reopen and swung MIDI and WAV boundaries. |
 | M12 polyphony | Play, edit and record four voices on either synth. Verify chord building, voice stealing, take undo, MIDI exchange, schema 7 and unchanged mono renders. |
+| M13 live MIDI output | Route sequenced notes and optional clock to an external port. Test pulse timing, gates, mute, Panic, overflow and disconnect with a virtual receiver. |
 
 Plugin targets and expansion instruments are later work. Avoid speculative scaffolding. Keep the hardware-inspired graphite interface legible, with distinct focus, playback and step states.
 
