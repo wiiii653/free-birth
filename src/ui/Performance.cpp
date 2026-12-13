@@ -64,6 +64,9 @@ void Panel::setupStepTools() {
     sampler = std::make_unique<Sampler>(*this);
     addChildComponent(*sampler);
     sampler->setBounds(performance->getBounds());
+    roll = std::make_unique<RollView>(*this);
+    addChildComponent(*roll);
+    roll->setBounds(performance->getBounds());
     syncStepTools();
 }
 
@@ -85,7 +88,7 @@ void Panel::coverEditor(bool covered) {
     group = -1;
     editor().endDrag();
     for (auto* child : getChildren()) {
-        if (child == sampler.get() || child == playingView.get() || child == performance.get() || child == live.get() || child == timelineView.get() || child == sound.get())
+        if (child == roll.get() || child == sampler.get() || child == playingView.get() || child == performance.get() || child == live.get() || child == timelineView.get() || child == sound.get())
             continue;
         if (child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
             child->setEnabled(!covered);
@@ -105,6 +108,7 @@ void Panel::showTimeline(bool visible) {
 }
 
 void Panel::showEffects(bool visible) {
+    showRoll(false);
     showSampler(false);
     showPlaying(false);
     showSound(false);

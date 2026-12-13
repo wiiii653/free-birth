@@ -46,9 +46,11 @@ class Timeline {
 public:
     Timeline() { apply({}); }
     void apply(const Song& s) noexcept {
+        revision.fetch_add(1);
         for (int i = 0; i < Song::capacity; ++i) slots[i].store(s.scenes[i].pack());
         length.store(std::clamp(s.length, 1, Song::capacity));
         enabled.store(s.enabled);
+        revision.fetch_add(1);
     }
     Song read() const noexcept {
         Song s;
@@ -60,13 +62,23 @@ public:
     std::atomic<int> position{-1}, bar{0};
     // Once per sixteenth. Enter and leave song mode on a downbeat. True resets all track cursors.
     bool advance(bool first, bool downbeat = true) noexcept {
+        // Single message-thread writer. Try once and keep the previous complete
+        // arrangement if an edit overlaps this boundary. Never spin in render.
+        const unsigned version = revision.load();
+        if (version != seen && !(version & 1u)) {
+            const auto next = read();
+            if (version == revision.load()) {
+                playback = next;
+                seen = version;
+            }
+        }
         if (first) index = -1;
         const int before = index;
-        if (downbeat && !enabled.load()) index = -1;
+        if (downbeat && !playback.enabled) index = -1;
         else if (index < 0 && !downbeat) return false;
         else if (index < 0 || ++elapsed >= current.steps()) {
-            index = index + 1 >= length.load() ? 0 : index + 1;
-            current = Scene::unpack(slots[index].load());
+            index = index + 1 >= playback.length ? 0 : index + 1;
+            current = playback.scenes[index];
             elapsed = 0;
             position.store(index);
             bar.store(0);
@@ -82,6 +94,9 @@ public:
 private:
     std::array<std::atomic<unsigned>, Song::capacity> slots{};
     std::atomic<int> length{4}, enabled{0};
+    std::atomic<unsigned> revision{0};
+    unsigned seen = 0;
+    Song playback;
     int index = -1, elapsed = 0;
     Scene current;
 };

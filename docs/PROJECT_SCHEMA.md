@@ -46,3 +46,7 @@ Open a backup with **Open**, then save the recovered project under a fresh name.
 ## Recorded notes
 
 Version 0.9 continues writing schema 5. Keys commits to the selected pattern using existing velocity, gate, slide and timing fields. It saves neither raw input events nor a separate take. MIDI ports, input channel filter, keyboard octave, recording preferences, metronome and undo history are transient. Standard MIDI files exchange note data independently of the project format.
+
+## Piano roll and arrangement
+
+Version 0.11 uses existing schemas 5 and 6. Consecutive same-pitch slides store sustained notes. Every constituent step retains its own settings. The roll selection, scale, viewport, clipboard and selected scene are transient. Scene moves preserve all fields. The Steps control writes whole bars using a zero override or the exact sixteenth count with bars rounded up.

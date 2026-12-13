@@ -7,6 +7,7 @@
 #include "SoundView.h"
 #include "PlayView.h"
 #include "Sampler.h"
+#include "RollView.h"
 #include <optional>
 #include "sequencer/PatternEditor.h"
 #include <array>
@@ -30,6 +31,10 @@ private:
     friend class LiveView;
     friend class SoundView;
     friend class PlayView;
+    friend class RollView;
+    void showRoll(bool);
+    juce::TextButton rollButton{"Piano roll   P"};
+    std::unique_ptr<RollView> roll;
     friend class Sampler;
     void showSampler(bool);
     juce::TextButton sampleButton{"Sampler   B"};

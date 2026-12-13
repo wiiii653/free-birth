@@ -1,5 +1,6 @@
 #pragma once
 #include "audio/Engine.h"
+#include <array>
 #include <deque>
 
 namespace fb {

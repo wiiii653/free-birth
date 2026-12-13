@@ -124,7 +124,7 @@ Tick straight(Tick t, int division, int swing) {
 void emitTrack(Bytes& out, const Project& p, int track, int steps) {
     const auto& c = p.tracks[track];
     const int span = Groove::period(c.resolution);
-    const int end = steps * ppq / 4;
+    const int end = swung(Tick(steps) * unit, p.swing);
     struct Event { int tick, velocity, note; };
     std::vector<Event> events;
     int begin = 0;
@@ -259,7 +259,7 @@ void exportSequence(const std::filesystem::path& path, const Project& p, int bar
     number(file, ppq, 2);
     Bytes tempo{0,255,81,3};
     number(tempo, (60000000 + p.tempo / 2) / p.tempo, 3);
-    chunk(file, tempo, steps * ppq / 4);
+    chunk(file, tempo, swung(Tick(steps) * unit, p.swing));
     for (int i = 0; i < 4; ++i) emitTrack(file, p, i, steps);
     AtomicFile output(path);
     output.write(file.data(), file.size());

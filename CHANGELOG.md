@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 · Piano roll and song editing
+
+- Press P to edit either acid part. Draw sustained notes, drag a selection, transpose, resize, repeat and copy phrases between banks. Use scale highlighting, Snap, Ghost and Follow. Edit velocity, end gate, chance, timing, ratchets, accent and slide.
+- Press T to select, capture, duplicate, delete or drag scenes. Set a precise length in sixteenths. Carry unchanged clips into the next scene. Ctrl/Cmd-click a clip to edit its bank.
+- Playback reads a consistent arrangement when scenes change. MIDI files now end on the same swung sixteenth as the mix, including songs with an odd number of steps. Existing projects keep their format.
+- Try Counterpoint and Night Ferry in the demo pack. Both include editable projects, original one-shots, kits and MIDI and WAV renders.
+
 ## 0.10.0 · Sampler and custom drum kits
 
 - Press B to browse, search, preview and favorite WAVs. Drop a file on a drum pad in Keys or Sampler. Try two original kits, Ember and Prism.

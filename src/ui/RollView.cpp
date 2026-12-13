@@ -1,0 +1,510 @@
+#include "Panel.h"
+#include <algorithm>
+#include <vector>
+
+namespace fb {
+using namespace juce;
+namespace {
+const Colour mint{0xff63ebc1}, amber{0xffffb24f}, violet{0xffb7a4ff}, graphite{0xff202328},
+    dim{0xffbac4cd}, bright{0xfff0f3f5}, rim{0xff414853}, ink{0xff101316};
+constexpr int left = 80, width = 800, top = 24, rows = 18, height = 14, lane = top + rows * height;
+constexpr const char* names[]{"Velocity", "End gate", "Chance", "Shift", "Ratchets"};
+String noteName(int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); }
+int yOf(int n, int bottom) { return lane - (n - bottom + 1) * height; }
+int low(int n) { return std::clamp(n, Pattern::minNote, Pattern::maxNote - rows + 1); }
+}
+
+void Panel::showRoll(bool visible) {
+    if (!roll || visible == roll->isVisible()) return;
+    if (visible) {
+        showEffects(false);
+        if (isKit()) selectTrack(0, true);
+        device.engine.monitor(false);
+        monitor.setToggleState(false, dontSendNotification);
+    } else roll->leave();
+    monitor.setEnabled(!visible);
+    coverEditor(visible);
+    roll->setVisible(visible);
+    if (visible) {
+        roll->toFront(false);
+        roll->sync();
+        roll->focusEditor();
+    } else refreshEditor();
+    repaint();
+}
+
+RollView::RollView(Panel& parent) : panel(parent) {
+    setOpaque(true);
+    addAndMakeVisible(grid);
+    grid.setBounds(12, 49, 896, 324);
+    grid.setWantsKeyboardFocus(true);
+    grid.setDescription("Brackets navigate. Q toggles selection. G clears selection. Enter draws. "
+                        "Arrows move. Shift and left or right resize. Delete erases.");
+    auto button = [&](TextButton& b, int x, int y, int w, String title, String help, Colour c = mint) {
+        b.setButtonText(title);
+        panel.addButton(b, {x,y,w,30}, c);
+        addAndMakeVisible(b);
+        b.setTitle(help);
+        b.setTooltip(help);
+    };
+    auto combo = [&](ComboBox& b, int x, int y, int w, String title, int id) {
+        addAndMakeVisible(b);
+        b.setBounds(x,y,w,30);
+        b.setTitle(title);
+        b.setTooltip(title);
+        b.setColour(ComboBox::backgroundColourId, ink);
+        b.setSelectedId(id, dontSendNotification);
+    };
+    root.addItemList({"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},1);
+    scale.addItemList({"Chromatic","Major","Minor","Dorian","Minor pent."},1);
+    for (int n : {16,32,64}) zoom.addItem(String(n) + " wide",n);
+    for (int i = 1; i <= 64; ++i) length.addItem(String(i) + (i == 1 ? " step" : " steps"),i);
+    combo(root,136,10,61,"Scale root",1);
+    combo(scale,201,10,123,"Highlight scale and constrain new notes",1);
+    combo(zoom,488,10,100,"Visible steps",16);
+    combo(length,781,446,124,"Pattern length in steps",16);
+    root.onChange = scale.onChange = [this] { grid.repaint(); };
+    zoom.onChange = [this] { focus(cursor,pencil); update(); };
+    length.onChange = [this] {
+        panel.device.engine.tracks[panel.track].setLength(length.getSelectedId());
+        panel.length.setValue(length.getSelectedId(), dontSendNotification);
+        sync();
+    };
+    button(tune,328,10,68,"Snap","Snap selected pitches to the closest scale tones");
+    button(ghost,404,10,76,"Ghost","Show the other acid track's selected bank",violet);
+    button(follow,592,10,76,"Follow","Follow the playhead across pages",amber);
+    button(undo,682,10,66,"Undo","Undo this bank's last edit");
+    button(redo,752,10,66,"Redo","Redo this bank's last edit");
+    button(close,826,10,80,"Back","Return to steps (P or Escape)");
+    ghost.setClickingTogglesState(true);
+    ghost.onClick = [this] { grid.repaint(); };
+    follow.setClickingTogglesState(true);
+    tune.onClick = [this] { data.tune(key(),mode()); publish(); };
+    undo.onClick = [this] { history(false); };
+    redo.onClick = [this] { history(true); };
+    close.onClick = [this] { panel.showRoll(false); };
+    button(down,12,49,39,"-8","Scroll down one octave");
+    button(up,52,49,39,"+8","Scroll up one octave");
+    down.setSize(39,23);
+    up.setSize(39,23);
+    down.onClick = [this] { bottom = low(bottom - 12); grid.repaint(); };
+    up.onClick = [this] { bottom = low(bottom + 12); grid.repaint(); };
+    button(all,12,380,54,"All","Select the active phrase (Ctrl/Cmd+A)");
+    button(copy,70,380,66,"Copy","Copy the selection (Ctrl/Cmd+C)");
+    button(paste,140,380,68,"Paste","Paste at cursor (Ctrl/Cmd+V)");
+    button(duplicate,212,380,80,"Repeat","Duplicate immediately after selection (Ctrl/Cmd+D)");
+    button(erase,296,380,73,"Delete","Delete selected notes");
+    button(accent,381,380,80,"Accent","Toggle accent (A)",amber);
+    button(slide,465,380,67,"Slide","Toggle outgoing slide (S)",violet);
+    button(quantize,536,380,88,"Quantize","Reset selected step shifts to the grid");
+    button(hear,628,380,61,"Hear","Preview the cursor pitch while stopped");
+    all.onClick = [this] { data.range(0,data.length-1); update(); };
+    copy.onClick = [this] { clipboard = data; update(); report("Selection copied"); };
+    paste.onClick = [this] { insert(false); };
+    duplicate.onClick = [this] { insert(true); };
+    erase.onClick = [this] { data.erase(); publish(); };
+    accent.onClick = [this] { data.toggle(false); publish(); };
+    slide.onClick = [this] { data.toggle(true); publish(); };
+    quantize.onClick = [this] { data.change(Roll::Field::shift,0); publish(); };
+    hear.onClick = [this] { preview(pencil); };
+    addAndMakeVisible(status);
+    status.setBounds(693,378,218,34);
+    status.setJustificationType(Justification::centredRight);
+    status.setColour(Label::textColourId,mint);
+    constexpr int mins[]{1,1,0,-12,1}, maxes[]{127,100,100,12,4};
+    for (int i = 0; i < 5; ++i) {
+        auto& control = controls[i];
+        panel.addSlider(control,{12+i*153,444,148,34},names[i],mins[i],maxes[i],mins[i],i>0 && i<4 ? "%" : "");
+        addAndMakeVisible(control);
+        control.onDragStart = [this] { drag = Drag::slider; };
+        control.onValueChange = [this,i] {
+            data.change(Roll::Field(i),roundToInt(controls[i].getValue()));
+            if (drag == Drag::slider) grid.repaint();
+            else publish();
+        };
+        control.onDragEnd = [this] { if (drag == Drag::slider) { drag = Drag::none; publish(); } };
+    }
+}
+
+void RollView::paint(Graphics& g) {
+    g.fillAll(graphite);
+    g.setColour(mint);
+    g.setFont(FontOptions(17.0f, Font::bold));
+    g.drawText("PIANO ROLL",16,10,119,30,Justification::centredLeft);
+    g.setColour(dim);
+    g.setFont(14.f);
+    for (int i = 0; i < 6; ++i)
+        g.drawText(i < 5 ? names[i] : "Loop length",17+153*i,420,145,22,Justification::centredLeft);
+}
+
+void RollView::report(String text) { status.setText(text,dontSendNotification); }
+
+void RollView::focus(int step, int note) {
+    cursor = std::clamp(step,0,data.length-1);
+    pencil = std::clamp(note,Pattern::minNote,Pattern::maxNote);
+    if (pencil < bottom || pencil >= bottom+rows) bottom = low(pencil-7);
+    offset = cursor / columns() * columns();
+}
+
+void RollView::sync() {
+    drag = Drag::none;
+    data.steps = panel.editor().copy();
+    data.length = panel.device.engine.tracks[panel.track].steps();
+    length.setSelectedId(data.length,dontSendNotification);
+    const int i = std::min(panel.selected,data.length-1);
+    int lowest = data.steps[i].note, highest = lowest;
+    for (int j = 0; j < data.length; ++j) if (data.on(j)) {
+        lowest = std::min(lowest,data.steps[j].note);
+        highest = std::max(highest,data.steps[j].note);
+    }
+    if (highest-lowest < rows) bottom = low(lowest-(rows-1-highest+lowest)/2);
+    focus(i,data.steps[i].note);
+    data.select(cursor);
+    panel.selectStep(cursor);
+    playing = -1;
+    update();
+}
+
+void RollView::page(int i) {
+    panel.selectStep(i*16);
+    sync();
+}
+
+void RollView::leave() {
+    drag = Drag::none;
+    panel.device.engine.listen.stop();
+}
+
+void RollView::update() {
+    int i = data.first();
+    const bool any = i >= 0;
+    for (auto* b : {&copy,&duplicate,&erase,&accent,&slide,&quantize,&tune}) b->setEnabled(any);
+    paste.setEnabled(clipboard.selected.any());
+    undo.setEnabled(panel.editor().canUndo());
+    redo.setEnabled(panel.editor().canRedo());
+    if (!any) i = cursor;
+    const auto& s = data.steps[i];
+    accent.setToggleState(any && s.accent,dontSendNotification);
+    slide.setToggleState(any && data.steps[data.tail(i)].slide,dontSendNotification);
+    const int values[]{s.velocity,data.steps[data.tail(i)].gate,s.probability,s.shift,s.ratchets};
+    for (int j = 0; j < 5; ++j) {
+        controls[j].setEnabled(any);
+        controls[j].setValue(values[j],dontSendNotification);
+    }
+    const auto info = String("Step ") + String(cursor+1) + "   " + noteName(pencil)
+        + (any ? "   /   " + String(int(data.selected.count())) + " selected" : "   /   cursor");
+    report(info);
+    grid.setTitle("Piano roll. " + info + ". Arrows move, Enter draws, Delete erases.");
+    grid.repaint();
+}
+
+void RollView::publish() {
+    panel.editor().paste(data.steps);
+    if (data.selected[cursor]) {
+        pencil = data.steps[cursor].note;
+        if (pencil < bottom || pencil >= bottom+rows) bottom = low(pencil-7);
+    }
+    panel.selectStep(cursor);
+    update();
+}
+
+void RollView::history(bool forward) {
+    if (forward) panel.editor().redo();
+    else panel.editor().undo();
+    sync();
+}
+
+void RollView::insert(bool repeat) {
+    if (!(repeat ? data.duplicate() : data.paste(clipboard,cursor))) return report("Needs empty steps");
+    focus(data.first(),data.steps[data.first()].note);
+    publish();
+}
+
+void RollView::applyMove(int dx, int dy) {
+    if (data.selected.none()) {
+        focus(cursor+dx,pencil+dy);
+        panel.selectStep(cursor);
+        update();
+    } else if (data.move(dx,dy)) {
+        const int i = data.first();
+        focus(i,data.steps[i].note);
+        publish();
+    } else report("Blocked or out of range");
+}
+
+void RollView::crop(int delta) {
+    int i = data.first();
+    if (i < 0 || data.tail(i) != data.last() || !data.resize(i,data.last()+delta,100))
+        return report("Resize one note into space");
+    focus(i,data.steps[i].note);
+    publish();
+}
+
+void RollView::poll() {
+    auto& engine = panel.device.engine;
+    auto& track = engine.tracks[panel.track];
+    int step = engine.playing() && track.sounding.load() == track.selected() ? track.position.load() : -1;
+    if (step != playing) {
+        playing = step;
+        if (follow.getToggleState() && step >= 0 && drag == Drag::none) offset = step/columns()*columns();
+        grid.repaint();
+    }
+}
+
+void RollView::preview(int note) {
+    auto& engine = panel.device.engine;
+    if (engine.playing() || !panel.device.ready()) return report("Stop with audio ready");
+    acid::Voice voice;
+    voice.prepare(48000,panel.bass().synth.read());
+    voice.trigger({note,105,100,true});
+    std::vector<float> pcm(12000);
+    for (int i = 0; i < 12000; ++i) {
+        if (i == 8800) voice.release();
+        pcm[i] = std::clamp(voice.next(),-1.f,1.f) * std::min(1.f,(12000-i)/200.f);
+    }
+    engine.listen.play(drums::Sample::create("Roll",48000,std::move(pcm)));
+}
+
+void RollView::Grid::paint(Graphics& g) {
+    auto& v = view;
+    auto& data = v.data;
+    const auto xOf = [&](int i) { return left + (i-v.offset)*width/v.columns(); };
+    g.fillAll(ink);
+    g.setFont(12.f);
+    for (int n = v.bottom; n < v.bottom+rows; ++n) {
+        const int y = yOf(n,v.bottom);
+        const bool black = !Roll::inScale(n,0,Roll::Scale::major);
+        const bool root = n%12 == v.key();
+        const bool allowed = Roll::inScale(n,v.key(),v.mode());
+        g.setColour(root ? Colour{0xff213c39} : !allowed ? ink : black ? Colour{0xff1a1e23} : Colour{0xff24292f});
+        g.fillRect(left,y,width,height-1);
+        g.setColour(root ? mint : black ? rim : dim);
+        g.fillRect(1,y,black ? 58 : left-3,height-1);
+        g.setColour(black && !root ? bright : ink);
+        g.drawText(noteName(n),6,y,48,height-1,Justification::centredLeft);
+    }
+    const auto& engine = v.panel.device.engine;
+    const int other = 1-v.panel.track;
+    auto draw = [&](const Roll& source, bool ghost) {
+        for (int i = 0; i < source.length; ++i) {
+            if (!source.on(i)) continue;
+            const auto& s = source.steps[i];
+            const int end = source.tail(i);
+            const int y = yOf(s.note,v.bottom);
+            const int x = xOf(i)+1;
+            const int w = xOf(end)-x + std::max(5,(xOf(end+1)-xOf(end))*source.steps[end].gate/100)-1;
+            const auto colour = source.selected[i] ? violet : mint;
+            if (y >= top && y < lane) {
+                Rectangle<int> rect{x,y+1,w,height-2};
+                if (ghost) {
+                    g.setColour(violet.withAlpha(0.55f));
+                    g.drawRect(rect);
+                } else {
+                    g.setColour(colour.withAlpha(0.58f+s.velocity/310.f));
+                    g.fillRoundedRectangle(rect.toFloat(),2.f);
+                    g.setColour(ink);
+                    if (w >= 27) g.drawText(noteName(s.note),x+3,y,w-3,height,Justification::centredLeft);
+                    if (source.steps[end].slide)
+                        g.drawLine(float(x+w-6),float(y+10),float(x+w-1),float(y+3),2.f);
+                    if (s.accent) {
+                        g.setColour(amber);
+                        g.fillRect(x,y+1,3,height-2);
+                    }
+                }
+            }
+            if (!ghost) {
+                g.setColour(colour);
+                for (int j = i; j <= end; ++j) {
+                    int h = std::max(2,source.steps[j].velocity*39/127);
+                    g.fillRect(xOf(j)+3,319-h,xOf(j+1)-xOf(j)-6,h);
+                }
+            }
+            i = end;
+        }
+    };
+    g.setColour(dim);
+    g.drawText("VELOCITY",7,lane,71,44,Justification::centredLeft);
+    g.reduceClipRegion(left,0,width,getHeight());
+    for (int i = v.offset; i < v.offset+v.columns(); ++i) {
+        const int x = xOf(i), w = xOf(i+1)-x;
+        if (i >= data.length) {
+            g.setColour(ink.withAlpha(.82f));
+            g.fillRect(x,top,w,lane-top);
+        }
+        g.setColour(i%4 == 0 ? rim.brighter(.22f) : rim.withAlpha(.48f));
+        g.drawVerticalLine(x,0,320);
+        if (i == v.playing) {
+            g.setColour(amber.withAlpha(.23f));
+            g.fillRect(x,0,w,320);
+            g.setColour(amber);
+            g.fillRect(x,0,w,3);
+        }
+        g.setColour(i == v.playing ? amber : i == v.cursor ? violet : i >= data.length ? rim : dim);
+        if (v.columns() < 64 || i%4 == 0)
+            g.drawText(String(i+1),x,1,std::max(19,w),22,Justification::centred);
+    }
+    if (v.ghost.getToggleState()) {
+        Roll guide;
+        guide.length = engine.tracks[other].steps();
+        for (int i = 0; i < guide.length; ++i) guide.steps[i] = engine.bass[other].pattern.get(i);
+        draw(guide,true);
+    }
+    draw(data,false);
+    g.setColour(bright);
+    g.drawRect(xOf(v.cursor),yOf(v.pencil,v.bottom),xOf(v.cursor+1)-xOf(v.cursor),height);
+}
+
+void RollView::Grid::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& wheel) {
+    if (wheel.deltaY != 0 && view.drag == Drag::none) {
+        view.bottom = low(view.bottom + (wheel.deltaY > 0 ? 2 : -2));
+        repaint();
+    }
+}
+
+void RollView::Grid::mouseDown(const MouseEvent& e) {
+    grabKeyboardFocus();
+    auto& v = view;
+    auto& d = v.data;
+    const int n = v.bottom+(lane-1-e.y)/height;
+    if (e.x < left) {
+        if (e.y >= top && e.y < lane) v.preview(n);
+        return;
+    }
+    const int i = v.offset+(e.x-left)*v.columns()/width;
+    if (e.x >= left+width || !d.valid(i)) return v.report("Outside loop length");
+    v.origin = i;
+    v.pitch = n;
+    v.cursor = i;
+    v.validDrag = true;
+    if (e.y < top) {
+        d.selected.reset();
+        v.panel.selectStep(i);
+        return v.update();
+    }
+    if (e.y >= lane) {
+        v.drag = Drag::velocity;
+        d.selected.reset();
+        return v.point(e.x,e.y);
+    }
+    if (e.mods.isPopupMenu()) {
+        if (d.on(i) && d.steps[i].note == n) { d.select(i); d.erase(); v.publish(); }
+        else v.update();
+        return;
+    }
+    if (e.mods.isShiftDown()) {
+        v.drag = Drag::range;
+        d.range(i,i);
+    } else if (d.on(i)) {
+        v.pencil = d.steps[i].note;
+        if (e.mods.isCommandDown()) d.select(i,true);
+        else if (v.pencil != n) {
+            d.select(i);
+            if (d.move(0,Roll::nearest(n,v.key(),v.mode())-v.pencil)) {
+                v.publish();
+                v.preview(v.pencil);
+                return;
+            }
+        } else {
+            if (!d.selected[i]) d.select(i);
+            int edge = left + (i+1-v.offset)*width/v.columns();
+            int gap = (100-d.steps[i].gate)*width/(100*v.columns());
+            if (d.tail(i) == i && edge-gap-e.x <= 5 && e.x >= edge-width/v.columns()+3) {
+                d.select(i);
+                v.drag = Drag::resize;
+            } else v.drag = Drag::move;
+        }
+    } else {
+        v.pencil = Roll::nearest(n,v.key(),v.mode());
+        d.draw(i,v.pencil);
+        v.drag = Drag::draw;
+        v.preview(v.pencil);
+    }
+    v.before = d;
+    v.panel.selectStep(i);
+    v.update();
+}
+
+void RollView::point(int x, int y) {
+    const int px = std::clamp(x-left,0,width-1);
+    const int i = std::min(data.length-1,offset+px*columns()/width);
+    int note = bottom+(lane-1-std::clamp(y,top,lane-1))/height;
+    if (drag == Drag::velocity) {
+        if (data.on(i)) {
+            data.steps[i].velocity = std::clamp((319-y)*127/39,1,127);
+            data.select(i);
+            cursor = i;
+            pencil = data.steps[i].note;
+        }
+    } else if (drag == Drag::range) {
+        data.range(origin,i);
+        cursor = i;
+    } else {
+        data = before;
+        if (drag == Drag::move) {
+            validDrag = data.move(i-origin,note-pitch);
+            cursor = validDrag ? i : origin;
+        } else {
+            const int gate = (px*columns()%width)*100/width;
+            validDrag = data.resize(origin,i,gate);
+            cursor = validDrag ? i : origin;
+        }
+        if (!validDrag && drag == Drag::draw) {
+            data = before;
+            data.steps[origin] = panel.editor().copy()[origin];
+            data.selected.reset();
+        }
+        if (data.on(cursor)) pencil = data.steps[cursor].note;
+    }
+    update();
+    if (!validDrag) report("Blocked or out of range");
+}
+
+void RollView::Grid::mouseDrag(const MouseEvent& e) {
+    if (view.drag != Drag::none && e.mouseWasDraggedSinceMouseDown()) view.point(e.x,e.y);
+}
+
+void RollView::Grid::mouseUp(const MouseEvent&) {
+    if (view.drag == Drag::none) return;
+    view.drag = Drag::none;
+    view.publish();
+    if (!view.validDrag) view.report("Stopped at occupied step");
+}
+
+bool RollView::shortcut(const KeyPress& k) {
+    const auto mods = k.getModifiers();
+    const auto letter = CharacterFunctions::toUpperCase(juce_wchar(k.getKeyCode()));
+    if (mods.isAltDown()) return false;
+    if (mods.isCommandDown()) {
+        if (letter == 'Z') history(mods.isShiftDown());
+        else if (letter == 'A') all.onClick();
+        else if (letter == 'C') { if (data.selected.any()) copy.onClick(); }
+        else if (letter == 'D') insert(true);
+        else if (letter == 'V') insert(false);
+        else return false;
+        return true;
+    }
+    if (letter == 'A') accent.onClick();
+    else if (letter == 'S') slide.onClick();
+    else if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) erase.onClick();
+    else if (!grid.hasKeyboardFocus(false)) return false;
+    else if (k.isKeyCode('[') || k.isKeyCode(']')) {
+        const int i = std::clamp(cursor+(k.isKeyCode('[') ? -1 : 1),0,data.length-1);
+        focus(i,data.on(i) ? data.steps[i].note : pencil);
+        panel.selectStep(i);
+        update();
+    } else if (letter == 'Q') { data.select(cursor,true); update(); }
+    else if (k.isKeyCode(KeyPress::leftKey) || k.isKeyCode(KeyPress::rightKey)) {
+        const int dx = k.isKeyCode(KeyPress::leftKey) ? -1 : 1;
+        if (mods.isShiftDown()) crop(dx);
+        else applyMove(dx,0);
+    } else if (k.isKeyCode(KeyPress::upKey) || k.isKeyCode(KeyPress::downKey))
+        applyMove(0,(k.isKeyCode(KeyPress::upKey) ? 1 : -1)*(mods.isShiftDown() ? 12 : 1));
+    else if (k == KeyPress::returnKey) {
+        if (data.on(cursor)) { data.select(cursor); pencil = data.steps[cursor].note; update(); }
+        else { data.draw(cursor,Roll::nearest(pencil,key(),mode())); publish(); }
+        preview(pencil);
+    } else if (letter == 'G') { data.selected.reset(); update(); }
+    else return false;
+    return true;
+}
+}
