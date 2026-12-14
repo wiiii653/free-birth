@@ -12,7 +12,7 @@ public:
         setTitle("FreeBirth keyboard and audio guide");
         setSize(670, 490);
         label(title, "Keyboard shortcuts", 24, 16, 390, 34, 23, bright);
-        label(version, "FreeBirth " FREEBIRTH_VERSION, 503, 18, 142, 30, 16, mint);
+        label(version, "FreeBirth " FREEBIRTH_VERSION, 420, 18, 225, 30, 16, mint);
         const char* keys[]{"F6 / Shift + F6", "Tab / Shift + Tab", "Enter", "Arrows / Backspace",
                            "1 through 4", "[  ]    /    G", "A / S       Z / X", "L / T / F / V / R / B / P", "Space / M",
                            "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E", "Ctrl + plus / minus / 0"};

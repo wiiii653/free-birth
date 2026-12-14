@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.1 · M20 release candidate
+
+- Show the full release candidate version in the app, project metadata and signed desktop archives.
+
 ## 0.20.0 · MIDI loopback timing
 
 - Compare two clock returns in Song with Timing check. See the median gap, jitter and all 96 pairs. Copy a report without device names.

@@ -385,12 +385,15 @@ for i in 1 2; do
     xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
     sleep 0.4
     python3 - <<'PY'
+import os
 import tkinter as tk
 root = tk.Tk()
 root.withdraw()
 info = root.clipboard_get()
 print(info)
 assert 'FreeBirth ' in info and 'frames' in info and 'Audio CPU' in info and 'xruns' in info
+if expected := os.environ.get('FB_EXPECT_VERSION'):
+    assert info.splitlines()[0] == f'FreeBirth {expected}', info
 root.destroy()
 PY
     xdotool windowfocus "$guide" key Escape

@@ -5,6 +5,7 @@ import io
 import json
 import math
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -40,6 +41,16 @@ def require(ok, message):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def release_version():
+    cmake = (ROOT / "CMakeLists.txt").read_text()
+    project = re.search(r"^project\(FreeBirth VERSION (\d+\.\d+\.\d+) ", cmake, re.M)
+    suffix = re.search(r'^set\(FREEBIRTH_PRERELEASE "([^"]*)"\)$', cmake, re.M)
+    require(project and suffix, "Missing FreeBirth release version")
+    require(re.fullmatch(r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", suffix[1]),
+            "Invalid prerelease suffix")
+    return project[1] + suffix[1]
 
 
 def validate_profile(data, version, linux=False):
@@ -78,10 +89,12 @@ def check_source(data, commit):
 
 def check(path):
     name = path.name.removesuffix(".tar.gz").removesuffix(".zip")
-    product, version, system, cpu = name.split("-")
-    target = system + "-" + cpu
-    require(product == "FreeBirth" and target in PROGRAM, "Unexpected desktop target")
-    require(f"project(FreeBirth VERSION {version} " in (ROOT / "CMakeLists.txt").read_text(), "Version mismatch")
+    version = release_version()
+    prefix = f"FreeBirth-{version}-"
+    require(name.startswith(prefix), "Version mismatch")
+    target = name.removeprefix(prefix)
+    require(target in PROGRAM, "Unexpected desktop target")
+    system = target.rsplit("-", 1)[0]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     prefix = name + "/"
     if system == "Windows":
@@ -118,6 +131,7 @@ def check(path):
     count = check_source(files["source/FreeBirth.tar.gz"], commit)
     validate_profile(files["profile.csv"], version, system == "Linux")
     exe = files[PROGRAM[target]]
+    require(version.encode("ascii") in exe, "Missing release version in executable")
     if system == "Linux":
         require(exe[:5] == b"\x7fELF\x02" and exe[18:20] == b"\x3e\x00", "Expected Linux x64")
     elif system == "Windows":

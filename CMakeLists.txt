@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
-project(FreeBirth VERSION 0.20.0 LANGUAGES C CXX)
+project(FreeBirth VERSION 1.0.0 LANGUAGES C CXX)
+# CMake and native bundle version fields use the numeric version.
+set(FREEBIRTH_PRERELEASE "-rc.1")
+set(FREEBIRTH_RELEASE_VERSION "${PROJECT_VERSION}${FREEBIRTH_PRERELEASE}")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -9,7 +12,7 @@ include(FetchContent)
 add_library(engine src/audio/Engine.cpp src/transport/Clock.cpp src/instruments/acid/Acid.cpp src/instruments/drums/Drums.cpp src/instruments/drums/Sample.cpp)
 target_sources(engine PRIVATE src/midi/Presets.cpp src/midi/Output.cpp src/midi/Player.cpp src/midi/SequenceFile.cpp src/effects/Rack.cpp src/effects/Bus.cpp src/project/Project.cpp src/project/AtomicFile.cpp src/export/Wave.cpp)
 target_include_directories(engine PUBLIC src)
-target_compile_definitions(engine PUBLIC FREEBIRTH_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(engine PUBLIC FREEBIRTH_VERSION="${FREEBIRTH_RELEASE_VERSION}")
 FetchContent_Declare(json SOURCE_SUBDIR single_include
     URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.11.3
     URL_HASH SHA256=0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406)

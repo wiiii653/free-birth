@@ -4,8 +4,7 @@ import json
 import platform
 import sys
 sys.dont_write_bytecode = True
-from check import BUNDLED, check, digest, require, validate_profile
-import re
+from check import BUNDLED, check, digest, release_version, require, validate_profile
 import shutil
 import subprocess
 import tarfile
@@ -15,10 +14,7 @@ root = Path(__file__).resolve().parents[1]
 build = root / "build"
 if subprocess.check_output(["git", "status", "--porcelain"], cwd=root):
     raise SystemExit("Package only from a clean Git checkout")
-match = re.search(r"project\(FreeBirth VERSION ([\d.]+)", (root / "CMakeLists.txt").read_text())
-if not match:
-    raise SystemExit("Missing FreeBirth project version")
-version = match[1]
+version = release_version()
 commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 system = platform.system()
 machine = platform.machine().lower()

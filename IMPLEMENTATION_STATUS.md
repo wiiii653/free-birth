@@ -1,6 +1,8 @@
-# FreeBirth 0.20.0 · M20
+# FreeBirth 1.0.0-rc.1 · M20
 
 ## Implemented
+
+- The M20 release candidate uses `1.0.0-rc.1` in the app, diagnostic reports, project metadata and archive names. CMake and native numeric version fields use `1.0.0`. The archive validator checks the full release version in filenames, metadata, profiling output and executables.
 
 - [Timing check](src/ui/TimingCheck.cpp) compares two MIDI clock returns through normal playback. Stop, press **T**, connect two outputs, select **Both** in **Split MIDI** and enable **Clk 1+2**. Choose two separate return inputs. **Play & measure** plays the current mix and enabled tracks. Turn off all four MIDI tracks and mute the local master for a silent clock-only run.
 - [ClockReturn](src/midi/Loopback.h) captures 96 pulses per return after Start. The graph shows each gap relative to its median. The report includes the signed median, p95 absolute deviation, offsets, tempo, sample rate and buffer size. No identifiers or audio are copied. [ADR 022](docs/ADR/022-midi-loopback.md) documents ownership, pairing and rejection criteria. No changes to the engine, outbound scheduler, file formats or runtime dependencies.
@@ -15,7 +17,7 @@
 - Ran `opencode2 run` against the callback, tests and UI. The audit identified delayed detection of return loss and reliance on settings captured at dialog launch. Added return availability checks, revalidated clock, offsets and audio configuration, and included the required standard headers directly. Retained normal playback with an explicit Play button and a warning about enabled tracks. The strict half-period test intentionally rejects ambiguous runs. The follow-up audit found no release blockers. Verified that JUCE 8.0.6 enters modal state in `launchAsync()` and that Close dismisses the window in the interactive test.
 - Ran `FB_MIDI_TEST=1 FB_LOOPBACK_TEST=1 tests/integration/linux-smoke.sh build/FreeBirth_artefacts/Release/FreeBirth`. The app measured +64.92 ms with 0.92 ms p95 deviation for a 65 ms delay. Separate receiver logs measured +64.97 ms, +64.96 ms after Cancel, −65.64 ms after reversing the order and −0.02 ms after Reset. Recording, recovery, WAV and MIDI, stem, kit, piano roll and routing checks passed.
 
-See the [release](https://github.com/wiiii653/free-birth/releases/tag/0.20.0) for packaged application, offline rebuild and CI results.
+The [M20 release](https://github.com/wiiii653/free-birth/releases/tag/0.20.0) records the original packaged application, offline rebuild and CI results. See the [release candidate notes](https://github.com/wiiii653/free-birth/releases/tag/1.0.0-rc.1) for the rebuilt archives and version checks.
 
 ## Partial
 
