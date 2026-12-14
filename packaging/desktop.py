@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import platform
+import re
 import sys
 sys.dont_write_bytecode = True
 from check import BUNDLED, check, digest, release_version, require, validate_profile
