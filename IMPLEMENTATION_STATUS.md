@@ -14,6 +14,8 @@
 
 ## Tested
 
+- Ran `gh workflow run macos-community.yml --ref main -f release=1.0.0-rc.1`. The [Apple Silicon job](https://github.com/wiiii653/free-birth/actions/runs/49463158931) verified the re-extracted ad-hoc signature with `codesign --verify --deep --strict` and launched FreeBirth with `open -n`. The replacement macOS archive and checksum list were SSH-signed, published to the original prerelease and downloaded again to verify both signatures. First launch after a browser download still needs hands-on testing.
+
 - Ran `python3 packaging/notarize_macos.py --help` and exercised the notarization helper from Linux using the real signed macOS release archive and simulated Apple tool responses. Archive checks passed. Simulated notarization rejection and post-extraction Gatekeeper failure both withheld the output archive. The native Apple tools and Finder launch still need verification on a Mac.
 
 - Ubuntu 26.04.1 x86-64, GCC 15.2 and CMake 4.2.3. Ran `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`, built the engine and test targets with `cmake --build <dir> -j4 --target engine_tests engine_profile`, built both apps with `cmake --build <dir> -j4` and ran `ctest -j2 --test-dir <dir> -V --output-on-failure`. Release, Debug and the engine-only Debug ASan/UBSan build each passed 140 cases, 97,380 assertions and the render probe. [Loopback tests](tests/unit/Loopback.cpp) cover 40–300 BPM, both directions, outliers, missed and duplicated ticks, interrupted transport and incomplete captures.
