@@ -2,6 +2,10 @@
 
 ## Implemented
 
+- Added a manually dispatched macOS community packaging workflow. It seals the existing release app with an ad-hoc signature, checks the re-extracted archive against the tagged source and tests startup on Apple Silicon. Release archives retain detached SSH signatures. See [community packaging](packaging/MACOS.md#community-build-without-an-apple-account).
+
+- Prepared a maintainer tool to sign and notarize the existing macOS distribution on a trusted Mac. It verifies the original signed archive, records Apple's accepted submission in the rebuilt archive and checks the re-extracted app before returning it. See [macOS release signing](packaging/MACOS.md).
+
 - The M20 release candidate uses `1.0.0-rc.1` in the app, diagnostic reports, project metadata and archive names. CMake and native numeric version fields use `1.0.0`. The archive validator checks the full release version in filenames, metadata, profiling output and executables.
 
 - [Timing check](src/ui/TimingCheck.cpp) compares two MIDI clock returns through normal playback. Stop, press **T**, connect two outputs, select **Both** in **Split MIDI** and enable **Clk 1+2**. Choose two separate return inputs. **Play & measure** plays the current mix and enabled tracks. Turn off all four MIDI tracks and mute the local master for a silent clock-only run.
@@ -9,6 +13,8 @@
 - Updated the build, notices, documentation, screenshots and [Linux tests](tests/integration/midi-loopback.sh). The demo pack includes Glass Harbor, Velvet Circuit, kits, samples, WAV and MIDI exports and the eight [Stage setups](examples/Stage.fbroutes).
 
 ## Tested
+
+- Ran `python3 packaging/notarize_macos.py --help` and exercised the notarization helper from Linux using the real signed macOS release archive and simulated Apple tool responses. Archive checks passed. Simulated notarization rejection and post-extraction Gatekeeper failure both withheld the output archive. The native Apple tools and Finder launch still need verification on a Mac.
 
 - Ubuntu 26.04.1 x86-64, GCC 15.2 and CMake 4.2.3. Ran `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`, built the engine and test targets with `cmake --build <dir> -j4 --target engine_tests engine_profile`, built both apps with `cmake --build <dir> -j4` and ran `ctest -j2 --test-dir <dir> -V --output-on-failure`. Release, Debug and the engine-only Debug ASan/UBSan build each passed 140 cases, 97,380 assertions and the render probe. [Loopback tests](tests/unit/Loopback.cpp) cover 40–300 BPM, both directions, outliers, missed and duplicated ticks, interrupted transport and incomplete captures.
 - Ryzen 7 5800X3D, offline Linux Release under concurrent build and test load. The [probe](tests/audio/Profile.cpp) ran eight synth voices, the rack and four remapped MIDI routes with Clock and +25 ms. At 48 kHz and 128 frames the median was 286 µs and p99 was 435 µs against a 2,667 µs budget. No late blocks across 4,608 blocks in nine settings. No detected heap or mutex calls. The probe excludes the device, MIDI worker and input callbacks. See [measurement limits](docs/RELEASE.md).
