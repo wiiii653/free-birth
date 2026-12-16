@@ -131,6 +131,9 @@ jobs:
       # snd-seq/snd-virmidi virtual MIDI modules those variants need.
       FB_MIDI_TEST: "0"
       FB_LOOPBACK_TEST: "0"
+      # Hosted runners are slower than a desktop. Keep a timestamped trace for failures.
+      FB_SMOKE_TIMEOUT: "900"
+      FB_SMOKE_TRACE: "1"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -149,7 +152,11 @@ jobs:
           echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit --log-target=file:"$RUNNER_TEMP/pulseaudio.log"
+          # The app runs with a private HOME and has no PulseAudio cookie. Allow anonymous
+          # clients on this runner-only socket. The smoke test loads its own null sink.
+          pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit -n \
+            --load="module-native-protocol-unix auth-anonymous=1" \
+            --log-target=file:"$RUNNER_TEMP/pulseaudio.log"
           pactl info
       - name: Run Xvfb UI smoke test
         env:
