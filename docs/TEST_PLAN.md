@@ -12,7 +12,7 @@ M4 tests six onset offsets on the rational swing grid at 8, 44.1, 48 and 96 kHz,
 
 ## CI verification, sanitizers and warnings
 
-[build.yml](../.github/workflows/build.yml) runs separate Linux jobs for AddressSanitizer + UndefinedBehaviorSanitizer (Debug engine-only `ctest`), ThreadSanitizer (`engine_threads`), warnings as errors (`FREEBIRTH_WERROR=ON`, Release app and tests) and the Xvfb UI smoke test described below. The existing desktop matrix also configures `FREEBIRTH_WERROR=ON` on GCC and Clang hosts.
+[build.yml](../.github/workflows/build.yml) runs separate Linux jobs for AddressSanitizer + UndefinedBehaviorSanitizer (Debug engine-only `ctest`), ThreadSanitizer (`engine_threads`) and the Xvfb UI smoke test described below. The desktop matrix configures `FREEBIRTH_WERROR=ON` for every build, so the Linux, macOS and Windows jobs compile the app and tests with warnings as errors where GCC or Clang flags apply.
 
 `FREEBIRTH_SANITIZE=address,undefined` or `thread` compiles first-party targets with `-fsanitize=... -fno-omit-frame-pointer -fno-sanitize-recover=all`; CTest sets `ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1`, `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1` and `TSAN_OPTIONS=halt_on_error=1`. JUCE, doctest and json are built without sanitizer or warning flags, and no suppression files are used. Reproduce locally as shown in [CONTRIBUTING.md](../CONTRIBUTING.md#sanitizers-and-warnings).
 

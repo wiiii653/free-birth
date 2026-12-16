@@ -22,7 +22,7 @@ cmake --build build-tsan --config Debug --target engine_threads
 ctest --test-dir build-tsan -R '^engine_threads$' --output-on-failure
 ```
 
-`FREEBIRTH_WERROR=ON` turns `-Wall -Wextra -Wshadow` into errors for first-party engine, test and app sources. It is off by default locally and on in CI. `-Wconversion` remains off, and MSVC warning flags are not enabled until they are verified on Windows. Add `-DFREEBIRTH_WERROR=ON` to reproduce the warnings job locally. The Linux Xvfb smoke test and CI jobs are described in [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
+`FREEBIRTH_WERROR=ON` turns `-Wall -Wextra -Wshadow` into errors for first-party engine, test and app sources. It is off by default locally and on in CI. `-Wconversion` remains off, and MSVC warning flags are not enabled until they are verified on Windows. Add `-DFREEBIRTH_WERROR=ON` to reproduce the CI warning settings locally. The Linux Xvfb smoke test and CI jobs are described in [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
 
 Never wait, allocate, perform I/O or call the GUI in the application render path. Review the [architecture](docs/ARCHITECTURE.md) before touching transport or audio state.
 
