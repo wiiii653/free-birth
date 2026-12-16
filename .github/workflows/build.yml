@@ -127,7 +127,6 @@ jobs:
     timeout-minutes: 45
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-      XDG_RUNTIME_DIR: ${{ runner.temp }}/runtime
       # FB_MIDI_TEST/FB_LOOPBACK_TEST stay off: GitHub runners lack the
       # snd-seq/snd-virmidi virtual MIDI modules those variants need.
       FB_MIDI_TEST: "0"
@@ -146,6 +145,8 @@ jobs:
           cmake --build build --config Release
       - name: Start PulseAudio for the test sink
         run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
           pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit --log-target=file:"$RUNNER_TEMP/pulseaudio.log"
