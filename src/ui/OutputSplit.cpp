@@ -177,14 +177,14 @@ void TimelineView::showSplit() {
     auto content = std::make_unique<OutputSplit>(outputs[index],output.secondId(),output.split(),routing.offsetMs(),baseLead,
         [safe = SafePointer<TimelineView>(this)](const MidiDeviceInfo* port,midi::Split layout,int primary) {
             if (!safe || !safe->canRoute() || !safe->output.connected()) return false;
-            auto flags = safe->selection;
-            if (!port && safe->output.dual()) flags &= midi::Output::all;
-            auto routing = safe->routing;
-            routing.setOffset(primary);
-            const bool ok = safe->output.setSplit(port,layout,flags,routing);
+            auto nextSelection = safe->selection;
+            if (!port && safe->output.dual()) nextSelection &= midi::Output::all;
+            auto nextRouting = safe->routing;
+            nextRouting.setOffset(primary);
+            const bool ok = safe->output.setSplit(port,layout,nextSelection,nextRouting);
             if (ok) {
-                safe->selection = flags;
-                safe->routing = routing;
+                safe->selection = nextSelection;
+                safe->routing = nextRouting;
                 safe->showRouting();
             }
             safe->showSplitLabels();

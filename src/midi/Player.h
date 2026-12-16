@@ -38,8 +38,8 @@ public:
         unsigned generation{};
         int note{}, velocity{}, source{};
     };
-    void select(int track) noexcept {
-        target.store(track >= 0 && track < 4 ? track : -1);
+    void select(int index) noexcept {
+        target.store(index >= 0 && index < 4 ? index : -1);
         cancel();
     }
     void cancel() noexcept { generation.fetch_add(1); }

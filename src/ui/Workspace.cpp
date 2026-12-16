@@ -239,9 +239,9 @@ void Panel::setupRecovery() {
     if (!recovery.exists() && !backup.exists()) return;
     for (auto file : {recovery, backup}) {
         try {
-            auto copy = Project::load(pathOf(file));
+            auto loaded = Project::load(pathOf(file));
             recovered = true;
-            install(std::move(copy), {});
+            install(std::move(loaded), {});
             return;
         } catch (const std::exception&) {}
     }
@@ -367,9 +367,9 @@ void Panel::choose(Action action) {
     if (reading) file = file.getParentDirectory();
     chooser = std::make_unique<FileChooser>(midi ? (reading ? "Import MIDI" : "Export MIDI") : reading ? "Open project" : stems ? "Export stems" : audio ? "Export WAV" : "Save project",
                                             file, midi ? "*.mid;*.midi" : stems ? "*.stems" : audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
-    int flags = FileBrowserComponent::canSelectFiles |
+    int browserFlags = FileBrowserComponent::canSelectFiles |
                 (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode);
-    chooser->launchAsync(flags, [safe = SafePointer<Panel>(this), action, reading, audio, stems, midi](const FileChooser& fc) {
+    chooser->launchAsync(browserFlags, [safe = SafePointer<Panel>(this), action, reading, audio, stems, midi](const FileChooser& fc) {
         auto result = fc.getResult();
         if (!safe || result == File{}) return;
         if (!reading) {

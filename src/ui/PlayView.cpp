@@ -131,13 +131,13 @@ void PlayView::Key::paintButton(Graphics& g, bool hover, bool downNow) {
     const bool active = lit || downNow;
     auto colour = active ? (pad ? violet : mint) : pad ? Colour{0xff353b44} : black ? ink : Colour{0xffe6eceb};
     if (hover) colour = colour.brighter(0.13f);
-    const Colour text = active || (!pad && !black) ? ink : bright;
+    const Colour label = active || (!pad && !black) ? ink : bright;
     const auto box = getLocalBounds().toFloat().reduced(1);
     g.setColour(colour);
     g.fillRoundedRectangle(box, pad ? 7.f : 4.f);
     g.setColour(black ? rim : pad ? violet : dim);
     g.drawRoundedRectangle(box, pad ? 7.f : 4.f, 1);
-    g.setColour(text);
+    g.setColour(label);
     g.setFont(FontOptions(pad ? 16.f : 14.f, Font::bold));
     g.drawText(name, 0, getHeight() - (pad ? 49 : 28), getWidth(), 22, Justification::centred);
     g.setFont(FontOptions(14.f, Font::bold));
