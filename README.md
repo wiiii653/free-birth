@@ -8,7 +8,7 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **1.0.0-rc.1** ope
 
 ## Desktop downloads
 
-[Download FreeBirth 1.0.0-rc.1](https://github.com/wiiii653/free-birth/releases/tag/1.0.0-rc.1) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS on Apple Silicon. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 1.0.0-rc.1](https://github.com/wiiii653/free-birth/releases/tag/1.0.0-rc.1) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS (the published 1.0.0-rc.1 archive is Apple Silicon only; new packages are universal2 for Apple Silicon and Intel). Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 

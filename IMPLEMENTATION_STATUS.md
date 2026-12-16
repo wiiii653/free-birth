@@ -2,6 +2,10 @@
 
 ## Implemented
 
+- `packaging/desktop.py` now ad-hoc signs the complete macOS app inside-out before it writes the archive and `MANIFEST.json`, verifies the seal with `codesign --verify --deep --strict --verbose=2` and aborts packaging on failure. It reuses the signer in `notarize_macos.py`, which still supports Developer ID and legacy `macOS-arm64` archives. `check.py` accepts universal2 and validates both slices.
+
+- The macOS CI job configures `CMAKE_OSX_ARCHITECTURES="arm64;x86_64"`, re-extracts the produced archive, checks the seal and `lipo -archs`, and launches the app for a few seconds. The community workflow prefers the `macOS-universal` asset and falls back to the published `macOS-arm64` name. See [macOS release signing](packaging/MACOS.md).
+
 - Added a manually dispatched macOS community packaging workflow. It seals the existing release app with an ad-hoc signature, checks the re-extracted archive against the tagged source and tests startup on Apple Silicon. Release archives retain detached SSH signatures. See [community packaging](packaging/MACOS.md#community-build-without-an-apple-account).
 
 - Prepared a maintainer tool to sign and notarize the existing macOS distribution on a trusted Mac. It verifies the original signed archive, records Apple's accepted submission in the rebuilt archive and checks the re-extracted app before returning it. See [macOS release signing](packaging/MACOS.md).
@@ -13,6 +17,12 @@
 - Updated the build, notices, documentation, screenshots and [Linux tests](tests/integration/midi-loopback.sh). The demo pack includes Glass Harbor, Velvet Circuit, kits, samples, WAV and MIDI exports and the eight [Stage setups](examples/Stage.fbroutes).
 
 ## Tested
+
+- Linux x86-64 Release in the existing `build` tree: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`, `cmake --build build` and `ctest --test-dir build --output-on-failure` passed 2/2 (`engine_tests` 14.79 s, `engine_profile` 3.44 s). `python3 packaging/desktop.py` printed `Verified Linux-x64, 162 project files, 9 render profiles, licenses and SHA-256 manifest`, and `python3 packaging/check.py build/downloads/FreeBirth-1.0.0-rc.1-Linux-x64.tar.gz` repeated it.
+
+- Simulated Darwin packaging in a throwaway clone with a stub `codesign`: `desktop.py` produced `FreeBirth-1.0.0-rc.1-macOS-universal.tar.gz`, the manifest included and hashed `FreeBirth.app/Contents/_CodeSignature/CodeResources`, and `check.py` verified the archive. A nested framework and dylib fixture confirmed inside-out signing (nested code, then the bundle, then verification). `notarize_macos.py --ad-hoc` and Developer ID mode with simulated Apple responses both produced archives that passed `check.py`. A simulated verification failure aborted packaging and left no archive. A thin arm64 fixture was accepted only under the legacy `macOS-arm64` name.
+
+- `python3 -c` with `yaml.safe_load` parsed both workflows and `bash -n` accepted every `run` block. `actionlint` is not installed on this machine.
 
 - Ran `gh workflow run macos-community.yml --ref main -f release=1.0.0-rc.1`. The [Apple Silicon job](https://github.com/wiiii653/free-birth/actions/runs/49463158931) verified the re-extracted ad-hoc signature with `codesign --verify --deep --strict` and launched FreeBirth with `open -n`. The replacement macOS archive and checksum list were SSH-signed, published to the original prerelease and downloaded again to verify both signatures. First launch after a browser download still needs hands-on testing.
 
@@ -28,6 +38,8 @@
 The [M20 release](https://github.com/wiiii653/free-birth/releases/tag/0.20.0) records the original packaged application, offline rebuild and CI results. See the [release candidate notes](https://github.com/wiiii653/free-birth/releases/tag/1.0.0-rc.1) for the rebuilt archives and version checks.
 
 ## Partial
+
+The macOS seal, universal2 build, `lipo` check and launch have not run on a macOS runner. They need an authorized push and a green `build.yml` macOS job. The published 1.0.0-rc.1 macOS asset remains Apple Silicon only and is unchanged.
 
 The gap includes drivers and both return paths. Clock jitter can cause rejected runs, especially at high tempo. The check cannot measure synth audio latency. Only the current run is displayed. Output devices still share one worker. A stalled driver can delay the other device or shutdown. Loss of either output closes both. Reconnect manually and check held notes on disconnected equipment.
 

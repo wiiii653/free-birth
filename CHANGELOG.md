@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- macOS packaging ad-hoc signs the complete app before writing the archive and manifest, verifies the seal, and fails instead of shipping an unsigned bundle.
+- The macOS CI job launches the extracted app and confirms the executable contains both arm64 and x86_64.
+- macOS downloads are universal2 for Apple Silicon and Intel and use the `macOS-universal` archive suffix.
+
 ## 1.0.0-rc.1 · M20 release candidate
 
 - Show the full release candidate version in the app, project metadata and signed desktop archives.

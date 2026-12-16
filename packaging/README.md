@@ -15,6 +15,8 @@ The SSH signatures cover the exact archive bytes. They do not confer Windows Aut
 
 Build Release in a clean checkout using the standard CMake layout in the [README](../README.md). Run CTest and `python3 packaging/desktop.py` from the root. The script puts an archive in `build/downloads` with the app, notices, build revision and corresponding sources. Only use a fresh build of the same revision with default FetchContent paths. Never put signing keys in the build tree. Verify the archive contents, the embedded revision and tests for each platform before signing locally.
 
+On macOS the script ad-hoc signs and verifies the complete app before writing `MANIFEST.json`, so the recorded hashes cover the sealed bundle. Configure the release build with `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`, as CI does; the archive is then universal2 (`arm64` and `x86_64`) and is named `FreeBirth-<version>-macOS-universal.tar.gz`. CI repeats the seal check, confirms both architectures with `lipo` and launches the extracted app. Packaging fails if the seal does not verify.
+
 ## Building the portable archives
 
 From a clean checkout run the Release build and full CTest suite in `build`, then `python3 packaging/desktop.py` (Python 3.9+). Use a fresh build tree for each revision and the pinned dependency downloads. The script checks the completed profile and CTest log, creates the archive and verifies it before CI upload. From the matching commit you can repeat the check with `python3 packaging/check.py path/to/archive`. This is a build integrity check. Verify the detached SSH signature before opening a downloaded archive.
