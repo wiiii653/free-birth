@@ -10,13 +10,25 @@ M3 exercises 64-step wrap and slot switching, independent history, stereo mixer 
 
 M4 tests six onset offsets on the rational swing grid at 8, 44.1, 48 and 96 kHz, gate deadlines and tempo changes, deterministic chance, actual drum triplet samples, acid locks, hat choke across repeats, independent track lengths and exact replay across different block sizes. Rack tests exercise manual fallback for all eight lanes, bypass, cross-channel delay onset, changing tempo and feedback stability through 768 kHz. A 20-second impulse run checks tail decay at 8 kHz. Project tests cover migration from version 1, out-of-range controls, malformed lanes, reproducible wet renders and seed changes.
 
+## CI verification, sanitizers and warnings
+
+[build.yml](../.github/workflows/build.yml) runs separate Linux jobs for AddressSanitizer + UndefinedBehaviorSanitizer (Debug engine-only `ctest`), ThreadSanitizer (`engine_threads`), warnings as errors (`FREEBIRTH_WERROR=ON`, Release app and tests) and the Xvfb UI smoke test described below. The existing desktop matrix also configures `FREEBIRTH_WERROR=ON` on GCC and Clang hosts.
+
+`FREEBIRTH_SANITIZE=address,undefined` or `thread` compiles first-party targets with `-fsanitize=... -fno-omit-frame-pointer -fno-sanitize-recover=all`; CTest sets `ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1`, `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1` and `TSAN_OPTIONS=halt_on_error=1`. JUCE, doctest and json are built without sanitizer or warning flags, and no suppression files are used. Reproduce locally as shown in [CONTRIBUTING.md](../CONTRIBUTING.md#sanitizers-and-warnings).
+
+`engine_threads` ([tests/audio/Threads.cpp](../tests/audio/Threads.cpp)) runs for a bounded 2.5 seconds with an audio thread calling `Engine::render()` in uneven blocks after `prepare()` and `play()`, a message thread editing both synths and both kits through `PatternEditor` (edits, paste, undo/redo, drag, mutate, clear, reset), changing slots, track length, gain, pan, mute, solo, resolution, tempo, master gain/mute, synth patches, kit tones and effect controls, and a worker thread consuming the MIDI output queue through `SplitSender` with synthetic destinations. It asserts finite output, valid MIDI messages and concurrent activity. TSan must report zero races.
+
+`FREEBIRTH_WERROR=ON` adds `-Werror` to `-Wall -Wextra -Wshadow` on GCC/Clang for engine, test and app translation units. It is off by default locally. `-Wconversion` is not enabled and MSVC `/W4` is not enabled in CMake until a Windows CI run can verify it.
+
 ## Optional Linux integration test
 
-Requires an X11 build, Xvfb, xauth, evilwm, xdotool, a C compiler and X11 headers, Python 3 with tkinter, ALSA Pulse plugin and a local PulseAudio-compatible server with pactl, parec and null sink support. Run with normal UI scaling. A temporary virtual sink is created and removed. Run on a test desktop with no competing routing changes.
+Requires an X11 build, Xvfb, xauth, evilwm, xdotool, a C compiler and X11 headers, Python 3 with tkinter, ALSA Pulse plugin and a local PulseAudio-compatible server with pactl, parec and null sink support. Run with normal UI scaling. A temporary virtual sink is created and removed. The app reads only the generated ALSA configuration and the isolated sink is verified before Play, so the script does not touch a real audio device. Run on a test desktop with no competing routing changes.
 
 ```sh
 tests/integration/linux-smoke.sh build/FreeBirth_artefacts/Release/FreeBirth
 ```
+
+CI runs the base test on ubuntu-24.04 with PulseAudio, Xvfb, evilwm, xdotool, ALSA Pulse plugin, python3-tk and ImageMagick installed. `FB_MIDI_TEST` and `FB_LOOPBACK_TEST` stay off in CI because GitHub-hosted runners do not provide reliable `snd-seq`/`snd-virmidi` virtual MIDI modules. Set `FB_SMOKE_ARTIFACTS=/path` to copy app and window-manager logs, window geometry and a root screenshot there when the script fails; CI uploads them as the `smoke-xvfb-failure` artifact on failure.
 
 The test launches the executable in a private display, checks its audio route before Play, enters 150 BPM, tests the 440 Hz monitor with mute and stop, plays Acid A while editing waveform, note and step flags, clears the pattern, undoes the clear with Ctrl+Z, unmutes all tracks, edits Acid B and both kits, opens and dismisses Audio setup and saves a panned 32-step variation with swing, chance, four hits, both locks, delay automation, automation undo/redo and a low EQ point. It closes the app, relaunches, verifies the new route, opens the project, captures stereo playback and checks the exported 307,200-frame 24-bit WAV. It requires clean exit, two matching channels before panning, expected peak, two 440 Hz spans, silent gaps, a distinct bassline, at least 300 ms of silence on clear and resumed playback after undo. The monitor records at 48 kHz, which may involve system resampling. Mouse positions assume the current 1260 × 726 layout. Verify the step readout and numeric fields visually when changing the layout.
 
