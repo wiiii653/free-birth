@@ -2,7 +2,7 @@
 
 ## Implemented
 
-- CI hardening adds `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` CMake options for first-party sources. `build.yml` now runs separate Linux jobs for Debug engine-only ASan + UBSan, Debug engine-only ThreadSanitizer with the new `engine_threads` stress test ([tests/audio/Threads.cpp](tests/audio/Threads.cpp)), warnings as errors with the Release app, and the Xvfb UI smoke test, with failure log/screenshot artifacts. `linux-smoke.sh` supports `FB_SMOKE_ARTIFACTS`; optional MIDI variants stay off in CI because virtual ALSA sequencer modules are not available. Shadowed local names in first-party code were renamed without behaviour changes. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- CI hardening adds `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` CMake options for first-party sources. `build.yml` now runs separate Linux jobs for Debug engine-only ASan + UBSan, Debug engine-only ThreadSanitizer with the new `engine_threads` stress test ([tests/audio/Threads.cpp](tests/audio/Threads.cpp)) and the Xvfb UI smoke test. The desktop matrix builds with warnings as errors, with failure log/screenshot artifacts. `linux-smoke.sh` supports `FB_SMOKE_ARTIFACTS`; optional MIDI variants stay off in CI because virtual ALSA sequencer modules are not available. Shadowed local names in first-party code were renamed without behaviour changes. See [docs/TEST_PLAN.md](docs/TEST_PLAN.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - `packaging/desktop.py` now ad-hoc signs the complete macOS app inside-out before it writes the archive and `MANIFEST.json`, verifies the seal with `codesign --verify --deep --strict --verbose=2` and aborts packaging on failure. It reuses the signer in `notarize_macos.py`, which still supports Developer ID and legacy `macOS-arm64` archives. `check.py` accepts universal2 and validates both slices.
 
@@ -44,7 +44,7 @@ The [M20 release](https://github.com/wiiii653/free-birth/releases/tag/0.20.0) re
 
 ## Partial
 
-The new CI jobs (ASan + UBSan, ThreadSanitizer, warnings as errors and Xvfb smoke) and the macOS/Windows `FREEBIRTH_WERROR=ON` builds have not run on GitHub yet. Windows keeps GCC/Clang-only warning flags until MSVC `/W4` can be verified. The Xvfb smoke job still needs to confirm PulseAudio startup, timing and failure-artifact upload on the GitHub runner; optional `FB_MIDI_TEST`/`FB_LOOPBACK_TEST` variants stay off there because virtual ALSA sequencer modules are unavailable.
+The new CI jobs (ASan + UBSan, ThreadSanitizer and Xvfb smoke) and the macOS/Windows `FREEBIRTH_WERROR=ON` builds have not run on GitHub yet. Windows keeps GCC/Clang-only warning flags until MSVC `/W4` can be verified. The Xvfb smoke job still needs to confirm PulseAudio startup, timing and failure-artifact upload on the GitHub runner; optional `FB_MIDI_TEST`/`FB_LOOPBACK_TEST` variants stay off there because virtual ALSA sequencer modules are unavailable.
 
 The macOS seal, universal2 build, `lipo` check and launch have not run on a macOS runner. They need an authorized push and a green `build.yml` macOS job. The published 1.0.0-rc.1 macOS asset remains Apple Silicon only and is unchanged.
 
