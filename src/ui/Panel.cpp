@@ -7,7 +7,7 @@ using namespace juce;
 namespace {
 const Colour base{0xff121417}, surface{0xff202328}, rim{0xff373b42}, ink{0xff090c0e},
              bright{0xfff0f3f5}, dim{0xffa9b1bd}, mint{0xff63ebc1}, amber{0xffffb24f},
-             lilac{0xffb7a4ff}, key{0xff343941};
+             lilac{0xffb7a4ff}, keyFill{0xff343941};
 
 int columnX(int i) { return 116 + 50 * i + 6 * (i / 4); }
 String noteName(int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); }
@@ -86,7 +86,7 @@ void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
     addAndMakeVisible(b);
     b.setLookAndFeel(&style);
     b.setBounds(bounds);
-    b.setColour(TextButton::buttonColourId, &b == &play ? mint : key);
+    b.setColour(TextButton::buttonColourId, &b == &play ? mint : keyFill);
     b.setColour(TextButton::buttonOnColourId, on);
     b.setWantsKeyboardFocus(true);
 }

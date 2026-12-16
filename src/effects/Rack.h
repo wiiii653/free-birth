@@ -56,9 +56,9 @@ private:
         std::unique_ptr<Frame[]> data = std::make_unique_for_overwrite<Frame[]>(size);
         int write = 0, valid = 0;
         void reset() noexcept { write = valid = 0; }
-        float tap(int index, int distance) const noexcept {
-            if (distance > valid) return 0;
-            const int pos = write - distance;
+        float tap(int index, int lag) const noexcept {
+            if (lag > valid) return 0;
+            const int pos = write - lag;
             return data[pos < 0 ? pos + size : pos][index];
         }
         void push(Frame frame) noexcept {

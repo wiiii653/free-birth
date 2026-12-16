@@ -107,6 +107,11 @@ if(BUILD_TESTING)
     target_link_libraries(engine_tests PRIVATE engine)
     target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
     freebirth_target_defaults(engine_tests)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        # doctest 2.4.11 always includes <ciso646> under Clang. Newer standard
+        # libraries flag that header with #warning in C++20.
+        target_compile_options(engine_tests PRIVATE "-Wno-#warnings")
+    endif()
     add_test(NAME engine_tests COMMAND engine_tests)
     freebirth_test_environment(engine_tests)
 endif()

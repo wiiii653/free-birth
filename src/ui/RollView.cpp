@@ -351,20 +351,20 @@ void RollView::preview(int note, bool chord) {
 
 void RollView::Grid::paint(Graphics& g) {
     auto& v = view;
-    auto& data = v.data;
+    auto& roll = v.data;
     const auto xOf = [&](int i) { return left + (i-v.offset)*width/v.columns(); };
     g.fillAll(ink);
     g.setFont(12.f);
     for (int n = v.bottom; n < v.bottom+rows; ++n) {
         const int y = yOf(n,v.bottom);
         const bool black = !Roll::inScale(n,0,Roll::Scale::major);
-        const bool root = n%12 == v.key();
+        const bool tonic = n%12 == v.key();
         const bool allowed = Roll::inScale(n,v.key(),v.mode());
-        g.setColour(root ? Colour{0xff213c39} : !allowed ? ink : black ? Colour{0xff1a1e23} : Colour{0xff24292f});
+        g.setColour(tonic ? Colour{0xff213c39} : !allowed ? ink : black ? Colour{0xff1a1e23} : Colour{0xff24292f});
         g.fillRect(left,y,width,height-1);
-        g.setColour(root ? mint : black ? rim : dim);
+        g.setColour(tonic ? mint : black ? rim : dim);
         g.fillRect(1,y,black ? 58 : left-3,height-1);
-        g.setColour(black && !root ? bright : ink);
+        g.setColour(black && !tonic ? bright : ink);
         g.drawText(noteName(n),6,y,48,height-1,Justification::centredLeft);
     }
     const auto& engine = v.panel.device.engine;
@@ -412,7 +412,7 @@ void RollView::Grid::paint(Graphics& g) {
     g.reduceClipRegion(left,0,width,getHeight());
     for (int i = v.offset; i < v.offset+v.columns(); ++i) {
         const int x = xOf(i), w = xOf(i+1)-x;
-        if (i >= data.length) {
+        if (i >= roll.length) {
             g.setColour(ink.withAlpha(.82f));
             g.fillRect(x,top,w,lane-top);
         }
@@ -424,7 +424,7 @@ void RollView::Grid::paint(Graphics& g) {
             g.setColour(amber);
             g.fillRect(x,0,w,3);
         }
-        g.setColour(i == v.playing ? amber : i == v.cursor ? violet : i >= data.length ? rim : dim);
+        g.setColour(i == v.playing ? amber : i == v.cursor ? violet : i >= roll.length ? rim : dim);
         if (v.columns() < 64 || i%4 == 0)
             g.drawText(String(i+1),x,1,std::max(19,w),22,Justification::centred);
     }
@@ -438,11 +438,11 @@ void RollView::Grid::paint(Graphics& g) {
     }
     for (int r = 0; r < v.panel.bass().voices(); ++r) if (r != v.voice) {
         Roll part;
-        part.length = data.length;
+        part.length = roll.length;
         part.steps = v.panel.editor().copyVoice(r);
         draw(part,r);
     }
-    draw(data,v.voice);
+    draw(roll,v.voice);
     g.setColour(bright);
     g.drawRect(xOf(v.cursor),yOf(v.pencil,v.bottom),xOf(v.cursor+1)-xOf(v.cursor),height);
 }
