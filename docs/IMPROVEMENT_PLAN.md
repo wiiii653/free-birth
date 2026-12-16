@@ -1,0 +1,110 @@
+# FreeBirth audit and improvement plan
+
+Audit date: 2026-12-16, at commit `eb8cf2d` (`1.0.0-rc.1`, M20).
+
+## What was checked
+
+| Check | Command or method | Result |
+| --- | --- | --- |
+| Release build | `cmake --build build -j8` | Up to date; engine, tests, profile and app built |
+| Test suite | `ctest --test-dir build -j4 --output-on-failure` | 2/2 passed. `engine_tests` 17.6 s, `engine_profile` 3.7 s |
+| Compiler warnings | Engine-only Debug build with `-Wall -Wextra -Wshadow -Wconversion` | No `-Wall`/`-Wextra` warnings. 24 int-to-float `-Wconversion` and 22 `-Wshadow` warnings, mostly `midi/Player.h:41` |
+| Stem levels | Scratch program against `libengine.a`, 400 × 512 frames at 48 kHz | Peaks at default track gain: Acid A −3.5, Acid B −8.6, 808 **+2.2**, 909 −1.5 dBFS. With +6 dB track gain and acid level, resonance and accent at maximum, all four stems exceed 0 dBFS (808 reaches +8.2 dBFS) |
+| Code review | Engine, pattern storage, device callback, atomic saves, project loading, WAV export, CI and packaging | Findings below |
+
+Not checked: physical audio, Windows and macOS interactive runs, screen readers, ThreadSanitizer and fuzzing. Clang, clang-tidy and cppcheck are not installed on this machine.
+
+## Strengths to keep
+
+- **Real-time design.** Each step is packed into one lock-free 64-bit atomic word. The callback does bounded work, uses `ScopedNoDenormals`, and suspends the device to apply a project. The profiler wraps `malloc` and mutex calls to check the callback.
+- **Persistence.** Saves write to a temporary file, call `fsync`, keep a `.bak` copy and sync the directory. Loading caps the file at 1 MiB, validates every range and rejects unknown schema versions.
+- **Supply chain.** Dependency archives are hash-pinned and GitHub Actions are pinned by SHA. Releases have SSH signatures, a manifest and the corresponding source.
+- **Determinism.** Probability uses a stateless hash. The song-run test shows renders repeat byte for byte.
+- **Records.** There are 22 ADRs, specs, a test plan and an honest status file.
+
+## Findings (ranked)
+
+### High: release and regression risk
+
+1. **The macOS fix is not in the normal packaging path.** `packaging/desktop.py` does not sign the app. The ad-hoc seal is only in the manual `macos-community.yml` workflow. The next release will bring back the "damaged" warning unless someone remembers to run it. `build.yml` also never launches the macOS app.
+2. **Name and trademark exposure.** "FreeBirth", the `.rbnext` extension and the brief's "REBIRTH 338" heritage all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
+3. **CI is weaker than local verification.** The status file reports Debug, ASan and UBSan passes, but CI runs Release only. CI has no ThreadSanitizer, no enforced warnings and no Linux Xvfb smoke test. The UI is 6,070 lines (35% of `src/`) and has no automated test in CI.
+4. **macOS is Apple Silicon only.** Intel Macs get no build.
+
+### Medium: product depth
+
+5. **The roadmap leaned heavily toward external MIDI.** Eight of twenty milestones (M13–M20) went to MIDI output routing, presets, import and loopback timing. Core groovebox depth is still thin:
+   - 4 patterns per track (A–D). Hardware-style workflows expect 16–64.
+   - The song is capped at 16 scenes of up to 8 bars (128 bars).
+   - Parameter locks reach only cutoff and resonance (`lockA`/`lockB`).
+   - Effects run on the master bus only. There are no per-track sends or inserts.
+6. **Export quality.**
+   - 16-bit WAV is rounded without dither (`export/Wave.cpp`).
+   - Renders end with a 5 ms fade, so delay and reverb tails are cut off. There is no tail or loop-wrap option.
+   - FLAC is disabled (`JUCE_USE_FLAC=0`).
+7. **The integer stem path has no clamp.** `Wave::stems` always writes 32-bit float, so current output is safe. However, `Wave::write` with `stem >= 0` and 16- or 24-bit output would wrap samples above full scale. The 808 stem already exceeds full scale at default gain. Add a clamp or assert before anyone exposes integer stems.
+
+### Medium: maintainability
+
+8. **Schema migration is a chain of booleans.** `Project::load` handles versions 1–7 with flags such as `expanded`, `sampler`, `sound`, `live` and `legacy`. Each new version makes this worse. Replace it with stepwise `vN → vN+1` migrations and add a golden fixture file per version.
+9. **The untrusted-file parsers have no fuzzing.** This covers project JSON, the WAV decoder, MIDI files and `.fbroutes`. They have good hand-written tests, but no fuzz corpus.
+10. **History is hard to bisect.** There is one large commit per milestone, and 20 milestones landed in two days. The code is dense, and `Panel.cpp`, `TimelineView.cpp`, `RollView.cpp` and `Sampler.cpp` are 600–700 lines each.
+11. **The docs have drifted.** Screenshots still show `0.20.0`. The README runs to about 5,700 words, and most of it covers MIDI routing, so a new user has to dig for the basics.
+
+### Low
+
+12. **Multi-step edits can tear for one block.** Paste, clear, mutate and undo write steps one at a time, so the audio thread can play one block that mixes the old and new pattern. This is rarely audible. Either document it or publish whole slots with a double buffer.
+13. **The UI scales as a fixed canvas.** The 1260×726 layout is scaled with a transform down to 630×363, where the text is unreadable. The layout does not reflow.
+14. **Both MIDI outputs share one worker.** This is already listed under Partial: a stalled driver delays the other device and shutdown.
+15. **Local build trees use about 19 GB.** They are ignored by Git and safe to prune.
+
+## Plan
+
+Each phase is a small, demonstrable slice with its own exit evidence, following AGENTS.md.
+
+### Phase A: 1.0 hardening (do first)
+
+| # | Task | Exit evidence |
+| --- | --- | --- |
+| A1 | Move ad-hoc signing into `desktop.py` for macOS. Add a launch check to the `build.yml` macOS job. Build universal2 (`CMAKE_OSX_ARCHITECTURES="arm64;x86_64"`). | CI shows `codesign --verify --deep --strict` passing and the app staying up. `lipo -info` lists both architectures. |
+| A2 | Add CI jobs: (a) Linux Debug with ASan and UBSan; (b) a ThreadSanitizer job running a new stress test with an editor thread, `render()` and the MIDI worker; (c) the Linux Xvfb smoke test; (d) `-Wall -Wextra -Werror` on `engine`, after fixing the `-Wshadow` hits. | All jobs pass on `main`. |
+| A3 | Decide the public name and the new file extension. Keep opening `.rbnext` and `.bak` for compatibility. Record the decision in an ADR. | ADR merged. Old projects open. Save uses the new extension. |
+| A4 | Export quality: TPDF dither for 16-bit, an optional tail (render until −90 dBFS, capped), and a clamp guard on the integer stem path. | Unit tests cover dither statistics, tail length and no wrap. Existing demo renders stay identical when the new options are off. |
+| A5 | Docs: refresh screenshots, split the README into a quick start and a MIDI guide, and add macOS signing to `docs/RELEASE.md`. | Docs are updated and the screenshots match the release version. |
+| A6 | Hands-on verification, which needs you: listen on real hardware, launch on Windows and macOS after a browser download, and do a physical two-cable MIDI loopback. | Recorded results in `IMPLEMENTATION_STATUS.md`. |
+
+Then tag `1.0.0`.
+
+### Phase B: M21 groove depth (1.1)
+
+- 16 patterns per track using banks A–D × 4 pages. Requires schema 8 with migration.
+- Raise the song cap to 64 scenes.
+- More lock destinations: acid decay, env mod and accent; drum pitch, decay and level per row.
+- Per-track delay and reverb sends, while keeping the master rack. Document stem semantics (dry or with sends).
+
+Exit evidence: old projects load unchanged and render identical WAVs. Tests cover locks, sends and bank switching. A create → save → reopen → export round trip passes.
+
+### Phase C: M22 robustness
+
+- Stepwise schema migrations, with golden fixtures for v1–v8.
+- Fuzz harnesses for project, WAV, MIDI and routes files. Run them in CI with clang/libFuzzer for a bounded time, and add crash cases to the corpus.
+- One worker per MIDI output, so one stalled driver cannot block the other.
+- Double-buffered slot publication for multi-step edits.
+
+Exit evidence: fuzzing runs clean for N minutes per target. A test proves an edit is never torn. A stalled-port test passes.
+
+### Phase D: M23 UI and accessibility
+
+- Responsive layout with a readable minimum size and HiDPI assets.
+- Split `Panel` and `Workspace` into components that can be tested on their own.
+- A screen-reader pass (NVDA, VoiceOver, Orca) and keyboard-only navigation.
+
+Exit evidence: screenshots at three sizes, accessibility notes and component tests.
+
+### Later
+
+FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL terms against plugin distribution), Linux ARM and Flatpak/AppImage packaging.
+
+## Recommended next task
+
+**A1 + A2:** fold macOS signing into packaging and add the missing CI jobs. These are small, and they stop the macOS launch problem from coming back.
