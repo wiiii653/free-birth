@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run in a private X display. Fail before Play unless our stream reaches the test sink.
+# Set FB_SMOKE_ARTIFACTS to a directory to keep logs and a screenshot on failure.
+# FB_MIDI_TEST/FB_LOOPBACK_TEST are optional and need ALSA sequencer virtual ports.
 set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
@@ -10,9 +12,28 @@ tmp=$(mktemp -d)
 sink=freebirth_test_$$
 module=$(pactl load-module module-null-sink sink_name="$sink" rate=48000 channels=2)
 cleanup() {
-    if [[ -n ${rec:-} ]]; then kill "$rec" 2>/dev/null || true; fi
-    if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi
-    pactl unload-module "$module"
+    local status=$?
+    set +e
+    for process in "${rec:-}" "${pid:-}" "${receiver:-}" "${other:-}" "${candidate:-}"; do
+        if [[ -n "$process" ]]; then kill "$process" 2>/dev/null; fi
+    done
+    if [[ $status -ne 0 && -n ${FB_SMOKE_ARTIFACTS:-} ]]; then
+        mkdir -p "$FB_SMOKE_ARTIFACTS"
+        for log in "$tmp"/*.log; do
+            if [[ -f "$log" ]]; then cp "$log" "$FB_SMOKE_ARTIFACTS/"; fi
+        done
+        cp "$tmp/alsa.conf" "$FB_SMOKE_ARTIFACTS/" 2>/dev/null
+        printf 'linux-smoke exit status: %d\n' "$status" > "$FB_SMOKE_ARTIFACTS/failure.txt"
+        if [[ -n ${win:-} ]] && command -v xdotool >/dev/null 2>&1; then
+            xdotool getwindowgeometry --shell "$win" > "$FB_SMOKE_ARTIFACTS/window.txt" 2>&1
+        fi
+        if command -v import >/dev/null 2>&1; then
+            import -window root "$FB_SMOKE_ARTIFACTS/failure.png" 2>/dev/null
+        elif command -v xwd >/dev/null 2>&1; then
+            xwd -root -silent -out "$FB_SMOKE_ARTIFACTS/failure.xwd" 2>/dev/null
+        fi
+    fi
+    pactl unload-module "$module" 2>/dev/null
     rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -37,7 +58,7 @@ wait_for_window() {
     return 1
 }
 launch() {
-HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" &
+HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" >"$tmp/app.log" 2>&1 &
 pid=$!
 # JUCE can replace its initial X11 peer during startup. Focus the settled window.
 wait_for_window FreeBirth >/dev/null
@@ -855,7 +876,6 @@ PY
     cc "$(dirname "$0")/midi-receiver.c" -lasound -o "$tmp/receiver"
     "$tmp/receiver" > "$tmp/midi-capture" &
     receiver=$!
-    trap 'kill "$receiver" 2>/dev/null || true; cleanup' EXIT
     sleep .35
     grep -q '^destination ' "$tmp/midi-capture"
     xdotool windowfocus "$win" key t
@@ -975,6 +995,6 @@ PY
     pid=
     kill "$receiver"
     wait "$receiver" || true
-    trap cleanup EXIT
+    receiver=
     source "$(dirname "$0")/midi-split.sh"
 fi
