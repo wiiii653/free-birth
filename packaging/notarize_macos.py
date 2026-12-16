@@ -29,15 +29,49 @@ def verify_app(app):
     run("syspolicy_check", "distribution", app)
 
 
+def nested_code(app):
+    """Return nested bundles and dynamic libraries, deepest first."""
+    contents = app / "Contents"
+    items = []
+    for folder in ("Frameworks", "PlugIns", "Helpers", "XPCServices"):
+        base = contents / folder
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.is_dir() and path.suffix in (".app", ".framework", ".bundle", ".xpc"):
+                items.append(path)
+            elif path.is_file() and path.suffix in (".dylib", ".so"):
+                items.append(path)
+    return sorted(set(items), key=lambda path: (len(path.parts), str(path)), reverse=True)
+
+
+def sign_app(app, identity=None, ad_hoc=False):
+    """Seal nested code first, then the app bundle, and verify the result."""
+    args = ["codesign", "--force", "--sign", "-" if ad_hoc else identity]
+    if ad_hoc:
+        args.append("--timestamp=none")
+    else:
+        args += ["--timestamp", "--options", "runtime"]
+    for item in nested_code(app):
+        run(*args, item)
+    run(*args, app)
+    verify_signature(app, ad_hoc=ad_hoc)
+
+
 def sign_archive(archive, output, identity, profile, ad_hoc):
     if platform.system() != "Darwin":
         raise SystemExit("Run macOS archive signing on a Mac with Xcode command-line tools.")
     if sys.version_info < (3, 12):
         raise SystemExit("Python 3.12 or newer is required for filtered archive extraction.")
 
-    name = f"FreeBirth-{release_version()}-macOS-arm64"
-    if archive.name != name + ".tar.gz" or output.name != archive.name:
-        raise SystemExit(f"Use {name}.tar.gz for both paths, with a separate output directory.")
+    prefix = f"FreeBirth-{release_version()}-macOS-"
+    suffix = archive.name.removeprefix(prefix).removesuffix(".tar.gz")
+    if not archive.name.startswith(prefix) or not archive.name.endswith(".tar.gz") \
+            or suffix not in ("universal", "arm64"):
+        raise SystemExit(f"Use {prefix}universal.tar.gz for both paths, with a separate output directory.")
+    if output.name != archive.name:
+        raise SystemExit(f"Use the same archive name {archive.name} in a separate output directory.")
+    name = archive.name.removesuffix(".tar.gz")
     if output.exists():
         raise SystemExit(f"Output already exists: {output}")
 
@@ -55,16 +89,14 @@ def sign_archive(archive, output, identity, profile, ad_hoc):
         package = work / name
         app = package / "FreeBirth.app"
         if ad_hoc:
-            run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
-            verify_signature(app, ad_hoc=True)
+            sign_app(app, ad_hoc=True)
             signing_note = (
                 "The full macOS app bundle uses an ad-hoc signature. Apple has not notarized it.\n"
                 "Verify this archive's detached SSH signature before opening the app.\n"
                 "If macOS asks for approval, see https://support.apple.com/en-us/102445.\n"
             )
         else:
-            run("codesign", "--force", "--sign", identity, "--timestamp", "--options", "runtime", app)
-            verify_signature(app)
+            sign_app(app, identity)
 
             submission = work / "notary-submission.zip"
             run("ditto", "-c", "-k", "--keepParent", app, submission)

@@ -32,18 +32,22 @@ jobs:
           set -euo pipefail
           [[ "$(uname -m)" == arm64 ]]
           [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
-          archive="FreeBirth-$RELEASE_TAG-macOS-arm64.tar.gz"
+          suffix=macOS-universal
+          if ! gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' \
+              | grep -qx "FreeBirth-$RELEASE_TAG-$suffix.tar.gz"; then
+            suffix=macOS-arm64
+          fi
+          archive="FreeBirth-$RELEASE_TAG-$suffix.tar.gz"
+          echo "MACOS_BUNDLE=${archive%.tar.gz}" >> "$GITHUB_ENV"
           gh release download "$RELEASE_TAG" --pattern "$archive" --pattern "$archive.sig" --dir incoming
           cp packaging/notarize_macos.py "$RUNNER_TEMP/notarize_macos.py"
           PYTHONPATH="$PWD/release-source/packaging" python3 "$RUNNER_TEMP/notarize_macos.py" \
             --ad-hoc "incoming/$archive" "outgoing/$archive"
       - name: Check that the re-extracted app starts
-        env:
-          RELEASE_TAG: ${{ inputs.release }}
         run: |
           set -euo pipefail
           extract=$(mktemp -d)
-          bundle="FreeBirth-$RELEASE_TAG-macOS-arm64"
+          bundle="$MACOS_BUNDLE"
           tar -xzf "outgoing/$bundle.tar.gz" -C "$extract"
           app="$extract/$bundle/FreeBirth.app"
           codesign --verify --deep --strict --verbose=2 "$app"
@@ -54,7 +58,7 @@ jobs:
               sleep 3
               kill -0 "$pid"
               kill -TERM "$pid"
-              echo "FreeBirth launched and stayed running on Apple Silicon"
+              echo "FreeBirth launched and stayed running on macOS"
               exit 0
             fi
             sleep 1
