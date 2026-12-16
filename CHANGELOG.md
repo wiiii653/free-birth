@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CI now runs Linux Debug AddressSanitizer + UndefinedBehaviorSanitizer engine tests, a ThreadSanitizer stress test, a warnings-as-errors app build and the Xvfb UI smoke test. The smoke job uploads logs and a screenshot when it fails.
+- Add `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` CMake options, the `engine_threads` concurrency stress test, and fix shadowed local names in first-party code.
 - macOS packaging ad-hoc signs the complete app before writing the archive and manifest, verifies the seal, and fails instead of shipping an unsigned bundle.
 - The macOS CI job launches the extracted app and confirms the executable contains both arm64 and x86_64.
 - macOS downloads are universal2 for Apple Silicon and Intel and use the `macOS-universal` archive suffix.

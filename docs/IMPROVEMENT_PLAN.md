@@ -73,7 +73,7 @@ Each phase is a small, demonstrable slice with its own exit evidence, following 
 | A5 | Docs: refresh screenshots, split the README into a quick start and a MIDI guide, and add macOS signing to `docs/RELEASE.md`. | Docs are updated and the screenshots match the release version. |
 | A6 | Hands-on verification, which needs you: listen on real hardware, launch on Windows and macOS after a browser download, and do a physical two-cable MIDI loopback. | Recorded results in `IMPLEMENTATION_STATUS.md`. |
 
-Status: A1 is implemented on `improve/a1-macos-packaging` (automatic ad-hoc seal, macOS launch check, universal2 build and archive suffix). The macOS CI evidence is pending an authorized push.
+Status: A1 is implemented on `improve/a1-macos-packaging` (automatic ad-hoc seal, macOS launch check, universal2 build and archive suffix). A2 is implemented on `improve/a2-ci-hardening` (ASan/UBSan, ThreadSanitizer stress test, Xvfb UI smoke and warnings-as-errors CI jobs plus `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` options). The CI evidence for both branches is pending an authorized push.
 
 Then tag `1.0.0`.
 
