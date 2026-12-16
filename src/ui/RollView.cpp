@@ -315,8 +315,8 @@ void RollView::crop(int delta) {
 
 void RollView::poll() {
     auto& engine = panel.device.engine;
-    auto& track = engine.tracks[panel.track];
-    int step = engine.playing() && track.sounding.load() == track.selected() ? track.position.load() : -1;
+    auto& mixer = engine.tracks[panel.track];
+    int step = engine.playing() && mixer.sounding.load() == mixer.selected() ? mixer.position.load() : -1;
     if (step != playing) {
         playing = step;
         if (follow.getToggleState() && step >= 0 && drag == Drag::none) offset = step/columns()*columns();

@@ -253,9 +253,9 @@ private:
             type == Transfer::one ? "Setup.fbroutes" : "Library.fbroutes");
         chooser = std::make_unique<FileChooser>(reading ? "Import routing" : "Export routing",
                                                 initial,"*.fbroutes",false);
-        const int flags = (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode)
+        const int browserFlags = (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode)
                         | FileBrowserComponent::canSelectFiles;
-        chooser->launchAsync(flags,[safe = SafePointer<RouteLibrary>(this),type](const FileChooser& fc) {
+        chooser->launchAsync(browserFlags,[safe = SafePointer<RouteLibrary>(this),type](const FileChooser& fc) {
             auto target = fc.getResult();
             if (!safe || target == File{} || safe->reviewing()) return;
             if (type == Transfer::read) {

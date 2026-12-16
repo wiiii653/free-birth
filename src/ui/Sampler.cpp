@@ -398,9 +398,9 @@ void Sampler::choose(Job job) {
         job == Job::folder ? "Browse samples" : job == Job::relink ? "Relink sample" : "Load sample",
         saveKit ? initial.getChildFile("Custom.fbkit") : initial,
         kitFile ? "*.fbkit" : job == Job::folder ? "*" : "*.wav;*.WAV", false);
-    const int flags = (saveKit ? FileBrowserComponent::saveMode : FileBrowserComponent::openMode)
+    const int browserFlags = (saveKit ? FileBrowserComponent::saveMode : FileBrowserComponent::openMode)
         | (job == Job::folder ? FileBrowserComponent::canSelectDirectories : FileBrowserComponent::canSelectFiles);
-    chooser->launchAsync(flags, [safe = SafePointer<Sampler>(this), job, saveKit](const FileChooser& fc) {
+    chooser->launchAsync(browserFlags, [safe = SafePointer<Sampler>(this), job, saveKit](const FileChooser& fc) {
         auto file = fc.getResult();
         if (!safe || file == File{}) return;
         if (saveKit) {
