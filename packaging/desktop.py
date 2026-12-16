@@ -5,7 +5,9 @@ import platform
 import re
 import sys
 sys.dont_write_bytecode = True
-from check import BUNDLED, check, digest, release_version, require, validate_profile
+from check import (BUNDLED, CPU_ARM64, CPU_X86_64, check, digest, mach_architectures, release_version,
+                   require, validate_profile)
+from notarize_macos import sign_app
 import shutil
 import subprocess
 import tarfile
@@ -26,6 +28,11 @@ os_name, program, fmt = {
     "Windows": ("Windows", "FreeBirth.exe", "zip"),
 }[system]
 artifact = build / "FreeBirth_artefacts" / "Release" / program
+if system == "Darwin":
+    with open(artifact / "Contents/MacOS/FreeBirth", "rb") as stream:
+        architectures = mach_architectures(stream.read(4096))
+    require(CPU_ARM64 in architectures, "macOS package requires an arm64 executable")
+    arch = "universal" if CPU_X86_64 in architectures else "arm64"
 destination = build / "downloads"
 destination.mkdir(exist_ok=True)
 name = f"FreeBirth-{version}-{os_name}-{arch}"
@@ -43,6 +50,10 @@ with tempfile.TemporaryDirectory() as work:
     package.mkdir()
     if system == "Darwin":
         shutil.copytree(artifact, package / program, symlinks=True)
+        try:
+            sign_app(package / program, ad_hoc=True)
+        except subprocess.CalledProcessError as error:
+            raise SystemExit(f"macOS ad-hoc signing or verification failed: {error}") from None
     else:
         shutil.copy2(artifact, package / program)
     for notice in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "packaging/FreeBirth.svg",

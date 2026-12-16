@@ -30,13 +30,30 @@ BUNDLED = {
 PROGRAM = {
     "Linux-x64": "FreeBirth",
     "Windows-x64": "FreeBirth.exe",
+    "macOS-universal": "FreeBirth.app/Contents/MacOS/FreeBirth",
     "macOS-arm64": "FreeBirth.app/Contents/MacOS/FreeBirth",
 }
+CPU_ARM64 = 0x0100000C
+CPU_X86_64 = 0x01000007
 
 
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def mach_architectures(data):
+    """Return the CPU types in a thin or fat 64-bit Mach-O header."""
+    if len(data) < 8:
+        return set()
+    magic = int.from_bytes(data[:4], "big")
+    if magic in (0xCAFEBABE, 0xCAFEBABF):
+        count = int.from_bytes(data[4:8], "big")
+        stride = 20 if magic == 0xCAFEBABE else 32
+        return {int.from_bytes(data[8 + i * stride:12 + i * stride], "big") for i in range(count)}
+    if data[:4] == b"\xcf\xfa\xed\xfe":
+        return {int.from_bytes(data[4:8], "little")}
+    return set()
 
 
 def digest(data):
@@ -138,7 +155,11 @@ def check(path):
         pe = int.from_bytes(exe[60:64], "little")
         require(exe[:2] == b"MZ" and exe[pe:pe+6] == b"PE\0\0\x64\x86", "Expected Windows x64")
     else:
-        require(exe[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected Apple Silicon")
+        architectures = mach_architectures(exe)
+        if target == "macOS-universal":
+            require(architectures == {CPU_ARM64, CPU_X86_64}, "Expected universal2 arm64 and x86_64")
+        else:
+            require(architectures == {CPU_ARM64}, "Expected Apple Silicon")
     print(f"Verified {target}, {count} project files, 9 render profiles, licenses and SHA-256 manifest")
 
 
