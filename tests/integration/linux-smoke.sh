@@ -24,6 +24,11 @@ module=$(pactl load-module module-null-sink sink_name="$sink" rate=48000 channel
 cleanup() {
     local status=$?
     set +e
+    if [[ $status -ne 0 && -n ${FB_SMOKE_ARTIFACTS:-} ]]; then
+        mkdir -p "$FB_SMOKE_ARTIFACTS"
+        snapshot "$FB_SMOKE_ARTIFACTS/failure"
+        cp "$tmp"/hang* "$FB_SMOKE_ARTIFACTS/" 2>/dev/null
+    fi
     for process in "${rec:-}" "${pid:-}" "${receiver:-}" "${other:-}" "${candidate:-}"; do
         if [[ -n "$process" ]]; then kill "$process" 2>/dev/null; fi
     done
@@ -36,11 +41,6 @@ cleanup() {
         printf 'linux-smoke exit status: %d\n' "$status" > "$FB_SMOKE_ARTIFACTS/failure.txt"
         if [[ -n ${win:-} ]] && command -v xdotool >/dev/null 2>&1; then
             xdotool getwindowgeometry --shell "$win" > "$FB_SMOKE_ARTIFACTS/window.txt" 2>&1
-        fi
-        if command -v import >/dev/null 2>&1; then
-            import -window root "$FB_SMOKE_ARTIFACTS/failure.png" 2>/dev/null
-        elif command -v xwd >/dev/null 2>&1; then
-            xwd -root -silent -out "$FB_SMOKE_ARTIFACTS/failure.xwd" 2>/dev/null
         fi
     fi
     pactl unload-module "$module" 2>/dev/null
@@ -67,6 +67,16 @@ wait_for_window() {
     echo "Missing test window: $1" >&2
     return 1
 }
+# Save a screenshot and the names of all visible windows, without disturbing them.
+snapshot() {
+    local prefix=$1
+    xwininfo -root -tree 2>&1 | grep -v 'has no name' >"$prefix-windows.log"
+    if command -v import >/dev/null 2>&1; then
+        import -window root "$prefix.png" 2>/dev/null
+    elif command -v xwd >/dev/null 2>&1; then
+        xwd -root -silent -out "$prefix.xwd" 2>/dev/null
+    fi
+}
 # Wait a bounded time for the app to exit after its window closes. Block in wait and
 # let a watchdog enforce the limit: polling with forks while a job exits has corrupted
 # bash 5.3's heap. On a hang, save every thread's stack (needs gdb and permission to
@@ -78,6 +88,9 @@ wait_app() {
         sleep "$limit"
         if kill -0 "$pid" 2>/dev/null; then
             : >"$tmp/hung"
+            # Record what is on screen before stopping the app: a dialog that is
+            # still open makes FreeBirth ignore the close request.
+            snapshot "$tmp/hang"
             if command -v gdb >/dev/null; then
                 timeout 60 gdb -q -batch -p "$pid" -ex 'set pagination off' \
                     -ex 'thread apply all bt' >"$tmp/stacks.log" 2>&1
