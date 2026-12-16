@@ -2,13 +2,23 @@
 # Run in a private X display. Fail before Play unless our stream reaches the test sink.
 # Set FB_SMOKE_ARTIFACTS to a directory to keep logs and a screenshot on failure.
 # FB_MIDI_TEST/FB_LOOPBACK_TEST are optional and need ALSA sequencer virtual ports.
+# FB_SMOKE_TIMEOUT sets the overall limit in seconds (default 350). FB_SMOKE_TRACE=1
+# writes a timestamped command trace to trace.log, kept with the failure artifacts.
 set -euo pipefail
 app=${1:?pass the path to the FreeBirth executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
-    exec timeout 350 xvfb-run -a bash "$0" "$app" --inside-xvfb
+    # Time out inside the display so the EXIT trap below can still collect artifacts.
+    exec xvfb-run -a timeout --kill-after=20 "${FB_SMOKE_TIMEOUT:-350}" bash "$0" "$app" --inside-xvfb
 fi
+trap 'exit 124' TERM
 tmp=$(mktemp -d)
+if [[ ${FB_SMOKE_TRACE:-0} == 1 ]]; then
+    exec {trace}>"$tmp/trace.log"
+    BASH_XTRACEFD=$trace
+    PS4='+ ${SECONDS}s line ${LINENO}: '
+    set -x
+fi
 sink=freebirth_test_$$
 module=$(pactl load-module module-null-sink sink_name="$sink" rate=48000 channels=2)
 cleanup() {
