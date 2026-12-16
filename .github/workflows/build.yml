@@ -31,10 +31,10 @@ jobs:
           sudo apt-get install -y pkg-config libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig-dev
       - name: Configure macOS universal2
         if: runner.os == 'macOS'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
       - name: Configure
         if: runner.os != 'macOS'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON
       - name: Build
         run: cmake --build build --config Release
       - name: Test the engine and profile nine render configurations
@@ -82,3 +82,109 @@ jobs:
           path: build/downloads/FreeBirth-*
           if-no-files-found: error
           compression-level: 0
+
+  asan-ubsan:
+    name: Linux Debug / ASan + UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Configure engine with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF \
+            -DFREEBIRTH_SANITIZE=address,undefined -DFREEBIRTH_WERROR=ON
+      - name: Build engine and tests
+        run: cmake --build build-asan --config Debug
+      - name: Run engine tests
+        run: ctest --test-dir build-asan --output-on-failure
+
+  tsan:
+    name: Linux Debug / ThreadSanitizer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Configure engine with ThreadSanitizer
+        run: |
+          cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF \
+            -DFREEBIRTH_SANITIZE=thread -DFREEBIRTH_WERROR=ON
+      - name: Build thread stress test
+        run: cmake --build build-tsan --config Debug --target engine_threads
+      - name: Run thread stress test
+        run: ctest --test-dir build-tsan -R '^engine_threads$' --output-on-failure
+
+  warnings:
+    name: Linux Release / warnings as errors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Linux audio and graphics headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig-dev
+      - name: Configure with warnings as errors
+        run: cmake -S . -B build-werror -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON
+      - name: Build engine, tests and app
+        run: cmake --build build-werror --config Release
+
+  smoke-xvfb:
+    name: Linux Release / Xvfb UI smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      XDG_RUNTIME_DIR: ${{ runner.temp }}/runtime
+      # FB_MIDI_TEST/FB_LOOPBACK_TEST stay off: GitHub runners lack the
+      # snd-seq/snd-virmidi virtual MIDI modules those variants need.
+      FB_MIDI_TEST: "0"
+      FB_LOOPBACK_TEST: "0"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Linux build, graphics, audio and Xvfb packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig-dev xvfb xauth evilwm xdotool pulseaudio pulseaudio-utils libasound2-plugins python3-tk imagemagick
+      - name: Configure and build Release app
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON
+          cmake --build build --config Release
+      - name: Start PulseAudio for the test sink
+        run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit --log-target=file:"$RUNNER_TEMP/pulseaudio.log"
+          pactl info
+      - name: Run Xvfb UI smoke test
+        env:
+          FB_SMOKE_ARTIFACTS: ${{ github.workspace }}/smoke-artifacts
+        run: |
+          mkdir -p "$FB_SMOKE_ARTIFACTS"
+          set -o pipefail
+          tests/integration/linux-smoke.sh build/FreeBirth_artefacts/Release/FreeBirth 2>&1 | tee "$FB_SMOKE_ARTIFACTS/smoke.log"
+      - name: Collect PulseAudio log
+        if: failure()
+        run: |
+          mkdir -p smoke-artifacts
+          cp "$RUNNER_TEMP/pulseaudio.log" smoke-artifacts/ 2>/dev/null || true
+      - name: Upload smoke failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: smoke-xvfb-failure
+          path: smoke-artifacts
+          if-no-files-found: ignore

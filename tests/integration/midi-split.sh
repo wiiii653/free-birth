@@ -4,7 +4,6 @@ aconnect -o | grep -q "^client 14: 'Midi Through'"
 launch
 "$tmp/receiver" >> "$tmp/primary" &
 receiver=$!
-trap 'kill "$receiver" 2>/dev/null || true; cleanup' EXIT
 sleep .5
 xdotool windowfocus "$win" key t
 sleep .8
@@ -15,7 +14,6 @@ sleep .7
 grep -qx "connected $pid" "$tmp/primary"
 "$tmp/receiver" "FreeBirth drums" >> "$tmp/secondary" &
 other=$!
-trap 'kill "$receiver" "$other" 2>/dev/null || true; cleanup' EXIT
 sleep .5
 grep -q '^destination ' "$tmp/secondary"
 [[ $(aconnect -o | grep -c '^client ') == 3 ]]
@@ -68,7 +66,6 @@ grep -qx "connected $pid" "$tmp/secondary"
 # must remain unchanged, and the dialog must stay open to report the error.
 "$tmp/receiver" "FreeBirth temporary" >> "$tmp/temporary" &
 candidate=$!
-trap 'kill "$receiver" "$other" "$candidate" 2>/dev/null || true; cleanup' EXIT
 sleep .5
 grep -q '^destination ' "$tmp/temporary"
 open_split
@@ -77,7 +74,7 @@ xdotool mousemove --window "$split" 255 241 click 1
 sleep .6
 kill "$candidate"
 wait "$candidate" || true
-trap 'kill "$receiver" "$other" 2>/dev/null || true; cleanup' EXIT
+candidate=
 sleep .5
 split_click 100 464
 sleep .5
