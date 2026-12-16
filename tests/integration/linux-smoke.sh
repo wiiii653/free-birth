@@ -67,6 +67,44 @@ wait_for_window() {
     echo "Missing test window: $1" >&2
     return 1
 }
+# Wait a bounded time for the app to exit after its window closes. Block in wait and
+# let a watchdog enforce the limit: polling with forks while a job exits has corrupted
+# bash 5.3's heap. On a hang, save every thread's stack (needs gdb and permission to
+# attach), stop the app and fail clearly.
+wait_app() {
+    local limit=${FB_SMOKE_EXIT_TIMEOUT:-30} status=0 guard
+    rm -f "$tmp/hung"
+    (
+        sleep "$limit"
+        if kill -0 "$pid" 2>/dev/null; then
+            : >"$tmp/hung"
+            if command -v gdb >/dev/null; then
+                timeout 60 gdb -q -batch -p "$pid" -ex 'set pagination off' \
+                    -ex 'thread apply all bt' >"$tmp/stacks.log" 2>&1
+            fi
+            kill -KILL "$pid" 2>/dev/null
+        fi
+    ) &
+    guard=$!
+    wait "$pid" || status=$?
+    kill "$guard" 2>/dev/null || true
+    wait "$guard" 2>/dev/null || true
+    if [[ -e "$tmp/hung" ]]; then
+        echo "FreeBirth did not exit within $limit s after its window closed" >&2
+        return 1
+    fi
+    return "$status"
+}
+# Stop a background recorder, forcing it if it ignores SIGTERM.
+stop_rec() {
+    local guard
+    kill "$rec" 2>/dev/null || true
+    ( sleep 5; kill -KILL "$rec" 2>/dev/null ) &
+    guard=$!
+    wait "$rec" || true
+    kill "$guard" 2>/dev/null || true
+    wait "$guard" 2>/dev/null || true
+}
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" >"$tmp/app.log" 2>&1 &
 pid=$!
@@ -124,8 +162,7 @@ click 880 108
 sleep 0.6
 click 202 108 # Stop
 sleep 0.85
-kill "$rec"
-wait "$rec" || true
+stop_rec
 rec=
 click 510 92 # Return to the arrangement
 click 486 33 # Isolate Acid A for the clear and undo checks
@@ -148,8 +185,7 @@ xdotool key ctrl+z
 sleep 0.9
 click 202 108
 sleep 0.5
-kill "$rec"
-wait "$rec" || true
+stop_rec
 rec=
 # Bring back all four tracks, edit B, then program both kits during playback.
 click 486 33
@@ -171,8 +207,7 @@ click 883 615
 sleep 0.6
 click 202 108
 sleep 0.85 # Allow the same monitor drain time as the tone pass.
-kill "$rec"
-wait "$rec" || true
+stop_rec
 rec=
 click 868 34
 setup=$(wait_for_window "Audio setup")
@@ -233,7 +268,7 @@ click 1113 55
 choose_file 'Save project' "$tmp/beat.rbnext"
 test -s "$tmp/beat.rbnext"
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 launch
 xdotool windowfocus "$win" key ctrl+o
@@ -245,8 +280,7 @@ click 95 108
 sleep 0.8
 click 202 108
 sleep 0.3
-kill "$rec"
-wait "$rec" || true
+stop_rec
 rec=
 click 1144 122
 choose_file 'Export WAV' "$tmp/beat.wav"
@@ -283,7 +317,7 @@ with wave.open(str(folder/'beat.wav')) as w:
     print('Reopened stereo project and exported', w.getnframes(), 'frames')
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 python3 - "$tmp/audio.raw" "$tmp/acid.raw" "$tmp/mix.raw" <<'PY'
 from array import array
@@ -385,7 +419,7 @@ for stem in stems:
 print('Forced shutdown, recovered song, four stereo stems at 480000 frames each')
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 launch
@@ -442,7 +476,7 @@ assert d['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True,True]
 print('Keyboard tempo, drum navigation, accent and scaled workspace passed')
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 # Record two actual bank transitions. A cancelled edit must leave the nudge and pin intact.
@@ -501,7 +535,7 @@ with wave.open(str(folder/'live.wav')) as w:
     print('Recorded, reopened and rendered three scenes,', w.getnframes(), 'frames')
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 # Enter Sound from a kit, edit voice B and the shared mix, then reopen.
@@ -550,7 +584,7 @@ assert sound['voices'][1][4]==37
 assert sound['bus'][2]==42 and sound['bus'][11]==79
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 # Stopped audition, replace a bassline and drum rows, undo and redo, exchange MIDI.
@@ -564,8 +598,7 @@ xdotool keydown d
 sleep .4
 xdotool keyup d
 sleep .6
-kill "$rec"
-wait "$rec" || true
+stop_rec
 rec=
 click 484 194
 click 384 192
@@ -635,7 +668,7 @@ assert hits(d,2,0)[0][1]>hits(d,2,1)[0][1]
 assert hits(d,1,0)!=hits(loaded,1,0)
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 launch
@@ -696,7 +729,7 @@ for i in {1..100}; do [[ -s "$tmp/Collected.wav" ]] && break; sleep .1; done
 test -s "$tmp/Collected.wav"
 sleep .5 # Give the message thread a poll to observe render completion before close.
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 launch
@@ -750,7 +783,7 @@ END
 xdotool windowfocus "$win" key ctrl+o
 choose_file 'Open project' "$tmp/Roll.rbnext"
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 launch
@@ -803,7 +836,7 @@ assert [v[0] for v in notes if v]==[36,40,43,47], notes
 print('Chord creation, independent edit, save, reopen and four-key take passed',notes)
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
 
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
@@ -877,7 +910,7 @@ PY
     xdotool windowfocus "$dialog" key Escape
     sleep .55
     "$tmp/close-window" "$win"
-    wait "$pid"
+    wait_app
     pid=
     # Simulate another computer with a different setup under the same name.
     echo '{"version":1,"presets":[{"name":"Stage B","channels":[1,2,10,11],"tracks":15,"offsetMs":0}]}' > "$library"
@@ -1001,7 +1034,7 @@ for times in clocks:
 print('MIDI output channels, swap, offset, reset, panic, disconnect and balanced notes passed',channels)
 PY
     "$tmp/close-window" "$win"
-    wait "$pid"
+    wait_app
     pid=
     kill "$receiver"
     wait "$receiver" || true

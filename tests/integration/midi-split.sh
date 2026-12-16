@@ -167,5 +167,5 @@ print('Dual MIDI split, clock counts, remap, Panic and return to one device pass
       list(map(len,a)),list(map(len,b)))
 PY
 "$tmp/close-window" "$win"
-wait "$pid"
+wait_app
 pid=
