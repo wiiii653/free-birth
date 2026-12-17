@@ -128,18 +128,29 @@ stop_rec() {
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" >"$tmp/app.log" 2>&1 &
 pid=$!
-# JUCE can replace its initial X11 peer during startup. Focus the settled window.
+# JUCE can replace its initial X11 window during startup, on a busy machine more than a
+# second later. Some Xvfb starts also leave it at a tiny size. Coordinate-driven tests need
+# the 1260 x 726 workspace, so wait until the same window keeps that size for 1.5 seconds.
 wait_for_window FreeBirth >/dev/null
-sleep 1.2
-win=$(wait_for_window "FreeBirth")
-# Some Xvfb starts leave the peer at its initial tiny geometry.
-# Coordinate-driven tests need the actual 1260 x 726 workspace.
-if ! xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'; then
-    xdotool windowsize "$win" 1260 726
-    sleep .3
-    win=$(wait_for_window "FreeBirth")
-    xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'
-fi
+local attempt settled=0 found
+win=
+for attempt in {1..100}; do
+    sleep .15
+    found=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || found=
+    if [[ -z "$found" ]]; then
+        settled=0
+    elif ! xdotool getwindowgeometry "$found" 2>/dev/null | grep -q 'Geometry: 1260x726'; then
+        settled=0
+        xdotool windowsize "$found" 1260 726 2>/dev/null || true
+    elif [[ "$found" != "$win" ]]; then
+        settled=1
+    else
+        settled=$((settled + 1))
+    fi
+    win=$found
+    if (( settled >= 10 )); then break; fi
+done
+if (( settled < 10 )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
 xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys

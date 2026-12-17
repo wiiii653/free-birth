@@ -6,7 +6,7 @@ Copyright © 2026 Ognjen. The [MIT license](LICENSE) applies to the original Fre
 
 JUCE is fetched at build time and retains its [own license and notices](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md). The MIT grant does not cover JUCE or relicense a combined executable. Distribution of an application linked with JUCE requires compliance with the applicable license.
 
-- Under [GNU AGPLv3](https://spdx.org/licenses/AGPL-3.0-only.html), distribute the combined work under AGPLv3, preserve notices, provide corresponding source including build scripts as required, and observe applicable network interaction provisions.
+- Under [GNU AGPLv3](LICENSE-AGPL), distribute the combined work under AGPLv3, preserve notices, provide corresponding source including build scripts as required, and observe applicable network interaction provisions.
 - Alternatively, obtain and follow appropriate [JUCE licensing terms](https://juce.com/get-juce/).
 
 The portable engine builds without JUCE using `-DBUILD_APP=OFF`. Project files use JSON for Modern C++ under MIT (see json-LICENSE.MIT). The test executable uses doctest under MIT. See the [dependency register](docs/DEPENDENCIES.md) for exact versions and third-party notices.
@@ -17,4 +17,4 @@ The combined FreeBirth 1.1.0-beta.1 desktop binaries are distributed under GNU A
 
 ## Components bundled by JUCE
 
-This software is based in part on the work of the Independent JPEG Group. The desktop packages include the IJG README, PNG and zlib notices, the HarfBuzz copyright and license, and SheenBidi's Apache 2.0 terms and JUCE changes in `notices/`. The full JUCE source tree, including upstream component licenses and change records, is in `source/juce.tar.gz`. FreeBirth does not modify that upstream tree. All third-party components retain their own terms.
+This software is based in part on the work of the Independent JPEG Group. The desktop packages include the IJG README, PNG and zlib notices, the HarfBuzz copyright and license, and SheenBidi's Apache 2.0 terms and JUCE changes in `notices/`. `notices/Additional.txt` holds the notices that single files in HarfBuzz and JSON for Modern C++ carry themselves. The full JUCE source tree, including upstream component licenses and change records, is in `source/juce.tar.gz`. FreeBirth does not modify that upstream tree. All third-party components retain their own terms.

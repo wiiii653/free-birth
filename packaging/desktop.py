@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as work:
         (package / doc).parent.mkdir(parents=True, exist_ok=True)
         (package / doc).write_bytes(data)
     notices = package / "notices"
-    notices.mkdir()
+    notices.mkdir(exist_ok=True)
     for filename, rel in BUNDLED.items():
         shutil.copy2(build / "_deps/juce-src/modules" / rel, notices / filename)
     shutil.copy2(profile, package)
