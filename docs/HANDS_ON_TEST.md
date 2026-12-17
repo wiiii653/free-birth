@@ -1,6 +1,6 @@
 # Hands-on test checklist
 
-Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps before 1.0.0 (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). The parts are independent, so do them in any order.
+Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Builds from `main` are now 1.1.0-beta.1. They include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1. The parts are independent, so do them in any order.
 
 Mark each line **pass**, **fail** or **skipped**. For a failure, note what you did, what you saw and the exact message. A screenshot helps.
 
@@ -74,6 +74,19 @@ You need an interface with two MIDI outputs and two MIDI inputs, and two ordinar
 
 If you own a synth with MIDI in, connect it, enable one track and play. Notes start and stop correctly, and **Panic** leaves nothing sounding.
 
+## 5. New in 1.1
+
+Work on a copy of a project. 1.0 cannot open a project saved with these features.
+
+- [ ] Use **<** and **>** beside the pattern letters to open page 2. Pick **A2**, program a few steps and play it. Page 1 still plays as before.
+- [ ] In **Song**, use the **Scenes** button left of the scene numbers to reach 17–32. Set the song to more than 16 scenes with clips from pages 1 and 2, and listen across the 16 to 17 boundary. There is no gap or click.
+- [ ] On Acid A, click **Cut lock** and choose **Decay lock**, then **Env lock** and **Acc lock**. Set different values on several steps. Each step changes clearly and the knob does not move.
+- [ ] On a drum track choose **Level lock** and set a few quiet steps. The hits get softer without clicks.
+- [ ] Click **Mixer** above the track sliders. Raise **Delay** on Acid A and **Reverb** on Drum 09. The echoes sound clean, and the other tracks stay dry.
+- [ ] Lower both sends to 0 while playing. The echoes ring out instead of stopping. Press **Bypass** in **FX + Swing** with a send raised: the send stays audible.
+- [ ] Export a WAV with **Tail** on and export stems. The WAV has the echoes; the stems do not.
+- [ ] **Save as**, close and reopen the project. Patterns, scenes, locks and sends are all there.
+
 ## Results
 
 Copy this for each computer and send it back, or add it to the Tested section of [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). Remove device names you prefer to keep private.
@@ -89,10 +102,11 @@ MIDI interface:
 3 macOS:           pass / fail / skipped
   Both systems:    pass / fail / skipped
 4 MIDI timing:     pass / fail / skipped
+5 New in 1.1:      pass / fail / skipped
 Security message at first launch:
 CPU load and xruns after 30 minutes:
 Timing reports:
 Problems:
 ```
 
-Fix these before 1.0.0: the app does not start, crashes, loses saved work, or produces clicks, dropouts or a wrong export. Anything else can be listed as a known limitation and fixed later.
+Fix these before a release: the app does not start, crashes, loses saved work, or produces clicks, dropouts or a wrong export. Anything else can be listed as a known limitation and fixed later.

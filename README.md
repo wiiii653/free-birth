@@ -4,7 +4,9 @@
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. **1.0.0-rc.1** opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps per pattern, arrange four tracks into a song, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+
+This branch contains **1.1.0-beta.1**, an unpublished test version. The latest published version is 1.0.0-rc.1. See the [changelog](CHANGELOG.md) for what 1.1 adds.
 
 ## Desktop downloads
 
@@ -44,7 +46,7 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **1.0.0-rc.1** ope
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos and mutes apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. With **Tail** on, all four files share the longest tail length and shorter tails are padded with silence. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar, including during the tail; a cancelled export leaves an earlier destination file untouched. See [export quality](docs/ADR/024-export-quality.md).
 
-FreeBirth 1.0.0-rc.1 opens projects from 0.3 through 0.20. Once you enable Poly, saves use schema 7, even after switching back to Mono. Otherwise saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 1.1 opens projects from 0.3 onward. Saves use the lowest schema that fits. A project that uses a 1.1 feature (patterns on pages 2–4, more than 16 scenes, the new step locks or track sends) uses schema 8, which 1.0 cannot open. Otherwise, once you enable Poly, saves use schema 7, even after switching back to Mono. Other saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 

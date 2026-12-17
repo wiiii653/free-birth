@@ -13,7 +13,7 @@ The portable engine builds without JUCE using `-DBUILD_APP=OFF`. Project files u
 
 ## Official desktop archives
 
-The combined FreeBirth 1.0.0-rc.1 desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
+The combined FreeBirth 1.1.0-beta.1 desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
 
 ## Components bundled by JUCE
 
