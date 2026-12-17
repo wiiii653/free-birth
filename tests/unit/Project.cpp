@@ -811,6 +811,148 @@ TEST_CASE("rest maps to 4 in schemas 3 to 7 and back to rest in both directions"
     }
 }
 
+TEST_CASE("schema 8 round trips songs of 17 and 64 scenes with parked scenes and falls back when default") {
+    Folder folder;
+    auto file = folder.dir / "long-song.fbproj";
+    auto p = defaultProject();
+    p.tracks[0].banks[5].lanes[0][0].enabled = true;
+    p.tracks[1].banks[10].lanes[0][1].enabled = true;
+    p.tracks[2].banks[15].lanes[4][2].enabled = true;
+    p.tracks[3].banks[4].lanes[0][3].enabled = true;
+    p.song.enabled = true;
+    p.song.length = 17;
+    for (int i = 0; i < 17; ++i) {
+        auto& scene = p.song.scenes[i];
+        scene.clips = {i % 16, i % 3 == 0 ? Scene::rest : (i + 4) % 16, 4 + i % 12, (i + 11) % 16};
+        scene.bars = 1 + i % 8;
+        scene.duration = i % 4 ? (i * 7) % 129 : 0;
+        scene.carry = i % 2 == 0;
+    }
+    p.song.scenes[20] = {{5, Scene::rest, 12, 3}, 3, 33, true};
+    p.save(file);
+    auto text = bytes(file);
+    CHECK(schemaVersion(text) == 8);
+    const auto doc = nlohmann::json::parse(text);
+    CHECK(doc.at("song").at("length") == 17);
+    CHECK(doc.at("song").at("scenes").size() == 21);
+    CHECK(Project::load(file) == p);
+    CHECK(bytes(file) == text);
+    // A shorter song still saves parked scene 20, which survives shortening and lengthening.
+    auto parked = p;
+    parked.song.length = 5;
+    parked.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    const auto loadedParked = Project::load(file);
+    CHECK(loadedParked == parked);
+    CHECK(loadedParked.song.scenes[20].clips == std::array<int, 4>{5, Scene::rest, 12, 3});
+    CHECK(loadedParked.song.scenes[20].duration == 33);
+    parked.song.length = 20;
+    parked.save(file);
+    CHECK(Project::load(file).song.scenes[20] == parked.song.scenes[20]);
+
+    auto many = defaultProject();
+    many.song.enabled = true;
+    many.song.length = Song::capacity;
+    for (int i = 0; i < Song::capacity; ++i) {
+        auto& scene = many.song.scenes[i];
+        scene.clips = {i % 16, (i + 5) % 16, i % 4 == 0 ? Scene::rest : (i + 9) % 16, (i + 13) % 16};
+        scene.bars = 1 + i % 8;
+        scene.duration = i % 3 ? (i * 5) % 129 : 0;
+        scene.carry = i % 2 == 1;
+    }
+    many.save(file);
+    text = bytes(file);
+    CHECK(schemaVersion(text) == 8);
+    CHECK(nlohmann::json::parse(text).at("song").at("scenes").size() == Song::capacity);
+    CHECK(Project::load(file) == many);
+
+    auto base = defaultProject();
+    base.song.enabled = true;
+    base.song.length = 12;
+    for (int i = 0; i < 12; ++i) {
+        base.song.scenes[i].clips = {i % 2, i % 3 == 0 ? Scene::rest : 2, 3, 0};
+        base.song.scenes[i].bars = 1 + i % 8;
+        base.song.scenes[i].duration = i % 2 ? 23 : 0;
+        base.song.scenes[i].carry = i % 4 == 0;
+    }
+    base.save(file);
+    const auto lower = bytes(file);
+    CHECK(schemaVersion(lower) == 5);
+    CHECK(nlohmann::json::parse(lower).at("song").at("scenes").size() == 16);
+    CHECK(Project::load(file) == base);
+    auto extended = base;
+    extended.song.scenes[16].clips[0] = 1;
+    extended.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    CHECK(nlohmann::json::parse(bytes(file)).at("song").at("scenes").size() == 17);
+    CHECK(Project::load(file) == extended);
+    extended.song.scenes[16] = Scene{};
+    extended.save(file);
+    CHECK(bytes(file) == lower);
+    base.song.length = 17;
+    base.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    CHECK(nlohmann::json::parse(bytes(file)).at("song").at("scenes").size() == 17);
+    CHECK(Project::load(file) == base);
+}
+
+TEST_CASE("schema 8 accepts B1 sixteen-scene files and rejects malformed scene counts and lengths") {
+    Folder folder;
+    auto file = folder.dir / "bad-songs.fbproj";
+    auto b1 = defaultProject();
+    b1.tracks[0].selected = 4;
+    b1.song.enabled = true;
+    b1.song.length = 16;
+    b1.save(file);
+    auto base = bytes(file);
+    REQUIRE(schemaVersion(base) == 8);
+    auto doc = nlohmann::json::parse(base);
+    REQUIRE(doc.at("song").at("scenes").size() == 16);
+    CHECK(Project::load(file) == b1);
+    auto reject = [&](const nlohmann::json& bad) {
+        std::ofstream(file, std::ios::binary) << bad.dump();
+        CHECK_THROWS(Project::load(file));
+    };
+    auto bad = doc;
+    bad["song"]["scenes"].erase(bad["song"]["scenes"].begin() + 15);
+    reject(bad);
+    bad = doc;
+    while (bad["song"]["scenes"].size() < 65) bad["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
+    reject(bad);
+    bad = doc;
+    bad["song"]["length"] = 65;
+    reject(bad);
+    bad = doc;
+    bad["song"]["length"] = 17;
+    reject(bad);
+    bad = doc;
+    bad["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
+    bad["song"]["length"] = 18;
+    reject(bad);
+    for (int schema : {3, 4, 5, 6, 7}) {
+        auto legacy = defaultProject();
+        if (schema == 6) assignSample(legacy);
+        if (schema == 7) expandSynth(legacy, 0, Poly::poly);
+        legacy.save(file);
+        auto legacyText = bytes(file);
+        auto legacySchema = std::to_string(schema);
+        if (schema == 3 || schema == 4) {
+            replaceOnce(legacyText, "\"schemaVersion\":5", "\"schemaVersion\":" + legacySchema);
+        }
+        REQUIRE(schemaVersion(legacyText) == schema);
+        auto legacyDoc = nlohmann::json::parse(legacyText);
+        auto legacyBad = legacyDoc;
+        legacyBad["song"]["length"] = 17;
+        reject(legacyBad);
+        legacyBad = legacyDoc;
+        legacyBad["song"]["scenes"].erase(legacyBad["song"]["scenes"].begin() + 15);
+        reject(legacyBad);
+        legacyBad = legacyDoc;
+        legacyBad["song"]["scenes"].push_back(legacyDoc["song"]["scenes"][0]);
+        reject(legacyBad);
+    }
+}
+
 TEST_CASE("malformed schema 8 and null legacy banks are rejected") {
     Folder folder;
     auto file = folder.dir / "bad-pages.fbproj";
@@ -853,11 +995,16 @@ TEST_CASE("a full sixteen-pattern project fits the 4 MiB project limit while kit
         }
         t.selected = 15;
     }
+    p.song.enabled = true;
+    p.song.length = Song::capacity;
+    for (int i = 0; i < Song::capacity; ++i)
+        p.song.scenes[i] = {{15, 15, 15, 15}, 8, 128, true};
     p.save(file);
     const auto data = bytes(file);
     CHECK(data.size() > 1024 * 1024);
     CHECK(data.size() <= 4 * 1024 * 1024);
     CHECK(schemaVersion(data) == 8);
+    CHECK(nlohmann::json::parse(data).at("song").at("scenes").size() == Song::capacity);
     CHECK(Project::load(file) == p);
     std::ofstream(file, std::ios::binary) << std::string(4 * 1024 * 1024 + 1, ' ');
     CHECK_THROWS(Project::load(file));

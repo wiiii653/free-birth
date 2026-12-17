@@ -138,16 +138,53 @@ TEST_CASE("scene packing round trips every clip value with extreme bars, duratio
     CHECK(Scene::unpack(four.pack()).clips[0] == 4);
     CHECK(Scene::rest != 4);
     Song song;
-    song.length = 16;
+    song.length = Song::capacity;
     for (int i = 0; i < Song::capacity; ++i) {
-        song.scenes[i].clips = {i, 15 - i, i == 7 ? Scene::rest : (i + 4) % 16, Scene::rest};
+        song.scenes[i].clips = {i % 16, (15 - i % 16) % 16, i == 7 ? Scene::rest : (i + 4) % 16, Scene::rest};
         song.scenes[i].bars = 1 + i % 8;
-        song.scenes[i].duration = i * 8;
+        song.scenes[i].duration = (i % 9) * 16;
         song.scenes[i].carry = i % 2 == 0;
     }
     Timeline timeline;
     timeline.apply(song);
     CHECK(timeline.read() == song);
+}
+
+TEST_CASE("playback crosses scene 16 to 17 and loops from scene 64 to 1 in uneven blocks") {
+    for (bool carry : {false, true}) {
+        Engine e;
+        e.prepare(48000);
+        e.setTempo(300);
+        Song song;
+        song.enabled = true;
+        song.length = Song::capacity;
+        for (int i = 0; i < Song::capacity; ++i) {
+            song.scenes[i].clips = {0, Scene::rest, Scene::rest, Scene::rest};
+            song.scenes[i].duration = 1;
+        }
+        song.scenes[16].carry = carry;
+        song.scenes[63].carry = carry;
+        e.timeline.apply(song);
+        e.play();
+        const int sizes[]{17, 501, 1200, 999, 2399, 37, 888};
+        int previous = -1, position16 = -1, position63 = -1;
+        bool wrapped = false;
+        for (int block = 0; block < 100000 && !wrapped; ++block) {
+            e.render(nullptr, 0, sizes[block % 7]);
+            const int now = e.timeline.position.load();
+            if (now == previous) continue;
+            if (now == 16) position16 = e.tracks[0].position.load();
+            if (now == 63) position63 = e.tracks[0].position.load();
+            if (previous == 63 && now == 0) {
+                wrapped = true;
+                CHECK(e.tracks[0].position.load() == 0);
+            }
+            previous = now;
+        }
+        CHECK(position16 == (carry ? 1 : 0));
+        CHECK(position63 == (carry ? 1 : 0));
+        CHECK(wrapped);
+    }
 }
 
 TEST_CASE("song playback, rests and carry use pattern slots above three") {

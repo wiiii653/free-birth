@@ -18,6 +18,7 @@ public:
     bool canRedo() { return changes.canRedo(); }
     void reset();
     void refresh();
+    void changeRange(int delta);
     void focusEditor() { mode.grabKeyboardFocus(); }
     void visibilityChanged() override;
 private:
@@ -42,20 +43,25 @@ private:
     struct Cell final : juce::TextButton {
         TimelineView* view = nullptr;
         int column = 0;
+        juce::String help;
         void mouseUp(const juce::MouseEvent&) override;
     };
     void arrange(Arrangement);
     void pick(int);
     void openClip(int column, int row);
+    void showRangeMenu();
+    void updateRangeControl();
     int selected = 0;
+    int rangeStart = 0;
     juce::TextButton capture{"Capture"}, duplicate{"Duplicate"}, earlier{"Left"}, later{"Right"},
-                     remove{"Delete"}, carry{"Carry"};
+                     remove{"Delete"}, carry{"Carry"}, sceneRange{"Scenes 1-16"};
     juce::ComboBox sceneNumber;
     juce::Slider duration;
     Panel& panel;
     Engine& engine;
     SessionHistory changes;
-    std::array<std::array<Cell, 6>, Song::capacity> cells;
+    static constexpr int visibleColumns = 16;
+    std::array<std::array<Cell, 6>, visibleColumns> cells;
     juce::TextButton mode{"Pattern"}, undo{"Undo"}, redo{"Redo"}, stems{"Export stems"};
     juce::TextButton learn{"Learn"}, unbind{"Clear"}, sync{"Follow clock"}, refreshPorts{"Scan"};
     juce::ComboBox length, ports, destinations;

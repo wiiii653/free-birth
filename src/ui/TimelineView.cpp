@@ -49,7 +49,10 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     redo.onClick = [this] { history(true); };
     button(stems, 741, 14, 159, violet, "Save four stereo float WAVs to a new folder, before master processing.");
     stems.onClick = [this] { if (!panel.worker.joinable()) panel.choose(Panel::Action::stems); };
-    for (int i = 0; i < Song::capacity; ++i) {
+    button(sceneRange, 17, 65, 82, mint, "Scene range: scenes 1-16. Page Up and Page Down change the visible range.");
+    sceneRange.setName("Scene range");
+    sceneRange.onClick = [this] { showRangeMenu(); };
+    for (int i = 0; i < visibleColumns; ++i) {
         for (int r = 0; r < 6; ++r) {
             auto& cell = cells[i][r];
             if (r == 0) { cell.view = this; cell.column = i; }
@@ -58,7 +61,8 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
                         : String(tracks[r - 1]) + " pattern on the visible pattern page or rest. Shift-click to go back. Ctrl/Cmd-click to edit its pattern and show its pattern page.";
             button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
                    "Scene " + String(i + 1) + ". " + help);
-            cell.onClick = [this, i, r] { edit(i, r); };
+            cell.help = help;
+            cell.onClick = [this, i, r] { edit(rangeStart + i, r); };
         }
     }
     combo(sceneNumber, 17, 303, 115, "Selected scene");
@@ -206,9 +210,11 @@ TimelineView::~TimelineView() { input.reset(); }
 void TimelineView::Cell::mouseUp(const MouseEvent& event) {
     if (view && event.mouseWasDraggedSinceMouseDown()) {
         const auto point = event.getEventRelativeTo(view).getPosition();
-        Arrangement a{view->engine.timeline.read(), column};
-        for (int i = 0; i < a.song.length; ++i) {
-            if (view->cells[i][0].getBounds().contains(point) && a.moveTo(i)) {
+        Arrangement a{view->engine.timeline.read(), view->rangeStart + column};
+        for (int slot = 0; slot < visibleColumns; ++slot) {
+            const int target = view->rangeStart + slot;
+            if (target < a.song.length && view->cells[slot][0].getBounds().contains(point)
+                && a.moveTo(target)) {
                 view->arrange(a);
                 break;
             }
@@ -220,6 +226,7 @@ void TimelineView::Cell::mouseUp(const MouseEvent& event) {
 void TimelineView::pick(int column) {
     if (column < 0 || column >= engine.timeline.read().length) return;
     selected = column;
+    rangeStart = (selected / visibleColumns) * visibleColumns;
     refresh();
 }
 
@@ -228,6 +235,52 @@ void TimelineView::arrange(Arrangement a) {
     changes.record(engine);
     engine.timeline.apply(a.song);
     pick(a.index);
+}
+
+void TimelineView::changeRange(int delta) {
+    const int next = std::clamp(rangeStart + delta * visibleColumns, 0, Song::capacity - visibleColumns);
+    if (next == rangeStart) return;
+    rangeStart = next;
+    refresh();
+}
+
+void TimelineView::showRangeMenu() {
+    PopupMenu menu;
+    for (int r = 0; r < Song::capacity / visibleColumns; ++r) {
+        const int first = r * visibleColumns;
+        menu.addItem(r + 1, "Scenes " + String(first + 1) + "-" + String(first + visibleColumns),
+                     true, first == rangeStart);
+    }
+    const int current = rangeStart / visibleColumns + 1;
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&sceneRange)
+                                      .withItemThatMustBeVisible(current)
+                                      .withInitiallySelectedItem(current),
+        [safe = SafePointer<TimelineView>(this)](int result) {
+            if (!safe || result <= 0) return;
+            const int next = (result - 1) * visibleColumns;
+            if (next == safe->rangeStart) return;
+            safe->rangeStart = next;
+            safe->refresh();
+        });
+}
+
+void TimelineView::updateRangeControl() {
+    const String visible = "Scenes " + String(rangeStart + 1) + "-" + String(rangeStart + visibleColumns);
+    String playing;
+    const int active = engine.playing() ? engine.timeline.position.load() : -1;
+    if (active >= 0) {
+        const int start = (active / visibleColumns) * visibleColumns;
+        if (start != rangeStart)
+            playing = "Playing " + String(start + 1) + "-" + String(start + visibleColumns);
+    }
+    sceneRange.setButtonText(visible);
+    sceneRange.getProperties().set("playing", playing);
+    sceneRange.setName("Scene range");
+    const String detail = "Scene range: " + visible + (playing.isEmpty() ? String() : ", " + playing)
+                        + ". Page Up and Page Down change the visible range.";
+    sceneRange.setTitle(detail);
+    sceneRange.setTooltip(detail);
+    sceneRange.repaint();
 }
 
 void TimelineView::openClip(int column, int row) {
@@ -284,6 +337,7 @@ void TimelineView::showMapping() {
 void TimelineView::reset() {
     disconnectOutput();
     selected = 0;
+    rangeStart = 0;
     learning = false;
     idle = 0;
     engine.midiIn.clear();
@@ -297,7 +351,11 @@ void TimelineView::refresh() {
     mode.setButtonText(song.enabled ? "Song on" : "Pattern");
     mode.setToggleState(song.enabled, dontSendNotification);
     length.setSelectedId(song.length, dontSendNotification);
-    selected = jlimit(0, song.length - 1, selected);
+    const int clamped = jlimit(0, song.length - 1, selected);
+    if (clamped != selected) {
+        selected = clamped;
+        rangeStart = (selected / visibleColumns) * visibleColumns;
+    }
     if (sceneNumber.getNumItems() != song.length) {
         sceneNumber.clear(dontSendNotification);
         for (int i = 1; i <= song.length; ++i) sceneNumber.addItem("Scene " + String(i), i);
@@ -317,26 +375,31 @@ void TimelineView::refresh() {
             : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
         panel.bars.setText("Song " + text, dontSendNotification);
     } else panel.bars.setSelectedId(patternBars, dontSendNotification);
+    panel.bars.setLookAndFeel(nullptr);
+    panel.bars.setLookAndFeel(&panel.style);
     panel.bars.setEnabled(!song.enabled);
     panel.bars.setTooltip(song.enabled ? "Export one complete song" : "Export duration in bars");
     panel.showSong.setToggleState(song.enabled, dontSendNotification);
-    for (int i = 0; i < Song::capacity; ++i) {
-        auto& col = cells[i];
-        col[0].setButtonText(String(i + 1).paddedLeft('0', 2));
-        const auto& scene = song.scenes[i];
-        col[0].setColour(TextButton::buttonColourId, i == selected ? Colour{0xff366456} : Colour{0xff343941});
-        col[0].setTitle("Scene " + String(i + 1) + (i == selected ? ", selected" : "") +
-                         (i && scene.carry ? ", carry" : ", restart"));
+    const int playingNow = engine.playing() ? engine.timeline.position.load() : -1;
+    for (int slot = 0; slot < visibleColumns; ++slot) {
+        const int sceneIndex = rangeStart + slot;
+        auto& col = cells[slot];
+        col[0].setButtonText(String(sceneIndex + 1).paddedLeft('0', 2));
+        const auto& scene = song.scenes[sceneIndex];
+        col[0].setColour(TextButton::buttonColourId, sceneIndex == selected ? Colour{0xff366456} : Colour{0xff343941});
+        col[0].setTitle("Scene " + String(sceneIndex + 1) + (sceneIndex == selected ? ", selected" : "") +
+                         (sceneIndex && scene.carry ? ", carry" : ", restart"));
+        col[0].setToggleState(sceneIndex == playingNow, dontSendNotification);
         col[5].setButtonText(scene.duration ? String(scene.duration) + "s" : String(scene.bars));
-        col[5].setTitle("Scene " + String(i + 1) + " length " + String(scene.steps()) + " sixteenths");
+        col[5].setTitle("Scene " + String(sceneIndex + 1) + " length " + String(scene.steps()) + " sixteenths");
         for (int t = 0; t < 4; ++t) {
-            const int clip = song.scenes[i].clips[t];
+            const int clip = song.scenes[sceneIndex].clips[t];
             auto& b = col[t + 1];
             const auto patternName = clip == Scene::rest ? String("-") : String(Pattern::label(clip));
             b.setButtonText(patternName);
-            b.setTitle("Scene " + String(i + 1) + ", " + tracks[t] + ", "
+            b.setTitle("Scene " + String(sceneIndex + 1) + ", " + tracks[t] + ", "
                        + (clip == Scene::rest ? String("rest") : "pattern " + patternName));
-            b.setToggleState(clip != Scene::rest && i < song.length, dontSendNotification);
+            b.setToggleState(clip != Scene::rest && sceneIndex < song.length, dontSendNotification);
             const auto c = t < 2 ? mint : violet;
             const float shade = clip == Scene::rest ? 0.f
                 : clip / Pattern::pageSize == 0
@@ -345,8 +408,13 @@ void TimelineView::refresh() {
                                       + (clip / Pattern::pageSize) * 0.02f);
             b.setColour(TextButton::buttonOnColourId, c.darker(shade));
         }
-        for (auto& b : col) b.setEnabled(i < song.length);
+        for (auto& b : col) {
+            b.setTooltip("Scene " + String(sceneIndex + 1) + ". " + b.help);
+            b.setEnabled(sceneIndex < song.length);
+        }
     }
+    updateRangeControl();
+    repaint();
     showMapping();
 }
 
@@ -369,6 +437,9 @@ void TimelineView::history(bool forward) {
     applyControls();
     panel.syncVoice();
     panel.sound->sync();
+    const auto song = engine.timeline.read();
+    selected = jlimit(0, song.length - 1, selected);
+    rangeStart = (selected / visibleColumns) * visibleColumns;
     refresh();
 }
 
@@ -563,8 +634,9 @@ void TimelineView::poll() {
     const int now = engine.playing() ? engine.timeline.position.load() : -1;
     if (now != position) {
         position = now;
-        for (int i = 0; i < Song::capacity; ++i)
-            cells[i][0].setToggleState(i == position, dontSendNotification);
+        for (int slot = 0; slot < visibleColumns; ++slot)
+            cells[slot][0].setToggleState(rangeStart + slot == position, dontSendNotification);
+        updateRangeControl();
     }
     bar = engine.timeline.bar.load();
     repaint(350, 8, 226, 44);
@@ -590,16 +662,22 @@ void TimelineView::paint(Graphics& g) {
     const auto song = engine.timeline.read();
     String time = song.steps() % 16 ? String(song.steps()) + " steps" : String(song.bars()) + " bars";
     if (position >= 0) time += "    /    Scene " + String(position + 1) + "  /  Bar " + String(bar + 1);
-    label(time, 360, 14, 219, position >= 0 ? amber : dim);
-    label("Scene", 19, 65, 80, dim);
+    g.setColour(position >= 0 ? amber : dim);
+    g.setFont(FontOptions(15.f, Font::bold));
+    g.drawFittedText(time, 360, 14, 219, 33, Justification::centredLeft, 1);
     for (int i = 0; i < 4; ++i) label(tracks[i], 19, 104 + i * 39, 80, i < 2 ? mint : violet);
     label("Length", 19, 260, 80, dim);
     label("Steps", 648, 302, 55, dim);
-    g.setColour(mint);
-    g.drawRoundedRectangle(float(xOf(selected) - 1), 62.f, 47.f, 234.f, 5.f, 1.5f);
+    if (selected >= rangeStart && selected < rangeStart + visibleColumns) {
+        g.setColour(mint);
+        g.drawRoundedRectangle(float(xOf(selected - rangeStart) - 1), 62.f, 47.f, 234.f, 5.f, 1.5f);
+    }
     g.setColour(violet);
-    for (int i = 1; i < song.length; ++i)
-        if (song.scenes[i].carry) g.fillRoundedRectangle(float(xOf(i) + 10), 56.f, 25.f, 3.f, 1.f);
+    for (int slot = 0; slot < visibleColumns; ++slot) {
+        const int sceneIndex = rangeStart + slot;
+        if (sceneIndex > 0 && sceneIndex < song.length && song.scenes[sceneIndex].carry)
+            g.fillRoundedRectangle(float(xOf(slot) + 10), 56.f, 25.f, 3.f, 1.f);
+    }
     g.setColour(rim);
     g.drawHorizontalLine(342, 19, 901);
     label("MIDI in", 19, 346, 80, bright, 16);

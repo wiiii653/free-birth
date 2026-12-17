@@ -36,6 +36,22 @@ void Panel::Style::drawButtonBackground(Graphics& g, Button& b, const Colour& co
 
 void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     const auto text = b.getButtonText();
+    if (b.getName() == "Scene range") {
+        const auto playing = b.getProperties()["playing"].toString();
+        if (playing.isEmpty()) {
+            g.setColour(b.isEnabled() ? bright : dim);
+            g.setFont(FontOptions(12.f, Font::bold));
+            g.drawFittedText(text, 4, 0, b.getWidth() - 8, b.getHeight(), Justification::centred, 1);
+        } else {
+            g.setColour(bright);
+            g.setFont(FontOptions(11.f, Font::bold));
+            g.drawFittedText(text, 1, 1, b.getWidth() - 2, 15, Justification::centred, 1);
+            g.setColour(amber);
+            g.setFont(FontOptions(10.f, Font::bold));
+            g.drawFittedText(playing, 1, 15, b.getWidth() - 2, 16, Justification::centred, 1);
+        }
+        return;
+    }
     const bool isPlay = text == "Play";
     const bool icon = isPlay || text == "Stop";
     const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
@@ -50,6 +66,17 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     }
     label(g, text, icon ? 20 : 0, 0, b.getWidth() - (icon ? 20 : 0), b.getHeight(),
           icon ? 18.f : 15.f, colour, Justification::centred);
+}
+
+Font Panel::Style::getComboBoxFont(ComboBox& box) {
+    auto font = LookAndFeel_V4::getComboBoxFont(box);
+    if (box.getName() != "Duration in 4/4 bars") return font;
+    const auto text = box.getText();
+    if (text.isEmpty()) return font;
+    const float available = float(jmax(1, box.getWidth() - 30));
+    const float width = GlyphArrangement::getStringWidth(font, text);
+    if (width <= available * 1.17f) return font;
+    return font.withHeight(jmax(9.f, font.getHeight() * available / width));
 }
 
 Label* Panel::Style::createSliderTextBox(Slider& s) {
@@ -551,6 +578,10 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (letter == 'M')
         mute.triggerClick();
     else if (live->isVisible()) return live->shortcut(key);
+    else if (timelineView->isVisible() && (key == KeyPress::pageUpKey || key == KeyPress::pageDownKey)) {
+        timelineView->changeRange(key == KeyPress::pageUpKey ? -1 : 1);
+        return true;
+    }
     else if (key.isKeyCode(',') || key.isKeyCode('.')) {
         if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
             || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;

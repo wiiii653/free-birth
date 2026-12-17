@@ -84,13 +84,13 @@ Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.
 | ID | Change | Acceptance |
 | --- | --- | --- |
 | B1 **done** | 16 patterns per track using banks A–D × 4 pages. Requires schema 8 with migration. Implemented on `improve/b1-sixteen-patterns`; see [ADR 025](ADR/025-pattern-pages.md). | Schema 5–7 projects load and render unchanged. All 16 patterns play, launch, arrange, save and export. |
-| B2 | Raise the song cap to 64 scenes. | Long songs edit, record, save and export. Older songs are unchanged. |
+| B2 **done** | Raise the song cap to 64 scenes. Implemented on `improve/b2-long-songs`; see [ADR 026](ADR/026-long-songs.md). | Long songs edit, record, save and export. Older songs are unchanged. |
 | B3 | More lock destinations: acid decay, env mod and accent; drum pitch, decay and level per row. | Each lock has tests and existing locks sound the same. |
 | B4 | Per-track delay and reverb sends, while keeping the master rack. Document stem semantics (dry or with sends). | Sends at zero give unchanged audio. Stem behavior is documented and tested. |
 
 Exit evidence: old projects load unchanged and render identical WAVs. Tests cover locks, sends and bank switching. A create → save → reopen → export round trip passes.
 
-Status: B1 is implemented on `improve/b1-sixteen-patterns` with schema 8, pattern-page UI and controls, 4 MiB project limit and compatibility checks against `c5a49d2`; see [ADR 025](ADR/025-pattern-pages.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). B2, B3 and B4 are not started.
+Status: B1 is implemented on `improve/b1-sixteen-patterns` with schema 8, pattern-page UI and controls, 4 MiB project limit and compatibility checks against `c5a49d2`; see [ADR 025](ADR/025-pattern-pages.md). B2 is implemented on `improve/b2-long-songs` with 64-scene songs, four scene ranges, extended schema 8 and long-song export; see [ADR 026](ADR/026-long-songs.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). B3 and B4 are not started.
 
 ### Phase C: M22 robustness
 

@@ -151,12 +151,91 @@ TEST_CASE("scene insertion and reordering preserve captured transitions and hist
     CHECK(a.song.scenes[a.index].duration == 0);
     CHECK_FALSE(a.duration(129));
     CHECK_FALSE(a.duration(0));
-    a.song.length = 16;
+    a.song.length = Song::capacity;
     CHECK_FALSE(a.duplicate());
     a.song.length = 1;
     a.index = 0;
     CHECK_FALSE(a.remove());
     CHECK_FALSE(a.moveTo(1));
+}
+
+TEST_CASE("arrangement edits work at indices 15, 16 and 63 and at full capacity") {
+    auto makeScene = [](int seed) {
+        Scene s;
+        s.clips = {seed % 16, (seed + 3) % 16, seed % 7 == 0 ? Scene::rest : (seed + 7) % 16, (seed + 11) % 16};
+        s.bars = 1 + seed % 8;
+        s.duration = seed % 5 == 0 ? 0 : 1 + seed;
+        s.carry = seed % 2 == 0;
+        return s;
+    };
+    Song full;
+    full.length = Song::capacity;
+    for (int i = 0; i < Song::capacity; ++i) full.scenes[i] = makeScene(i);
+
+    {
+        auto song = full;
+        song.length = 17;
+        Arrangement a{song, 15};
+        const auto moved = song.scenes[15];
+        const auto shifted = song.scenes[16];
+        REQUIRE(a.duplicate());
+        CHECK(a.song.length == 18);
+        CHECK(a.index == 16);
+        CHECK(a.song.scenes[15] == moved);
+        CHECK(a.song.scenes[16] == moved);
+        CHECK(a.song.scenes[17] == shifted);
+    }
+    for (int index : {15, 16, 63}) {
+        Arrangement fullAt{full, index};
+        CHECK_FALSE(fullAt.duplicate());
+
+        Arrangement removeAt{full, index};
+        const auto removed = full.scenes[index];
+        const auto shifted = index < 63 ? full.scenes[index + 1] : full.scenes[63];
+        REQUIRE(removeAt.remove());
+        CHECK(removeAt.song.length == 63);
+        CHECK(removeAt.index == std::min(index, 62));
+        CHECK(removeAt.song.scenes[63] == removed);
+        if (index < 63) {
+            CHECK(removeAt.song.scenes[index] == shifted);
+            CHECK(removeAt.song.scenes[62] == full.scenes[63]);
+        }
+    }
+    {
+        Arrangement a{full, 15};
+        REQUIRE(a.moveTo(16));
+        CHECK(a.index == 16);
+        CHECK(a.song.scenes[15] == full.scenes[16]);
+        CHECK(a.song.scenes[16] == full.scenes[15]);
+        REQUIRE(a.moveTo(63));
+        CHECK(a.index == 63);
+        CHECK(a.song.scenes[63] == full.scenes[15]);
+        REQUIRE(a.moveTo(16));
+        CHECK(a.index == 16);
+        CHECK(a.song.scenes[16] == full.scenes[15]);
+    }
+    for (int index : {15, 16, 63}) {
+        Arrangement a{full, index};
+        REQUIRE(a.duration(23));
+        CHECK(a.song.scenes[index].duration == 23);
+        CHECK(a.song.scenes[index].bars == 2);
+        REQUIRE(a.duration(128));
+        CHECK(a.song.scenes[index].duration == 0);
+        CHECK(a.song.scenes[index].bars == 8);
+        REQUIRE(a.duration(1));
+        CHECK(a.song.scenes[index].duration == 1);
+        CHECK(a.song.scenes[index].bars == 1);
+        CHECK_FALSE(a.duration(0));
+        CHECK_FALSE(a.duration(129));
+    }
+    {
+        Song song = full;
+        const auto parked = song.scenes[18];
+        song.length = 10;
+        CHECK(song.scenes[18] == parked);
+        song.length = 20;
+        CHECK(song.scenes[18] == parked);
+    }
 }
 
 TEST_CASE("concurrent scene replacement cannot play the hidden clip of a shortened song") {

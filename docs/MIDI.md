@@ -72,8 +72,8 @@ Try **Clear all** with the eight setups in **Stage.fbroutes**. Check **Drums onl
 
 ## Exchange MIDI files
 
-- **Import MIDI** reads a section of a format 0 or 1 PPQ file into the current bank. Select the destination instrument, length and resolution first. **From bar** chooses the first bar, starting at 1. **MIDI channel** filters live notes and file import. All channels merges parts. Use a single channel to isolate a part. The selected quantization and overdub settings apply. Enable Poly before importing chords. Notes that need a fifth voice are skipped and counted.
-- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose the number of bars in the WAV duration menu, or enable Song to export one arrangement. Acid A and B use channels 1 and 2. Each synth exports all active voices on its channel. Overlapping unisons share a final release. Drum 08 and Drum 09 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
+- **Import MIDI** reads a section of a format 0 or 1 PPQ file into the current bank. Select the destination instrument, length and resolution first. **From bar** chooses the first bar, from 1 to 128. **MIDI channel** filters live notes and file import. All channels merges parts. Use a single channel to isolate a part. The selected quantization and overdub settings apply. Enable Poly before importing chords. Notes that need a fifth voice are skipped and counted.
+- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose 1–128 bars in the WAV duration menu in Pattern mode, or enable Song to export one complete arrangement of up to 64 scenes and 512 bars. Acid A and B use channels 1 and 2. Each synth exports all active voices on its channel. Overlapping unisons share a final release. Drum 08 and Drum 09 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
 - Files carry notes, timing and velocity. Import ignores tempo changes, controller data and unsupported notes. Use the native project for automation, synthesis and effects. See [timing and limitations](ADR/011-recording.md).
 
 ## Connect a MIDI controller

@@ -46,6 +46,13 @@ bool usesPatternPages(const Project& p) {
     return false;
 }
 
+bool usesSongExtension(const Project& p) {
+    if (p.song.length > 16) return true;
+    for (int i = 16; i < Song::capacity; ++i)
+        if (!(p.song.scenes[i] == Scene{})) return true;
+    return false;
+}
+
 bool hasReferences(const Project& p) {
     for (const auto& kit : p.samples)
         for (const auto& s : kit)
@@ -246,7 +253,7 @@ void appendSteps(std::string& out, const Pattern::Steps& steps) {
 }
 
 std::string encode(const Project& p) {
-    const bool pages = usesPatternPages(p);
+    const bool pages = usesPatternPages(p) || usesSongExtension(p);
     const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
     const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
@@ -358,8 +365,13 @@ std::string encode(const Project& p) {
     out += ",\"song\":{\"enabled\":";
     appendBool(out, p.song.enabled);
     out += ",\"length\":"; appendNumber(out, p.song.length);
+    int sceneCount = 16;
+    if (pages)
+        for (int i = 0; i < Song::capacity; ++i)
+            if (i < p.song.length || !(p.song.scenes[i] == Scene{}))
+                sceneCount = std::max(sceneCount, i + 1);
     out += ",\"scenes\":[";
-    for (int i = 0; i < Song::capacity; ++i) {
+    for (int i = 0; i < sceneCount; ++i) {
         if (i) out.push_back(',');
         const auto& scene = p.song.scenes[i];
         out += "{\"bars\":"; appendNumber(out, scene.bars);
@@ -436,10 +448,18 @@ Project decode(const Json& j) {
     if (live || schema == 3) {
         const auto& song = j.at("song");
         p.song.enabled = song.at("enabled").get<bool>();
-        p.song.length = number(song.at("length"), 1, Song::capacity);
-        arraySize(song.at("scenes"), Song::capacity);
-        for (int i = 0; i < Song::capacity; ++i) {
-            auto& data = song.at("scenes")[i];
+        const int sceneLimit = pages ? Song::capacity : 16;
+        p.song.length = number(song.at("length"), 1, sceneLimit);
+        const auto& storedScenes = song.at("scenes");
+        if (pages) {
+            check(storedScenes.is_array() && storedScenes.size() >= 16
+                  && storedScenes.size() <= size_t(Song::capacity),
+                  "Wrong number of tracks, patterns, rows or steps.");
+            check(p.song.length <= int(storedScenes.size()), "Invalid song length.");
+        } else arraySize(storedScenes, 16);
+        const int storedCount = int(storedScenes.size());
+        for (int i = 0; i < storedCount; ++i) {
+            auto& data = storedScenes[i];
             auto& scene = p.song.scenes[i];
             scene.bars = number(data.at("bars"), 1, 8);
             if (live) {

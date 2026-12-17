@@ -61,6 +61,7 @@ void Panel::setupWorkspace() {
     depth.setSelectedId(24, dontSendNotification);
     depth.setTooltip("Export resolution. 16-bit dithered adds TPDF dither.");
     combo(bars, {967, 111, 110, 28}, "Duration in 4/4 bars");
+    bars.setLookAndFeel(&style);
     for (int n : {1, 2, 4, 8, 16, 32, 64, 128}) bars.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
     bars.setSelectedId(4, dontSendNotification);
     addButton(tail, {1081, 111, 44, 28}, mint);

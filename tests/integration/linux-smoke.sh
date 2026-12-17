@@ -901,6 +901,63 @@ PY
 wait_app
 pid=
 
+launch
+# Song range 17-32: edit scene 18 by mouse, including number, length and drag.
+xdotool windowfocus "$win" key t
+sleep .4
+click 302 190 # Length combo: 4 scenes -> 20 scenes.
+sleep .35
+for i in {1..16}; do xdotool key Down; done
+xdotool key Return
+sleep .35
+click 75 241 # Scene range control, then choose scenes 17-32.
+sleep .35
+xdotool key Down Return
+sleep .4
+click 192 241 # Scene 18 number in range 17-32.
+sleep .2
+click 600 478 # Carry on the selected scene.
+sleep .2
+click 192 280 # Scene 18 Acid A clip: A -> B.
+sleep .25
+click 192 438 # Scene 18 length cell: 1 bar -> 2 bars.
+sleep .25
+xdotool mousemove --window "$win" 192 241 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 241 241
+sleep .25
+xdotool mouseup 1
+sleep .3
+xdotool mousemove --window "$win" 241 241 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 192 241
+sleep .25
+xdotool mouseup 1
+sleep .3
+xdotool key Next
+sleep .2
+xdotool key Prior
+sleep .25
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/songrange.fbproj"
+python3 - "$tmp/songrange.fbproj" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d['schemaVersion'] == 8, d['schemaVersion']
+song = d['song']
+assert song['length'] == 20, song['length']
+scenes = song['scenes']
+assert len(scenes) == 20, len(scenes)
+default = {'bars': 1, 'carry': False, 'steps': 0, 'clips': [0, 0, 0, 0]}
+changed = {'bars': 2, 'carry': True, 'steps': 0, 'clips': [1, 0, 0, 0]}
+for i, scene in enumerate(scenes):
+    assert scene == (changed if i == 17 else default), (i, scene)
+print('Scene range 17-32 mouse edits, drag, Page keys and scene 18 save passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null
