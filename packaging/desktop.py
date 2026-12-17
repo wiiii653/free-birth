@@ -56,8 +56,8 @@ with tempfile.TemporaryDirectory() as work:
             raise SystemExit(f"macOS ad-hoc signing or verification failed: {error}") from None
     else:
         shutil.copy2(artifact, package / program)
-    for notice in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "packaging/FreeBirth.svg",
-                   "packaging/AGPL-3.0.txt"):
+    for notice in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "docs/GUIDE.md", "docs/MIDI.md",
+                   "packaging/FreeBirth.svg", "packaging/AGPL-3.0.txt"):
         shutil.copy2(root / notice, package)
     notices = package / "notices"
     notices.mkdir()
