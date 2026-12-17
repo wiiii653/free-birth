@@ -49,7 +49,14 @@ cleanup() {
 trap cleanup EXIT
 cc "$(dirname "$0")/close-window.c" -lX11 -o "$tmp/close-window"
 evilwm >"$tmp/wm.log" 2>&1 &
+wm=$!
 sleep 0.3
+# Without a window manager FreeBirth never sees a close request, so later steps
+# would hang. evilwm needs X core fonts (xfonts-base) to start.
+if ! kill -0 "$wm" 2>/dev/null; then
+    echo "evilwm failed to start: $(cat "$tmp/wm.log")" >&2
+    exit 1
+fi
 cat > "$tmp/alsa.conf" <<END
 pcm.!default { type pulse device "$sink" hint { show on description "Test Output" } }
 seq.default { type hw }
@@ -79,26 +86,17 @@ snapshot() {
 }
 # Wait a bounded time for the app to exit after its window closes. Block in wait and
 # let a watchdog enforce the limit: polling with forks while a job exits has corrupted
-# bash 5.3's heap. FreeBirth ignores a close while a dialog is modal, and a dialog that
-# was just dismissed can still count on a slow host. Like a user clicking again, the
-# watchdog repeats the close every 3 s and logs it. If the app never exits, save a
-# screenshot, the window list and every thread's stack (needs gdb and permission to
+# bash 5.3's heap. On a hang, save every thread's stack (needs gdb and permission to
 # attach), stop the app and fail clearly.
 wait_app() {
     local limit=${FB_SMOKE_EXIT_TIMEOUT:-30} status=0 guard
     rm -f "$tmp/hung"
     (
-        waited=0
-        while (( waited + 3 <= limit )); do
-            sleep 3
-            waited=$(( waited + 3 ))
-            kill -0 "$pid" 2>/dev/null || exit 0
-            echo "Repeated the close request after $waited s" >&2
-            "$tmp/close-window" "$win" 2>/dev/null
-        done
-        sleep $(( limit - waited ))
+        sleep "$limit"
         if kill -0 "$pid" 2>/dev/null; then
             : >"$tmp/hung"
+            # Record what is on screen before stopping the app: a dialog that is
+            # still open makes FreeBirth ignore the close request.
             snapshot "$tmp/hang"
             if command -v gdb >/dev/null; then
                 timeout 60 gdb -q -batch -p "$pid" -ex 'set pagination off' \
