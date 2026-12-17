@@ -194,6 +194,8 @@ def check(path):
     elif system == "Windows":
         pe = int.from_bytes(exe[60:64], "little")
         require(exe[:2] == b"MZ" and exe[pe:pe+6] == b"PE\0\0\x64\x86", "Expected Windows x64")
+        runtime = re.search(rb"(?:vcruntime|msvcp|concrt)\w*\.dll", exe, re.I)
+        require(not runtime, "Executable needs a separate Visual C++ runtime: " + (runtime[0].decode() if runtime else ""))
     else:
         architectures = mach_architectures(exe)
         if target == "macOS-universal":
