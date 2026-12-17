@@ -338,7 +338,11 @@ void TimelineView::refresh() {
                        + (clip == Scene::rest ? String("rest") : "pattern " + patternName));
             b.setToggleState(clip != Scene::rest && i < song.length, dontSendNotification);
             const auto c = t < 2 ? mint : violet;
-            const int shade = clip == Scene::rest ? 0 : (clip % Pattern::pageSize) * 0.18f + (clip / Pattern::pageSize) * 0.05f;
+            const float shade = clip == Scene::rest ? 0.f
+                : clip / Pattern::pageSize == 0
+                    ? float(clip) * 0.18f
+                    : std::min(0.54f, (clip % Pattern::pageSize) * 0.18f
+                                      + (clip / Pattern::pageSize) * 0.02f);
             b.setColour(TextButton::buttonOnColourId, c.darker(shade));
         }
         for (auto& b : col) b.setEnabled(i < song.length);

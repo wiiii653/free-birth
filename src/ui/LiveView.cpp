@@ -66,7 +66,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
             const auto initial = String(Pattern::label(j));
             button(pad, {126 + j * 153, y, 146, 46}, color, initial,
                    String(tracks[i]) + " launch pattern " + initial);
-            pad.onClick = [this, i, j] { launch(i, j); };
+            pad.onClick = [this, i, j] { launch(i, panel.patternPage * Pattern::pageSize + j); };
         }
         combo(rates[i], {746, y + 4, 154, 38}, String(tracks[i]) + " step resolution",
               {"1/16", "1/8", "1/16 triplet", "1/32"}, 1);

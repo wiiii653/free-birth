@@ -880,6 +880,10 @@ xdotool windowfocus "$win" key t
 sleep .4
 click 123 280 # First scene, Acid A: other page moves to A2.
 sleep .35
+xdotool windowfocus "$win" key l
+sleep .45
+click 525 416 # Drum 09 C2 pad on pattern page 2.
+sleep .4
 xdotool windowfocus "$win" key ctrl+s
 choose_file 'Save project' "$tmp/pages.fbproj"
 python3 - "$tmp/pages.fbproj" <<'PY'
@@ -890,7 +894,8 @@ a=d['patterns'][0]
 assert len(a['banks'])==16 and a['selected']==4
 assert a['banks'][4] is not None and a['banks'][4]['lanes'][0][0][3]
 assert d['song']['scenes'][0]['clips'][0]==4
-print('Pattern page 2 edit, song scene and schema 8 save passed')
+assert d['patterns'][3]['selected']==6, d['patterns'][3]['selected']
+print('Pattern page 2 edit, song scene, Live page 2 pad and schema 8 save passed')
 PY
 "$tmp/close-window" "$win"
 wait_app
