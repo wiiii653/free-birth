@@ -17,6 +17,10 @@ Build Release in a clean checkout using the standard CMake layout in the [README
 
 On macOS the script ad-hoc signs and verifies the complete app before writing `MANIFEST.json`, so the recorded hashes cover the sealed bundle. Configure the release build with `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`, as CI does; the archive is then universal2 (`arm64` and `x86_64`) and is named `FreeBirth-<version>-macOS-universal.tar.gz`. CI repeats the seal check, confirms both architectures with `lipo` and launches the extracted app. Packaging fails if the seal does not verify.
 
+## License gate
+
+`packaging/license_gate.py` opens finished archives and checks the license texts, `NOTICE.md` and its version, all third-party notices, the four source archives, `BUILD.txt`, `MANIFEST.json` and every hash in it. JUCE, JSON and doctest must match their unmodified upstream sources. `desktop.py` runs it before it accepts a package, CI runs it on the uploaded files, and [the release checklist](../docs/RELEASE.md#maintainer-checklist) requires it before publication. `packaging/test_license_gate.py` damages a good archive in many ways and confirms that each is rejected.
+
 ## Building the portable archives
 
 From a clean checkout run the Release build and full CTest suite in `build`, then `python3 packaging/desktop.py` (Python 3.9+). Use a fresh build tree for each revision and the pinned dependency downloads. The script checks the completed profile and CTest log, creates the archive and verifies it before CI upload. From the matching commit you can repeat the check with `python3 packaging/check.py path/to/archive`. This is a build integrity check. Verify the detached SSH signature before opening a downloaded archive.

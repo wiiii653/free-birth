@@ -43,6 +43,8 @@ jobs:
           cp packaging/notarize_macos.py "$RUNNER_TEMP/notarize_macos.py"
           PYTHONPATH="$PWD/release-source/packaging" python3 "$RUNNER_TEMP/notarize_macos.py" \
             --ad-hoc "incoming/$archive" "outgoing/$archive"
+      - name: License gate on the repackaged archive
+        run: python3 packaging/license_gate.py "outgoing/$MACOS_BUNDLE.tar.gz"
       - name: Check that the re-extracted app starts
         run: |
           set -euo pipefail

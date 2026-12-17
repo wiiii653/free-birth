@@ -2,7 +2,20 @@
 
 [![Build and test](https://github.com/wiiii653/free-birth/actions/workflows/build.yml/badge.svg)](https://github.com/wiiii653/free-birth/actions/workflows/build.yml)
 [![Original source: MIT](https://img.shields.io/badge/original_source-MIT-63ebc1)](LICENSE)
+[![Desktop app: AGPL v3](https://img.shields.io/badge/desktop_app-AGPL_v3-b9a5ff)](LICENSE-AGPL)
 [![JUCE 8](https://img.shields.io/badge/JUCE-8.0.6-ffb24f)](NOTICE.md)
+
+## License
+
+**The MIT license covers only FreeBirth's own source code. It does not cover the desktop app.**
+
+- **Original source code and documentation:** [MIT](LICENSE).
+- **Desktop app and every download:** [GNU AGPL version 3](LICENSE-AGPL), without warranty, because the app is linked with [JUCE](https://github.com/juce-framework/JUCE/blob/8.0.6/LICENSE.md). Each archive contains the complete corresponding source in its `source` folder.
+- **Your own builds of the app:** if you distribute them, follow the AGPLv3. The alternative is a [JUCE license](https://juce.com/get-juce/) of your own.
+
+The [licensing notice](NOTICE.md) has the details and the third-party terms.
+
+## About FreeBirth
 
 FreeBirth is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
@@ -87,9 +100,5 @@ cmake -S . -B build-engine -DBUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build build-engine --config Release
 ctest --test-dir build-engine -C Release --output-on-failure
 ```
-
-## License
-
-Original FreeBirth code and documentation are [MIT licensed](LICENSE). JUCE has separate terms. Distributing the combined desktop application requires compliance with AGPLv3 or an appropriate JUCE license. Read the [JUCE notice](NOTICE.md) before distributing builds.
 
 Vibecoded by Ognjen. December 2026.

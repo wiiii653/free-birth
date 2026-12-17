@@ -14,7 +14,17 @@ Use host SDKs/system libraries (Linux ALSA, X11, fontconfig, FreeType) from the 
 
 CI uses [actions/checkout 6.0.2](https://github.com/actions/checkout/blob/v6.0.2/LICENSE), MIT, pinned to de0fac2e4500dabe0009e67214ff5f5447ce83dd. Retain its copyright and license if redistributing the action. It is not linked or bundled. Runner images and host packages are environment inputs. Optional smoke test utilities are listed in [the test plan](TEST_PLAN.md) and installed by the tester.
 
-Release CI uses [actions/upload-artifact 6.0.0](https://github.com/actions/upload-artifact/blob/v6.0.0/LICENSE), MIT, pinned to b7c566a772e6b6bfb58ed0dc250532a479d7789f. Preserve its license with copies of the action. It runs only in CI. Desktop archives include the original source, upstream JUCE, JSON and doctest sources with their notices, and the [AGPLv3 text](../packaging/AGPL-3.0.txt).
+Release CI uses [actions/upload-artifact 6.0.0](https://github.com/actions/upload-artifact/blob/v6.0.0/LICENSE), MIT, pinned to b7c566a772e6b6bfb58ed0dc250532a479d7789f. Preserve its license with copies of the action. It runs only in CI. Desktop archives include the original source, upstream JUCE, JSON and doctest sources with their notices, and the [AGPLv3 text](../LICENSE-AGPL). The license gate uses [actions/download-artifact 7.0.0](https://github.com/actions/download-artifact/blob/v7.0.0/LICENSE), MIT, pinned to 37930b1c2abaa49bbe596cd826c3c89aef350131, in CI only.
+
+## 1.1 license audit
+
+The desktop app compiles 11 JUCE modules. Dependency files of the Linux build list every compiled file. Outside JUCE's own code they come from five bundled libraries: jpeglib, pnglib, zlib, HarfBuzz and SheenBidi. A text search of the same modules found no other license in the files for Windows and macOS. FLAC, Ogg Vorbis, plug-in hosting (VST, VST3, AU, LV2, ARA), ASIO, JACK, the web browser and curl are switched off. No proprietary SDK is compiled.
+
+Single files carry their own notice, which the library license does not repeat: `hb-ucd.cc` (Grigori Goronzy) and `hb-algs.hh` (Zilong Tan) in HarfBuzz, and the Grisu2 (Florian Loitsch) and UTF-8 (Bjoern Hoehrmann) code in JSON for Modern C++. Archives up to 1.0.0-rc.1 contain these notices only inside the bundled sources. Archives from 1.1.0-beta.1 also ship them as `notices/Additional.txt`, from [ADDITIONAL-NOTICES.txt](../packaging/ADDITIONAL-NOTICES.txt).
+
+FreeBirth opens no network connection and offers no remote access, so no user interacts with it over a network in the sense of AGPLv3 section 13. JUCE contains socket and URL classes that FreeBirth does not use. Adding a network feature requires a new review of that section.
+
+`packaging/license_gate.py` pins a digest of every file in the three upstream source trees, calculated from the archives whose SHA-256 values are in CMakeLists.txt. After a dependency update the gate fails until its licenses and notices are reviewed again.
 
 ## 0.6 desktop audit
 

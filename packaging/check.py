@@ -12,6 +12,8 @@ import sys
 import tarfile
 import zipfile
 
+import license_gate
+
 ROOT = Path(__file__).resolve().parents[1]
 # License files from the exact pins declared by CMakeLists.txt.
 LICENSES = {
@@ -41,7 +43,8 @@ DOCS = {
                                "docs/RELEASE.md", "examples/Stage.fbroutes")},
     **{"docs/images/" + p.name: "docs/images/" + p.name for p in sorted((ROOT / "docs/images").glob("*.png"))},
     "packaging/FreeBirth.svg": "FreeBirth.svg",
-    "packaging/AGPL-3.0.txt": "AGPL-3.0.txt",
+    "LICENSE-AGPL": "AGPL-3.0.txt",
+    "packaging/ADDITIONAL-NOTICES.txt": "notices/Additional.txt",
 }
 REPOSITORY = "https://github.com/wiiii653/free-birth"
 CPU_ARM64 = 0x0100000C
@@ -149,6 +152,8 @@ def check_source(data, commit):
 
 
 def check(path):
+    # License compliance first, with the same checks as on downloaded files.
+    license_gate.inspect(*license_gate.load(path))
     name = path.name.removesuffix(".tar.gz").removesuffix(".zip")
     version = release_version()
     prefix = f"FreeBirth-{version}-"
