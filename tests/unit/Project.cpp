@@ -53,7 +53,8 @@ std::string replaced(std::string text, const std::string& from, const std::strin
 }
 
 Project defaultProject() {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto p = Project::capture(engine);
     for (auto& t : p.tracks) {
         t.selected = 0;
@@ -106,7 +107,8 @@ TEST_CASE("create, save, close, reopen, play and export the same stereo mix") {
     auto file = folder.dir / "new beat.fbproj";
     Project saved;
     {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         preset(e, 0, 3);
         preset(e, 3, 3);
         e.selectSlot(0, 2);
@@ -128,7 +130,8 @@ TEST_CASE("create, save, close, reopen, play and export the same stereo mix") {
     }
     auto loaded = Project::load(file);
     REQUIRE(saved == loaded);
-    Engine live;
+    auto liveStorage = std::make_unique<Engine>();
+    Engine& live = *liveStorage;
     loaded.apply(live);
     CHECK_FALSE(live.playing());
     CHECK(Project::capture(live) == saved);
@@ -162,7 +165,8 @@ TEST_CASE("create, save, close, reopen, play and export the same stereo mix") {
 TEST_CASE("all WAV rates and resolutions have exact frame count, stereo layout and bounded PCM") {
     Folder folder;
     auto file = folder.dir / "mix.wav";
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.tracks[0].solo.store(1);
     e.tracks[0].pan.store(100);
     e.setTempo(300);
@@ -204,7 +208,8 @@ TEST_CASE("all WAV rates and resolutions have exact frame count, stereo layout a
 TEST_CASE("invalid data is rejected before the session changes") {
     Folder folder;
     auto file = folder.dir / "input.fbproj";
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     auto state = Project::capture(e);
     state.save(file);
     const auto original = bytes(file);
@@ -259,7 +264,8 @@ TEST_CASE("backup and abandoned writes preserve the last committed version") {
     Folder folder;
     auto file = folder.dir / "beat.fbproj";
     auto backup = folder.dir / "beat.fbproj.bak";
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     auto first = Project::capture(e);
     first.save(file);
     {
@@ -292,7 +298,8 @@ TEST_CASE("backup and abandoned writes preserve the last committed version") {
 
 TEST_CASE("legacy .rbnext and .rbnext.bak projects load without changing their bytes") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto state = Project::capture(engine);
     state.tempo = 137;
     auto current = folder.dir / "current.fbproj";
@@ -310,7 +317,8 @@ TEST_CASE("legacy .rbnext and .rbnext.bak projects load without changing their b
 
 TEST_CASE("plain save on a legacy .rbnext targets its sibling .fbproj and refuses an existing one") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto state = Project::capture(engine);
     auto legacy = folder.dir / "old song.rbnext";
     state.save(legacy);
@@ -347,7 +355,8 @@ TEST_CASE("plain save on a legacy .rbnext targets its sibling .fbproj and refuse
 
 TEST_CASE("recovery checkpoints prefer .fbproj and fall back to legacy .rbnext files") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto older = Project::capture(engine);
     older.tempo = 101;
     auto olderBackup = older;
@@ -378,7 +387,8 @@ TEST_CASE("recovery checkpoints prefer .fbproj and fall back to legacy .rbnext f
 
 TEST_CASE("MIDI track names use Drum 08 and Drum 09") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     const auto file = folder.dir / "names.mid";
     midi::exportSequence(file, Project::capture(engine), 1);
     const auto data = bytes(file);
@@ -389,7 +399,8 @@ TEST_CASE("MIDI track names use Drum 08 and Drum 09") {
 }
 
 TEST_CASE("slot switches latch at the next edge and preserve independent lengths and histories") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     auto& t = e.tracks[0];
     PatternEditor edit(e.bass[0].pattern);
     const auto copy = edit.copy();
@@ -464,7 +475,8 @@ TEST_CASE("mute wins over solo, hard pan settles, and a mono device folds down b
 TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
     Folder folder;
     auto file = folder.dir / "legacy.fbproj";
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto state = Project::capture(engine);
     state.save(file);
     auto text = bytes(file);
@@ -494,7 +506,8 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
 
 TEST_CASE("project automation and fixed seeds yield repeatable wet WAVs after reopen") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto state = Project::capture(engine);
     state.swing = 66;
     state.tempo = 190;
@@ -533,7 +546,8 @@ TEST_CASE("project automation and fixed seeds yield repeatable wet WAVs after re
 
 TEST_CASE("song and mappings round trip and four headroom-preserving stems are complete or absent") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto p = Project::capture(engine);
     p.song.enabled = true;
     p.song.length = 2;
@@ -595,7 +609,8 @@ TEST_CASE("song and mappings round trip and four headroom-preserving stems are c
 TEST_CASE("schema 2 migrates with no song or mapped MIDI controls") {
     Folder folder;
     auto file = folder.dir / "m4.fbproj";
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto state = Project::capture(engine);
     state.save(file);
     auto text = bytes(file);
@@ -618,7 +633,8 @@ TEST_CASE("schema 2 migrates with no song or mapped MIDI controls") {
 
 TEST_CASE("recorded scenes preserve nudges, protection and partial swung bars through disk and export") {
     Folder folder;
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.swing.store(65);
     e.tracks[0].resolution.store(3);
@@ -651,7 +667,8 @@ TEST_CASE("recorded scenes preserve nudges, protection and partial swung bars th
 TEST_CASE("schema 4 opens dry and schema 5 retains layers on stems but master effects only on the mix") {
     Folder folder;
     auto file = folder.dir / "sound.fbproj";
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto state = Project::capture(engine);
     state.save(file);
     auto text = bytes(file);
@@ -714,7 +731,8 @@ TEST_CASE("schema 8 round trips all pattern pages, synth voicings, samples, rest
     CHECK(loaded == p);
     CHECK(loaded.tracks[0].selected == 15);
     CHECK(loaded.song.scenes[0].clips == std::array<int, 4>{15, Scene::rest, 4, 12});
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     loaded.apply(engine);
     CHECK(Project::capture(engine) == p);
 }
@@ -724,7 +742,8 @@ TEST_CASE("schema choice keeps page one on schemas 5 to 7 and uses 8 for each pa
     auto file = folder.dir / "choice.fbproj";
     auto p5 = defaultProject();
     p5.save(file);
-    CHECK(schemaVersion(bytes(file)) == 5);
+    const auto clean5 = bytes(file);
+    CHECK(schemaVersion(clean5) == 5);
 
     auto p6 = p5;
     assignSample(p6);
@@ -769,6 +788,36 @@ TEST_CASE("schema choice keeps page one on schemas 5 to 7 and uses 8 for each pa
     withSamples.song.scenes[0].clips[2] = 0;
     withSamples.save(file);
     CHECK(schemaVersion(bytes(file)) == 6);
+
+    auto withNewLock = p5;
+    withNewLock.tracks[0].banks[0].lanes[0][2].lockD = 40;
+    withNewLock.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    withNewLock.tracks[0].banks[0].lanes[0][2].lockD = -1;
+    withNewLock.save(file);
+    CHECK(bytes(file) == clean5);
+
+    auto withDrumLock = p5;
+    withDrumLock.tracks[2].banks[0].lanes[3][4].lockC = 70;
+    withDrumLock.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    withDrumLock.tracks[2].banks[0].lanes[3][4].lockC = -1;
+    withDrumLock.save(file);
+    CHECK(bytes(file) == clean5);
+
+    auto page8 = p5;
+    page8.tracks[1].selected = 5;
+    page8.save(file);
+    const auto clean8 = bytes(file);
+    REQUIRE(schemaVersion(clean8) == 8);
+    auto withPageLock = page8;
+    withPageLock.tracks[1].banks[2].lanes[0][5].lockE = 55;
+    withPageLock.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    CHECK(bytes(file) != clean8);
+    withPageLock.tracks[1].banks[2].lanes[0][5].lockE = -1;
+    withPageLock.save(file);
+    CHECK(bytes(file) == clean8);
 }
 
 TEST_CASE("rest maps to 4 in schemas 3 to 7 and back to rest in both directions") {
@@ -981,19 +1030,165 @@ TEST_CASE("malformed schema 8 and null legacy banks are rejected") {
     }
 }
 
+TEST_CASE("schema 8 round trips new locks on all pages, both voicings and drums") {
+    Folder folder;
+    auto file = folder.dir / "new-locks.fbproj";
+    auto p = defaultProject();
+    expandSynth(p, 0, Poly::poly);
+    expandSynth(p, 1, Poly::solo);
+    for (int t = 0; t < 4; ++t) {
+        for (int page = 0; page < Pattern::pages; ++page) {
+            const int slot = page * Pattern::pageSize + t % Pattern::pageSize;
+            auto& bank = p.tracks[t].banks[slot];
+            bank.length = 16 + page;
+            for (int r = 0; r < int(bank.lanes.size()); ++r) {
+                auto& step = bank.lanes[r][page * 3 + r];
+                step.enabled = true;
+                if (t < 2) {
+                    step.lockA = 10 + page + r;
+                    step.lockB = 20 + page;
+                    step.lockC = 30 + page + r;
+                    step.lockD = 40 + page + r;
+                    step.lockE = 50 + page + r;
+                } else {
+                    step.lockA = 15 + page;
+                    step.lockB = 25 + page + r;
+                    step.lockC = 60 + page;
+                    step.lockD = -1;
+                    step.lockE = -1;
+                }
+                bank.lanes[r][40 + page] = {48, 100, 60, true};
+            }
+        }
+        p.tracks[t].selected = 15 - t;
+    }
+    p.song.enabled = true;
+    p.song.length = 17;
+    p.song.scenes[16].clips = {15, Scene::rest, 4, 12};
+    p.save(file);
+    const auto text = bytes(file);
+    REQUIRE(schemaVersion(text) == 8);
+    const auto doc = nlohmann::json::parse(text);
+    CHECK(doc.at("patterns")[0].at("banks")[0].at("lanes")[0][0].size() == 15);
+    CHECK(doc.at("patterns")[0].at("banks")[0].at("lanes")[0][40].size() == 12);
+    CHECK(doc.at("patterns")[2].at("banks")[2].at("lanes")[0][0].size() == 13);
+    CHECK(doc.at("patterns")[2].at("banks")[2].at("lanes")[0][40].size() == 12);
+    const auto loaded = Project::load(file);
+    CHECK(loaded == p);
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
+    loaded.apply(engine);
+    CHECK(Project::capture(engine) == p);
+}
+
+TEST_CASE("schema 8 rejects malformed new lock step lengths and values") {
+    Folder folder;
+    auto file = folder.dir / "bad-locks.fbproj";
+    auto p = defaultProject();
+    auto& synthStep = p.tracks[0].banks[0].lanes[0][0];
+    synthStep.enabled = true;
+    synthStep.lockC = 10;
+    synthStep.lockD = 20;
+    synthStep.lockE = 30;
+    auto& drumStep = p.tracks[2].banks[0].lanes[0][0];
+    drumStep.enabled = true;
+    drumStep.lockC = 40;
+    p.save(file);
+    const auto base = bytes(file);
+    REQUIRE(schemaVersion(base) == 8);
+    const auto doc = nlohmann::json::parse(base);
+    REQUIRE(doc.at("patterns")[0].at("banks")[0].at("lanes")[0][0].size() == 15);
+    REQUIRE(doc.at("patterns")[2].at("banks")[0].at("lanes")[0][0].size() == 13);
+    auto reject = [&](const nlohmann::json& bad) {
+        std::ofstream(file, std::ios::binary) << bad.dump();
+        CHECK_THROWS(Project::load(file));
+    };
+    auto resize = [](nlohmann::json& entry, size_t length) {
+        while (entry.size() < length) entry.push_back(0);
+        while (entry.size() > length) entry.erase(entry.size() - 1);
+    };
+    for (size_t length : {size_t(11), size_t(13), size_t(14), size_t(16), size_t(18)}) {
+        auto bad = doc;
+        resize(bad["patterns"][0]["banks"][0]["lanes"][0][0], length);
+        reject(bad);
+    }
+    for (size_t length : {size_t(11), size_t(14), size_t(15), size_t(16)}) {
+        auto bad = doc;
+        resize(bad["patterns"][2]["banks"][0]["lanes"][0][0], length);
+        reject(bad);
+    }
+    for (int field : {12, 13, 14}) {
+        for (int value : {-2, 101}) {
+            auto bad = doc;
+            bad["patterns"][0]["banks"][0]["lanes"][0][0][field] = value;
+            reject(bad);
+        }
+    }
+    for (int value : {-2, 101}) {
+        auto bad = doc;
+        bad["patterns"][2]["banks"][0]["lanes"][0][0][12] = value;
+        reject(bad);
+    }
+    auto missing = defaultProject();
+    missing.tracks[0].selected = 4;
+    missing.save(file);
+    const auto shortLoaded = Project::load(file);
+    CHECK(shortLoaded.tracks[0].banks[0].lanes[0][0].lockC == -1);
+    CHECK(shortLoaded.tracks[0].banks[0].lanes[0][0].lockD == -1);
+    CHECK(shortLoaded.tracks[0].banks[0].lanes[0][0].lockE == -1);
+
+    for (int schema : {3, 4, 5, 6, 7}) {
+        auto legacy = defaultProject();
+        if (schema == 6) assignSample(legacy);
+        if (schema == 7) expandSynth(legacy, 0, Poly::poly);
+        legacy.save(file);
+        auto legacyDoc = nlohmann::json::parse(bytes(file));
+        if (schema == 3) {
+            for (auto& track : legacyDoc["patterns"]) {
+                for (auto& bank : track["banks"]) {
+                    if (bank.is_null()) continue;
+                    for (auto& lane : bank["lanes"])
+                        for (auto& step : lane)
+                            while (step.size() > 10) step.erase(step.size() - 1);
+                }
+            }
+        }
+        legacyDoc["schemaVersion"] = schema;
+        std::ofstream(file, std::ios::binary) << legacyDoc.dump();
+        CHECK_NOTHROW(Project::load(file));
+        legacyDoc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(10);
+        legacyDoc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(20);
+        legacyDoc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(30);
+        std::ofstream(file, std::ios::binary) << legacyDoc.dump();
+        CHECK_THROWS(Project::load(file));
+    }
+
+    auto invalid = p;
+    invalid.tracks[2].banks[0].lanes[0][0].lockD = 10;
+    CHECK_THROWS(invalid.save(file));
+    invalid.tracks[2].banks[0].lanes[0][0].lockD = -1;
+    invalid.tracks[2].banks[0].lanes[0][0].lockE = 10;
+    CHECK_THROWS(invalid.save(file));
+    invalid = p;
+    invalid.tracks[0].banks[0].lanes[0][0].lockC = 101;
+    CHECK_THROWS(invalid.save(file));
+}
+
 TEST_CASE("a full sixteen-pattern project fits the 4 MiB project limit while kits stay at 1 MiB") {
     Folder folder;
     auto file = folder.dir / "full.fbproj";
     auto p = defaultProject();
-    for (auto& t : p.tracks) {
-        for (auto& bank : t.banks) {
+    for (int t = 0; t < 4; ++t) {
+        auto& track = p.tracks[t];
+        for (auto& bank : track.banks) {
             bank.length = Pattern::capacity;
             for (auto& lane : bank.lanes)
                 for (int i = 0; i < Pattern::capacity; ++i)
                     lane[i] = {Pattern::maxNote, 127, 100, i % 2 == 0, i % 3 == 0, i % 5 == 0,
-                               100, 4, 100, 100, -12, false};
+                               100, 4, 100, 100, -12, false, 100,
+                               t < 2 ? 100 : -1, t < 2 ? 100 : -1};
         }
-        t.selected = 15;
+        track.selected = 15;
     }
     p.song.enabled = true;
     p.song.length = Song::capacity;
@@ -1002,6 +1197,7 @@ TEST_CASE("a full sixteen-pattern project fits the 4 MiB project limit while kit
     p.save(file);
     const auto data = bytes(file);
     CHECK(data.size() > 1024 * 1024);
+    CHECK(data.size() < 3 * 1024 * 1024);
     CHECK(data.size() <= 4 * 1024 * 1024);
     CHECK(schemaVersion(data) == 8);
     CHECK(nlohmann::json::parse(data).at("song").at("scenes").size() == Song::capacity);

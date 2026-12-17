@@ -53,6 +53,15 @@ bool usesSongExtension(const Project& p) {
     return false;
 }
 
+bool usesNewLocks(const Project& p) {
+    for (const auto& track : p.tracks)
+        for (const auto& bank : track.banks)
+            for (const auto& lane : bank.lanes)
+                for (const auto& step : lane)
+                    if (step.lockC >= 0 || step.lockD >= 0 || step.lockE >= 0) return true;
+    return false;
+}
+
 bool hasReferences(const Project& p) {
     for (const auto& kit : p.samples)
         for (const auto& s : kit)
@@ -196,8 +205,10 @@ void validateProject(const Project& p) {
                           "Invalid step level.");
                     check(s.probability >= 0 && s.probability <= 100, "Invalid step probability.");
                     check(s.ratchets >= 1 && s.ratchets <= 4, "Invalid step ratchets.");
-                    check(s.lockA >= -1 && s.lockA <= 100 && s.lockB >= -1 && s.lockB <= 100,
-                          "Invalid step lock.");
+                    check(s.lockA >= -1 && s.lockA <= 100 && s.lockB >= -1 && s.lockB <= 100
+                          && s.lockC >= -1 && s.lockC <= 100 && s.lockD >= -1 && s.lockD <= 100
+                          && s.lockE >= -1 && s.lockE <= 100, "Invalid step lock.");
+                    check(i < 2 || (s.lockD == -1 && s.lockE == -1), "Invalid drum step lock.");
                     check(s.shift >= -12 && s.shift <= 12, "Invalid step shift.");
                 }
         }
@@ -229,7 +240,7 @@ void appendIntList(std::string& out, const auto& values) {
     out.push_back(']');
 }
 
-void appendSteps(std::string& out, const Pattern::Steps& steps) {
+void appendSteps(std::string& out, const Pattern::Steps& steps, bool synth, bool schema8) {
     out.push_back('[');
     for (int i = 0; i < Pattern::capacity; ++i) {
         if (i) out.push_back(',');
@@ -247,13 +258,21 @@ void appendSteps(std::string& out, const Pattern::Steps& steps) {
         appendNumber(out, s.lockB); out.push_back(',');
         appendNumber(out, s.shift); out.push_back(',');
         appendBool(out, s.protect);
+        if (schema8 && (s.lockC >= 0 || s.lockD >= 0 || s.lockE >= 0)) {
+            out.push_back(',');
+            appendNumber(out, s.lockC);
+            if (synth) {
+                out.push_back(','); appendNumber(out, s.lockD);
+                out.push_back(','); appendNumber(out, s.lockE);
+            }
+        }
         out.push_back(']');
     }
     out.push_back(']');
 }
 
 std::string encode(const Project& p) {
-    const bool pages = usesPatternPages(p) || usesSongExtension(p);
+    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p);
     const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
     const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
@@ -349,7 +368,7 @@ std::string encode(const Project& p) {
             out += "{\"lanes\":[";
             for (int r = 0; r < int(bank.lanes.size()); ++r) {
                 if (r) out.push_back(',');
-                appendSteps(out, bank.lanes[r]);
+                appendSteps(out, bank.lanes[r], i < 2, pages);
             }
             out += "],\"length\":"; appendNumber(out, bank.length); out.push_back('}');
         }
@@ -563,7 +582,13 @@ Project decode(const Json& j) {
                 auto& row = bank.lanes.emplace_back();
                 int col = 0;
                 for (const auto& s : lane) {
-                    arraySize(s, legacy ? 6 : live ? 12 : 10);
+                    bool longStep = false;
+                    if (pages) {
+                        const size_t full = i < 2 ? 15 : 13;
+                        check(s.is_array() && (s.size() == 12 || s.size() == full),
+                              "Wrong number of tracks, patterns, rows or steps.");
+                        longStep = s.size() == full;
+                    } else arraySize(s, legacy ? 6 : live ? 12 : 10);
                     auto& step = row[col++];
                     step = {number(s[0], Pattern::minNote, Pattern::maxNote),
                             number(s[1], 1, 127), number(s[2], 1, 100),
@@ -577,6 +602,13 @@ Project decode(const Json& j) {
                         step.ratchets = number(s[7], 1, 4);
                         step.lockA = number(s[8], -1, 100);
                         step.lockB = number(s[9], -1, 100);
+                        if (longStep) {
+                            step.lockC = number(s[12], -1, 100);
+                            if (i < 2) {
+                                step.lockD = number(s[13], -1, 100);
+                                step.lockE = number(s[14], -1, 100);
+                            }
+                        }
                     }
                 }
             }
