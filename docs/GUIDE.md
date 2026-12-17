@@ -95,6 +95,8 @@ Select a note or drum step. The four controls below the editor belong to that st
 
 ## Mix the tracks
 
+![The mixer showing Delay and Reverb sends](images/sends.png)
+
 The mixer panel on the right shows each track's stereo meter and its **M** and **S** buttons. The compact button at its top reads **Mixer** while each track shows **Gain** and **Pan**. Click it to switch the two sliders to **Delay** and **Reverb** sends and its label becomes **Sends**; click again to return. Controls stay in the same places, the starting view is **Mixer**, and the view choice is not saved in the project.
 
 Each track has a Delay send and a Reverb send from 0% to 100%, default 0%. Sends are post-fader: they follow track gain, pan, mute and solo. They feed a shared stereo delay and reverb separate from the master rack. The send delay follows **Time** and **Feedback**, and the send reverb follows **Decay**, including Feedback and Decay automation. The master **Delay** and **Reverb** amount knobs and the held **Echo** and **Reverb** gestures affect only the master rack, not the sends. There is no separate return level.

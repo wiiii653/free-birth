@@ -34,6 +34,6 @@ The right mixer panel keeps all existing controls and positions. The old **MIXER
 
 - **Per-track send effects**: four delay lines per type multiply the fixed memory and remove shared tails; one shared send bus matches the rack sound and resource limit.
 - **Returns after the rack**: cheaper, but master EQ and dynamics would miss the wet signal and bypass would silence the send returns unless special-cased.
-- **Always process the send effects**: simpler, but allocates and reads about 9.2 MB per delay even when unused. The idle rule costs only a couple of flags while silent.
+- **Always process the send effects**: simpler, but every project would pay the processing time and touch the histories even with no sends. The memory is reserved either way. The idle rule costs only a couple of flags while silent.
 - **Sends in stems**: would make stems depend on send settings and break the summing check; dry stems preserve their existing contract.
 - **Schema 9**: schema 8 is unreleased, so one encoder extends it conditionally and keeps older bytes intact.
