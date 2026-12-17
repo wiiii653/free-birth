@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Widen the duration box so "Song 16 bars" is no longer cut off beside the new Tail toggle.
 - Split the README into a quick start, a user guide ([docs/GUIDE.md](docs/GUIDE.md)) and a MIDI guide ([docs/MIDI.md](docs/MIDI.md)). Desktop archives now include `GUIDE.md` and `MIDI.md`, and the release checks verify both.
 - Refresh all 15 documentation screenshots from the release build and add `packaging/screenshots.sh` to retake them under a private Xvfb display, virtual audio sink and virtual MIDI receivers.
 - Document the automatic macOS ad-hoc seal, the CI seal and launch checks, first-launch Gatekeeper steps, the untested Developer ID and notarization path and the updated release checklist in [docs/RELEASE.md](docs/RELEASE.md).
