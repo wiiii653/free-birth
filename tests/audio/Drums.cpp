@@ -94,7 +94,7 @@ TEST_CASE("retrigger resets phase and noise with a bounded de-click tail") {
     }
 }
 
-TEST_CASE("909 PCM changes with trim and reverse, drum velocity and accent scale linearly") {
+TEST_CASE("Drum 09 PCM changes with trim and reverse, drum velocity and accent scale linearly") {
     drums::Machine kit(drums::Kit::punch);
     clear(kit);
     auto& lane = kit.lanes[drums::metal];

@@ -124,7 +124,7 @@ public:
         };
         text(reviewing() ? "Review import" : "Routing presets",20,15,300,bright,22);
         text(String(int(presets.size())) + " / " + String(int(midi::presetLimit)) + " saved",560,15,104,dim);
-        const char* labels[]{"Acid A","Acid B","808","909","Offset"};
+        const char* labels[]{"Acid A","Acid B","D08","D09","Offset"};
         if (reviewing()) {
             text("Setup",30,51,200,dim);
             for (int i = 0; i < 5; ++i)
@@ -207,7 +207,7 @@ private:
             const auto& row = plan.additions[idx];
             auto title = String::fromUTF8(row.name.c_str());
             box.setButtonText(title);
-            const char* labels[]{"Acid A","Acid B","808","909"};
+            const char* labels[]{"Acid A","Acid B","D08","D09"};
             for (int track = 0; track < 4; ++track)
                 title += String(", ") + labels[track] + ((row.tracks & (1u << track)) ? " on " : " off ")
                          + String(row.channels[track]);

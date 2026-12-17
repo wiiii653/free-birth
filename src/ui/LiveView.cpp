@@ -5,7 +5,7 @@ using namespace juce;
 namespace {
 const Colour mint{0xff63ebc1}, amber{0xffffb24f}, violet{0xffb7a4ff}, graphite{0xff202328},
              dim{0xffbac4cd}, bright{0xfff0f3f5}, rim{0xff414853}, ink{0xff101316}, red{0xffff8279};
-const char* tracks[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+const char* tracks[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
 String bank(int i) { return String::charToString('A' + i); }
 }
 

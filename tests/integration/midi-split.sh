@@ -109,7 +109,7 @@ play_split
 
 open_split
 split_click 65 190  # Acid A to output 2
-split_click 350 190 # 808 to output 1
+split_click 350 190 # Drum 08 to output 1
 split_click 352 240 # Clock to output 2 only
 split_click 100 464
 sleep .5

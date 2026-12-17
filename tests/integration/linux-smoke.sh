@@ -285,14 +285,20 @@ click 200 361 # Low EQ lane
 click 119 565
 click 879 666
 click 1113 55
-choose_file 'Save project' "$tmp/beat.rbnext"
-test -s "$tmp/beat.rbnext"
+choose_file 'Save project' "$tmp/beat"
+test -s "$tmp/beat.fbproj"
 "$tmp/close-window" "$win"
 wait_app
 pid=
+cp "$tmp/beat.fbproj" "$tmp/legacy.rbnext"
+cp "$tmp/beat.fbproj" "$tmp/beat-before"
 launch
 xdotool windowfocus "$win" key ctrl+o
-choose_file 'Open project' "$tmp/beat.rbnext"
+choose_file 'Open project' "$tmp/legacy.rbnext"
+xdotool windowfocus "$win" key ctrl+s
+for i in {1..100}; do [[ -s "$tmp/legacy.fbproj" ]] && break; sleep 0.1; done
+cmp "$tmp/beat-before" "$tmp/legacy.fbproj"
+cmp "$tmp/beat-before" "$tmp/legacy.rbnext"
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/reopened.raw" &
 rec=$!
 sleep 0.4
@@ -313,8 +319,9 @@ import json, sys, wave
 from pathlib import Path
 from array import array
 folder = Path(sys.argv[1])
-p = json.loads((folder/'beat.rbnext').read_bytes())
-assert (folder/'beat.rbnext').stat().st_mode & 0o077 == 0
+p = json.loads((folder/'beat.fbproj').read_bytes())
+assert (folder/'beat.fbproj').stat().st_mode & 0o077 == 0
+assert (folder/'legacy.fbproj').stat().st_mode & 0o077 == 0
 track = p['patterns'][0]
 assert p['transport']['bpm'] == 150 and track['selected'] == 1
 bank = track['banks'][1]
@@ -400,7 +407,7 @@ xdotool keydown shift
 click 143 320
 click 192 357
 xdotool keyup shift
-copy="$tmp/.config/FreeBirth/Recovery.rbnext"
+copy="$tmp/.config/FreeBirth/Recovery.fbproj"
 for i in {1..100}; do [[ -s "$copy" ]] && break; sleep 0.1; done
 test -s "$copy"
 click 287 437
@@ -415,7 +422,7 @@ launch
 xdotool key t
 sleep 0.4
 click 1100 55
-choose_file 'Save project' "$tmp/song.rbnext"
+choose_file 'Save project' "$tmp/song.fbproj"
 test ! -f "$copy"
 click 837 190
 choose_file 'Export stems' "$tmp/song.stems"
@@ -424,13 +431,15 @@ python3 - "$tmp" <<'PY'
 import json, sys, struct
 from pathlib import Path
 folder = Path(sys.argv[1])
-song = json.loads((folder / 'song.rbnext').read_bytes())['song']
+song = json.loads((folder / 'song.fbproj').read_bytes())['song']
 assert song['enabled'] and song['length'] == 4
 assert song['scenes'][0]['clips'] == [0,4,0,0]
 assert song['scenes'][1]['clips'] == [0,0,4,0]
 assert song['scenes'][3] == {'clips':[1,0,0,0], 'bars':2,'steps':0,'carry':False}
 stems = list((folder / 'song.stems').glob('*.wav'))
 assert len(stems) == 4
+assert sorted(stem.name for stem in stems) == [
+    '01-Acid-A.wav', '02-Acid-B.wav', '03-Drum-08.wav', '04-Drum-09.wav']
 for stem in stems:
     with stem.open('rb') as f:
         header = f.read(58)
@@ -487,8 +496,8 @@ done
 xdotool windowfocus "$win" key space
 sleep .4
 xdotool key ctrl+s
-choose_file 'Save project' "$tmp/keyboard.rbnext"
-python3 - "$tmp/keyboard.rbnext" <<'PY'
+choose_file 'Save project' "$tmp/keyboard.fbproj"
+python3 - "$tmp/keyboard.fbproj" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
 assert d['transport']['bpm']==145
@@ -527,9 +536,9 @@ sleep .4
 xdotool key t
 sleep .4
 xdotool key ctrl+s
-choose_file 'Save project' "$tmp/live.rbnext"
+choose_file 'Save project' "$tmp/live.fbproj"
 xdotool windowfocus "$win" key ctrl+o
-choose_file 'Open project' "$tmp/live.rbnext"
+choose_file 'Open project' "$tmp/live.fbproj"
 xdotool key space
 sleep .45
 xdotool key space
@@ -541,7 +550,7 @@ python3 - "$tmp" <<'PY'
 import json,sys,wave
 from pathlib import Path
 folder=Path(sys.argv[1])
-d=json.loads((folder/'live.rbnext').read_bytes())
+d=json.loads((folder/'live.fbproj').read_bytes())
 song=d['song']
 assert song['enabled'] and song['length']==3, song
 scenes=song['scenes'][:3]
@@ -586,17 +595,17 @@ sleep .5
 xdotool key space
 sleep .35
 xdotool key ctrl+s
-choose_file 'Save project' "$tmp/sound.rbnext"
+choose_file 'Save project' "$tmp/sound.fbproj"
 xdotool windowfocus "$win" key ctrl+o
-choose_file 'Open project' "$tmp/sound.rbnext"
+choose_file 'Open project' "$tmp/sound.fbproj"
 xdotool windowfocus "$win" key ctrl+shift+s
-choose_file 'Save project' "$tmp/reopened.rbnext"
+choose_file 'Save project' "$tmp/reopened.fbproj"
 python3 - "$tmp" <<'PY'
 import json,sys
 from pathlib import Path
 folder=Path(sys.argv[1])
-project=json.loads((folder/'sound.rbnext').read_bytes())
-assert project==json.loads((folder/'reopened.rbnext').read_bytes())
+project=json.loads((folder/'sound.fbproj').read_bytes())
+assert project==json.loads((folder/'reopened.fbproj').read_bytes())
 sound=project['sound']
 print('Reopened Sound settings', sound)
 assert sound['voices'][0][0]==0 and sound['voices'][1][0]==63
@@ -654,7 +663,7 @@ sleep .2
 xdotool key space
 sleep .3
 xdotool key ctrl+s
-choose_file 'Save project' "$tmp/played.rbnext"
+choose_file 'Save project' "$tmp/played.fbproj"
 click 841 619
 choose_file 'Export MIDI' "$tmp/take.mid"
 xdotool windowfocus "$win" key 2
@@ -667,7 +676,7 @@ fi
 choose_file 'Import MIDI' "$tmp/take.mid"
 sleep .4
 xdotool windowfocus "$win" key ctrl+shift+s
-choose_file 'Save project' "$tmp/midi.rbnext"
+choose_file 'Save project' "$tmp/midi.fbproj"
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import sys,array,json
@@ -676,8 +685,8 @@ a=array.array('f',(p/'keys.raw').read_bytes())
 print('Audition peak',max(a),'tail',max(a[-12000:]))
 assert max(a)>.0005 and max(a[-12000:]) < .000001
 assert (p/'take.mid').read_bytes().startswith(b'MThd')
-d=json.loads((p/'played.rbnext').read_bytes())
-loaded=json.loads((p/'midi.rbnext').read_bytes())
+d=json.loads((p/'played.fbproj').read_bytes())
+loaded=json.loads((p/'midi.fbproj').read_bytes())
 def hits(doc,t,r):
  return [s[:6] for s in doc['patterns'][t]['banks'][0]['lanes'][r][:16] if s[3]]
 notes=hits(d,0,0)
@@ -725,13 +734,13 @@ click 490 189
 choose_file 'Load kit' "$tmp/Custom.fbkit"
 sleep .4
 xdotool windowfocus "$win" key ctrl+shift+s
-choose_file 'Save project' "$tmp/KitSong.rbnext"
+choose_file 'Save project' "$tmp/KitSong.fbproj"
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import json,sys
 path=Path(sys.argv[1])
 kit=json.loads((path/'Custom.fbkit').read_bytes())
-song=json.loads((path/'KitSong.rbnext').read_bytes())
+song=json.loads((path/'KitSong.fbproj').read_bytes())
 assert song['schemaVersion']==6 and len(kit['assetReferences'])==13
 assert song['assetReferences']==kit['assetReferences']
 hit=kit['assetReferences'][0]
@@ -742,7 +751,7 @@ assert (path/'FreeBirth Samples'/(str(hit['id'])+'.wav')).is_file()
 (path/'Test Hit.wav').unlink()
 PY
 xdotool windowfocus "$win" key ctrl+o
-choose_file 'Open project' "$tmp/KitSong.rbnext"
+choose_file 'Open project' "$tmp/KitSong.fbproj"
 xdotool windowfocus "$win" key ctrl+e
 choose_file 'Export WAV' "$tmp/Collected.wav"
 for i in {1..100}; do [[ -s "$tmp/Collected.wav" ]] && break; sleep .1; done
@@ -785,8 +794,8 @@ click 290 282
 xdotool keyup ctrl
 sleep .35
 xdotool windowfocus "$win" key ctrl+shift+s
-choose_file 'Save project' "$tmp/Roll.rbnext"
-python3 - "$tmp/Roll.rbnext" <<'END'
+choose_file 'Save project' "$tmp/Roll.fbproj"
+python3 - "$tmp/Roll.fbproj" <<'END'
 import json,sys
 d=json.load(open(sys.argv[1]))
 a=d['patterns'][0]
@@ -801,7 +810,7 @@ assert song['scenes'][3]=={'bars':2,'carry':True,'steps':23,'clips':[1,0,0,0]}
 print('Roll draw, transpose, repeat, undo, paste and 23-step scene reorder passed')
 END
 xdotool windowfocus "$win" key ctrl+o
-choose_file 'Open project' "$tmp/Roll.rbnext"
+choose_file 'Open project' "$tmp/Roll.fbproj"
 "$tmp/close-window" "$win"
 wait_app
 pid=
@@ -821,9 +830,9 @@ sleep .3
 click 678 557
 sleep .4
 xdotool windowfocus "$win" key ctrl+shift+s
-choose_file 'Save project' "$tmp/Chord.rbnext"
+choose_file 'Save project' "$tmp/Chord.fbproj"
 xdotool windowfocus "$win" key ctrl+o
-choose_file 'Open project' "$tmp/Chord.rbnext"
+choose_file 'Open project' "$tmp/Chord.fbproj"
 xdotool windowfocus "$win" key r
 sleep .35
 click 1096 226
@@ -839,13 +848,13 @@ sleep .25
 xdotool key space
 sleep .3
 xdotool windowfocus "$win" key ctrl+shift+s
-choose_file 'Save project' "$tmp/Take.rbnext"
+choose_file 'Save project' "$tmp/Take.fbproj"
 python3 - "$tmp" <<'PY'
 import json,sys
 from pathlib import Path
 folder=Path(sys.argv[1])
-d=json.loads((folder/'Chord.rbnext').read_bytes())
-take=json.loads((folder/'Take.rbnext').read_bytes())
+d=json.loads((folder/'Chord.fbproj').read_bytes())
+take=json.loads((folder/'Take.fbproj').read_bytes())
 assert d['schemaVersion']==7 and d['patterns'][0]['voicing']==1
 a,b=take['patterns'][0]['banks'][:2]
 assert a==d['patterns'][0]['banks'][0]
@@ -875,7 +884,7 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     sleep .6
     click 655 629
     sleep .75
-    click 627 251 # 808 to 2, moving Acid B to 10
+    click 627 251 # Drum 08 to 2, moving Acid B to 10
     sleep .6
     click 553 600 # Exclude Acid B
     click 324 630

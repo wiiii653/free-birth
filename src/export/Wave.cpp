@@ -26,7 +26,7 @@ bool Wave::stems(const Project& p, const std::filesystem::path& folder, const st
             if (!dir.empty()) fs::remove_all(dir, ec);
         }
     } cleanup{stage};
-    const char* names[]{"01-Acid-A.wav", "02-Acid-B.wav", "03-Kit-808.wav", "04-Kit-909.wav"};
+    const char* names[]{"01-Acid-A.wav", "02-Acid-B.wav", "03-Drum-08.wav", "04-Drum-09.wav"};
     const Wave format{rate, 32, bars};
     for (int i = 0; i < 4; ++i)
         if (!format.write(p, stage / names[i], cancel, progress, i)) return false;

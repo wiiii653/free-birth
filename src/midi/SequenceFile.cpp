@@ -181,7 +181,7 @@ void emitTrack(Bytes& out, const Project& p, int track, int steps) {
         return std::tie(a.tick, a.velocity, a.note) < std::tie(b.tick, b.velocity, b.note);
     });
     Bytes data;
-    const char* names[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+    const char* names[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
     const std::string name = names[track];
     data.insert(data.end(), {0, 255, 3, static_cast<unsigned char>(name.size())});
     data.insert(data.end(), name.begin(), name.end());

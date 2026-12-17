@@ -190,7 +190,7 @@ TEST_CASE("schema seven retains muted harmony, samples, hidden notes and a deter
     for (int i = e.kits[1].size(); i < drums::rows; ++i) samples[i] = {};
     e.kits[1].assign(samples);
     const auto p = Project::capture(e);
-    auto path = f.dir/"test.rbnext";
+    auto path = f.dir/"test.fbproj";
     p.save(path);
     auto original = bytes(path);
     CHECK(original.find("\"schemaVersion\":7") != std::string::npos);

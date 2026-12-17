@@ -187,7 +187,7 @@ Panel::Panel(Device& d) : device(d),
 }
 
 void Panel::setupTracks() {
-    const char* labels[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+    const char* labels[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
     for (int i = 0; i < 4; ++i) {
         auto& tab = tabs[i];
         auto& button = trackMutes[i];
@@ -673,7 +673,7 @@ void Panel::paint(Graphics& g) {
     box(g, {20, 160, 920, isKit() ? 488.f : 182.f}, surface, rim);
     label(g, "Length", 683, 169, 70, 32, 15, dim);
     if (isKit()) {
-        label(g, track == 2 ? "KIT   /   808" : "KIT   /   909", 40, 169, 120, 32, 18, mint);
+        label(g, track == 2 ? "DRUM / 08" : "DRUM / 09", 40, 169, 120, 32, 18, mint);
         return;
     }
     label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);

@@ -2,6 +2,7 @@
 #include "audio/Engine.h"
 #include <filesystem>
 #include <array>
+#include <optional>
 #include <vector>
 #include <string>
 
@@ -52,4 +53,16 @@ struct Project {
 
 void loadLaunchBanks(Engine&);
 void preset(Engine&, int track, int index);
+
+// Plain Save destination for a document currently stored at current. A legacy
+// .rbnext document saves to its sibling .fbproj without touching the old file.
+// Throws if that sibling already exists; other paths are returned unchanged.
+std::filesystem::path projectSavePath(const std::filesystem::path& current);
+// Recovery checkpoints in priority order: Recovery.fbproj, its .bak backup,
+// then the legacy Recovery.rbnext and its .bak backup.
+std::vector<std::filesystem::path> recoveryCandidates(const std::filesystem::path& directory);
+// Load the first readable recovery checkpoint, or nullopt if none loads.
+std::optional<Project> loadRecovery(const std::filesystem::path& directory);
+// Remove the current and legacy recovery checkpoint and backup files.
+void clearRecovery(const std::filesystem::path& directory);
 }
