@@ -42,8 +42,13 @@ void AtomicFile::write(const void* data, size_t count) {
         throw std::runtime_error("Write failed. Check free disk space.");
 }
 
-void AtomicFile::patch(size_t offset, const void* data, size_t count) {
-    if (std::fseek(stream, static_cast<long>(offset), SEEK_SET) != 0)
+void AtomicFile::patch(std::uint64_t offset, const void* data, size_t count) {
+#ifdef _WIN32
+    const int sought = _fseeki64(stream, static_cast<__int64>(offset), SEEK_SET);
+#else
+    const int sought = fseeko(stream, static_cast<off_t>(offset), SEEK_SET);
+#endif
+    if (sought != 0)
         throw std::runtime_error("Cannot seek in the temporary file.");
     if (std::fwrite(data, 1, count, stream) != count)
         throw std::runtime_error("Write failed. Check free disk space.");

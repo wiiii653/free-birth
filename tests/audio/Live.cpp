@@ -164,14 +164,14 @@ TEST_CASE("arming mid-play waits for a bar, stop cancels arming and full takes n
     REQUIRE(e.record());
     e.render(nullptr, 0, 15679);
     CHECK(e.take.read().length == 0);
-    for (int n = 0; n < 20; ++n) {
+    for (int n = 0; n <= Song::capacity; ++n) {
         e.selectSlot(0, n % 4);
         e.render(nullptr, 0, 1000);
     }
     CHECK(e.take.complete());
     auto song = e.take.read();
     REQUIRE(song.length == Song::capacity);
-    CHECK(song.steps() == 16);
+    CHECK(song.steps() == Song::capacity);
     CHECK(song.scenes.back().clips[0] == 3);
     e.stop();
     REQUIRE(e.record());
@@ -187,6 +187,31 @@ TEST_CASE("arming mid-play waits for a bar, stop cancels arming and full takes n
     e.stop();
     e.timeline.apply(song);
     CHECK_FALSE(e.record());
+}
+
+TEST_CASE("a shorter take after a full take never exposes older scenes") {
+    Engine e;
+    e.prepare(8000);
+    REQUIRE(e.record());
+    for (int n = 0; n <= Song::capacity; ++n) {
+        e.selectSlot(0, n % 4);
+        e.render(nullptr, 0, 1000);
+    }
+    CHECK(e.take.complete());
+    REQUIRE(e.take.read().length == Song::capacity);
+    e.stop();
+    e.selectSlot(0, 2);
+    REQUIRE(e.record());
+    e.render(nullptr, 0, 1000);
+    e.selectSlot(0, 1);
+    e.render(nullptr, 0, 1000);
+    e.stop();
+    const auto shorter = e.take.read();
+    REQUIRE(shorter.length == 2);
+    CHECK(shorter.scenes[0].clips[0] == 2);
+    CHECK(shorter.scenes[1].clips[0] == 1);
+    CHECK(shorter.scenes[2] == Scene{});
+    CHECK_FALSE(e.take.complete());
 }
 
 TEST_CASE("mutation is repeatable and leaves protected steps and hidden pages intact") {

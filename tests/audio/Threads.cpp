@@ -77,16 +77,14 @@ int main() {
     engine.setGain(-22);
     {
         Song song;
-        song.length = 4;
-        for (int scene = 0; scene < 4; ++scene)
-            for (int part = 0; part < 4; ++part)
-                song.scenes[scene].clips[part] = (scene * 4 + part) % (Pattern::slots + 1);
-        for (int scene = 0; scene < 4; ++scene)
-            for (int part = 0; part < 4; ++part)
-                if (song.scenes[scene].clips[part] == Pattern::slots)
-                    song.scenes[scene].clips[part] = Scene::rest;
-        for (int scene = 0; scene < 4; ++scene) {
-            song.scenes[scene].duration = scene + 1;
+        song.enabled = true;
+        song.length = Song::capacity;
+        for (int scene = 0; scene < Song::capacity; ++scene) {
+            for (int part = 0; part < 4; ++part) {
+                const int value = (scene * 4 + part) % (Pattern::slots + 1);
+                song.scenes[scene].clips[part] = value == Pattern::slots ? Scene::rest : value;
+            }
+            song.scenes[scene].duration = scene % 9 + 1;
             song.scenes[scene].carry = scene % 2 == 0;
         }
         engine.timeline.apply(song);
@@ -301,8 +299,8 @@ int main() {
             if (iteration % 17 == 0) {
                 auto song = engine.timeline.read();
                 song.enabled = ((iteration / 17) % 2) == 0;
-                song.length = 4;
-                for (int scene = 0; scene < 4; ++scene) {
+                song.length = 1 + int(next(rng) % Song::capacity);
+                for (int scene = 0; scene < Song::capacity; ++scene) {
                     song.scenes[scene].bars = 1 + scene % 3;
                     song.scenes[scene].duration = scene % 2 ? 1 + int(next(rng) % 23) : 0;
                     song.scenes[scene].carry = (next(rng) & 1u) != 0;

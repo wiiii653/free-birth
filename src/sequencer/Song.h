@@ -39,7 +39,7 @@ struct Scene {
 };
 
 struct Song {
-    static constexpr int capacity = 16;
+    static constexpr int capacity = 64;
     std::array<Scene, capacity> scenes{};
     int length = 4;
     bool enabled = false;
