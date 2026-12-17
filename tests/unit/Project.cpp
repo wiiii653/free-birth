@@ -1575,3 +1575,20 @@ TEST_CASE("older schema fixtures ignore later fields and reject their own malfor
     doc["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
     loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
 }
+
+TEST_CASE("sample display names never choose paths outside the project folder") {
+    Folder folder;
+    const auto nested = folder.dir / "nested";
+    REQUIRE(fs::create_directory(nested));
+    auto project = defaultProject();
+    project.samples[0][0] = drums::Sample::create("Original.wav", 8000, {0.5f, -0.5f});
+    project.samples[0][0].name = "../outside.wav";
+    const auto id = project.samples[0][0].id;
+    const auto file = nested / "names.fbproj";
+    project.save(file);
+    CHECK(fs::is_regular_file(nested / "FreeBirth Samples" / drums::Sample::filename(id)));
+    CHECK_FALSE(fs::exists(folder.dir / "outside.wav"));
+    const auto loaded = Project::load(file);
+    CHECK(loaded == project);
+    CHECK(loaded.samples[0][0].audio);
+}

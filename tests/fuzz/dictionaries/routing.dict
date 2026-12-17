@@ -1,0 +1,9 @@
+# JSON keys and literals for MIDI routing preset libraries.
+"version"
+"presets"
+"name"
+"channels"
+"tracks"
+"offsetMs"
+"true"
+"false"
