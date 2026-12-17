@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Replace the project loader's overlapping schema flags with stepwise schema 1→8 migrations and add golden project fixtures from releases 0.3.0 through 1.1.0-beta.1, covering schemas 1–8 and 1.0.0-rc.1. Loading, saved bytes and existing malformed-file messages stay unchanged. See [ADR 029](docs/ADR/029-schema-migrations.md).
+- Add continuous fuzzing for project, kit, WAV, MIDI and routing files, with committed malformed-file cases replayed in the normal tests. No saved format, accepted file or audio output changed; see [ADR 030](docs/ADR/030-fuzzing.md).
 
 ## 1.1.0-beta.1 · Groove depth (unpublished test version)
 

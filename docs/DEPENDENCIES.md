@@ -16,6 +16,8 @@ CI uses [actions/checkout 6.0.2](https://github.com/actions/checkout/blob/v6.0.2
 
 Release CI uses [actions/upload-artifact 6.0.0](https://github.com/actions/upload-artifact/blob/v6.0.0/LICENSE), MIT, pinned to b7c566a772e6b6bfb58ed0dc250532a479d7789f. Preserve its license with copies of the action. It runs only in CI. Desktop archives include the original source, upstream JUCE, JSON and doctest sources with their notices, and the [AGPLv3 text](../LICENSE-AGPL). The license gate uses [actions/download-artifact 7.0.0](https://github.com/actions/download-artifact/blob/v7.0.0/LICENSE), MIT, pinned to 37930b1c2abaa49bbe596cd826c3c89aef350131, in CI only.
 
+Fuzzing (`FREEBIRTH_FUZZ`) is a test-only tool built with the host or CI Clang toolchain and its compiler-rt libraries (libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer); local coverage reporting also uses the matching LLVM profiler and coverage tools. They are not distributed, not linked into the desktop app, not copied into archives and are not a runtime dependency. The Ubuntu CI job installs Clang and `libclang-rt-<version>-dev` from apt, and the fuzz job uploads only its own crash artifacts. See [ADR 030](ADR/030-fuzzing.md).
+
 ## 1.1 license audit
 
 The desktop app compiles 11 JUCE modules. Dependency files of the Linux build list every compiled file. Outside JUCE's own code they come from five bundled libraries: jpeglib, pnglib, zlib, HarfBuzz and SheenBidi. A text search of the same modules found no other license in the files for Windows and macOS. FLAC, Ogg Vorbis, plug-in hosting (VST, VST3, AU, LV2, ARA), ASIO, JACK, the web browser and curl are switched off. No proprietary SDK is compiled.

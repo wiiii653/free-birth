@@ -20,6 +20,12 @@ M4 tests six onset offsets on the rational swing grid at 8, 44.1, 48 and 96 kHz,
 
 `FREEBIRTH_WERROR=ON` adds `-Werror` to `-Wall -Wextra -Wshadow` on GCC/Clang for engine, test and app translation units. It is off by default locally. `-Wconversion` is not enabled and MSVC `/W4` is not enabled in CMake until a Windows CI run can verify it.
 
+## Fuzzing
+
+`-DFREEBIRTH_FUZZ=ON` builds five Clang libFuzzer targets under [tests/fuzz](../tests/fuzz) for project, kit, WAV, MIDI and MIDI routing files. It requires `-DBUILD_APP=OFF -DBUILD_TESTING=OFF`, forces `FREEBIRTH_SANITIZE=address,undefined` with `-fno-sanitize-recover=all` and instruments `engine` with `-fsanitize=fuzzer-no-link`. The normal build and desktop app are unaffected when the option is off. The CI `fuzz` job on ubuntu-24.04 builds with Clang and `FREEBIRTH_WERROR=ON`, runs `tests/fuzz/run.sh build-fuzz 120` (five targets, `-timeout=10 -rss_limit_mb=2048`, per-target `-max_len` and JSON dictionaries) and uploads crash artifacts on failure.
+
+The ordinary `engine_tests` target compiles the same harness functions without libFuzzer and replays every committed corpus file, the golden `.fbproj`/`.expected` fixtures and the fixture sample WAVs in a single bounded test case. The project property renders short blocks for one eighth of accepted inputs; kit save/load runs only when no assigned sample is missing; MIDI cases export and re-import one track; routing cases preview against the library, an empty library and conflicting names. Temporary directories are private per process, prefer `/dev/shm` on Linux and are removed at exit. See [ADR 030](ADR/030-fuzzing.md) for properties, the JSON custom mutator, reproduction steps, limits and the committed corpus.
+
 ## Optional Linux integration test
 
 Requires an X11 build, Xvfb, xauth, evilwm, xdotool, a C compiler and X11 headers, Python 3 with tkinter, ALSA Pulse plugin and a local PulseAudio-compatible server with pactl, parec and null sink support. Run with normal UI scaling. A temporary virtual sink is created and removed. The app reads only the generated ALSA configuration and the isolated sink is verified before Play, so the script does not touch a real audio device. Run on a test desktop with no competing routing changes.
