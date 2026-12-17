@@ -32,6 +32,7 @@ private:
     juce::Slider nudge, amount;
     std::array<juce::TextButton, 16> steps;
     juce::TextButton prev{"<"}, next{">"};
+    juce::Label otherPages;
     bool recording = false;
     unsigned variation = 0;
     juce::Label report;

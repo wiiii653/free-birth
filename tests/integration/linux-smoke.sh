@@ -868,6 +868,34 @@ PY
 wait_app
 pid=
 
+launch
+# Change the pattern page, edit page 2 and put that pattern in a song scene.
+xdotool windowfocus "$win" key period
+sleep .35
+click 1045 225 # A2 on pattern page 2.
+sleep .3
+click 139 475 # Enable step 01 in A2.
+sleep .3
+xdotool windowfocus "$win" key t
+sleep .4
+click 123 280 # First scene, Acid A: other page moves to A2.
+sleep .35
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/pages.fbproj"
+python3 - "$tmp/pages.fbproj" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d['schemaVersion']==8, d['schemaVersion']
+a=d['patterns'][0]
+assert len(a['banks'])==16 and a['selected']==4
+assert a['banks'][4] is not None and a['banks'][4]['lanes'][0][0][3]
+assert d['song']['scenes'][0]['clips'][0]==4
+print('Pattern page 2 edit, song scene and schema 8 save passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

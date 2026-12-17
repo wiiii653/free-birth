@@ -69,8 +69,11 @@ private:
     void pollWorkspace();
     void syncWorkspace();
     void syncPages();
+    void syncPatternPage();
+    void changePatternPage(int);
     void selectPage(int);
     int page() { return isKit() ? grid().page() : selected / Clock::steps; }
+    int patternPage = 0;
     void copyBank();
     void pasteBank(bool duplicate);
     void confirmDiscard(std::function<void()>);
@@ -84,6 +87,8 @@ private:
     juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
     juce::ComboBox rate, depth, bars, patches;
     std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
+    juce::TextButton patternPrev{"<"}, patternNext{">"};
+    juce::Label patternPageLabel;
     std::array<juce::Slider, 4> channelGain, pan;
     std::array<float, 4> peaks{};
     Bank clipboard;

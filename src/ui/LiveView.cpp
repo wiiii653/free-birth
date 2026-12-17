@@ -6,7 +6,6 @@ namespace {
 const Colour mint{0xff63ebc1}, amber{0xffffb24f}, violet{0xffb7a4ff}, graphite{0xff202328},
              dim{0xffbac4cd}, bright{0xfff0f3f5}, rim{0xff414853}, ink{0xff101316}, red{0xffff8279};
 const char* tracks[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
-String bank(int i) { return String::charToString('A' + i); }
 }
 
 void Panel::showLive(bool visible) {
@@ -64,7 +63,9 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         names[i].onClick = [this, i] { panel.selectTrack(i, true); sync(); };
         for (int j = 0; j < 4; ++j) {
             auto& pad = pads[i][j];
-            button(pad, {126 + j * 153, y, 146, 46}, color, bank(j), String(tracks[i]) + " launch bank " + bank(j));
+            const auto initial = String(Pattern::label(j));
+            button(pad, {126 + j * 153, y, 146, 46}, color, initial,
+                   String(tracks[i]) + " launch pattern " + initial);
             pad.onClick = [this, i, j] { launch(i, j); };
         }
         combo(rates[i], {746, y + 4, 154, 38}, String(tracks[i]) + " step resolution",
@@ -108,10 +109,17 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         button(steps[i], {63 + 50 * i, 425, 47, 42}, mint, "", "Select step");
         steps[i].onClick = [this, i] { move(i - selected() % 16); };
     }
-    button(prev, {16, 425, 42, 42}, mint, "<", "Previous page");
-    button(next, {866, 425, 38, 42}, mint, ">", "Next page");
+    button(prev, {16, 425, 42, 42}, mint, "<", "Previous 16 steps");
+    button(next, {866, 425, 38, 42}, mint, ">", "Next 16 steps");
     prev.onClick = [this] { move(-16); };
     next.onClick = [this] { move(16); };
+    addAndMakeVisible(otherPages);
+    otherPages.setBounds(18, 468, 884, 19);
+    otherPages.setFont(FontOptions(13.f, Font::bold));
+    otherPages.setColour(Label::textColourId, dim);
+    otherPages.setJustificationType(Justification::centredLeft);
+    otherPages.setName("Pattern page and other pattern page status");
+    otherPages.setTitle("Pattern page and other pattern page status");
 }
 
 int LiveView::selected() const {
@@ -170,9 +178,16 @@ void LiveView::launch(int track, int slot) {
 }
 
 bool LiveView::shortcut(const KeyPress& key) {
+    if (key.isKeyCode(',') || key.isKeyCode('.')) {
+        panel.changePatternPage(key.isKeyCode(',') ? -1 : 1);
+        sync();
+        poll();
+        return true;
+    }
     const auto code = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
     if (code >= '1' && code <= '4') panel.selectTrack(code - '1', true);
-    else if (code >= 'A' && code <= 'D') launch(panel.track, code - 'A');
+    else if (code >= 'A' && code <= 'D')
+        launch(panel.track, panel.patternPage * Pattern::pageSize + int(code - 'A'));
     else if (code == '[' || code == ']') move(code == '[' ? -1 : 1);
     else if (panel.isKit() && (code == KeyPress::upKey || code == KeyPress::downKey))
         panel.grid().moveRow(code == KeyPress::upKey ? -1 : 1);
@@ -224,27 +239,53 @@ void LiveView::poll() {
         const auto take = engine.take.read();
         status = take.length ? "REC    " + String(take.length) + " / 16 scenes    " + String(take.steps()) + " steps" : "Armed   /   Waiting for bar";
     }
+    const int base = panel.patternPage * Pattern::pageSize;
+    String offPage;
     for (int i = 0; i < 4; ++i) {
         const auto& track = engine.tracks[i];
         const int playing = running ? track.sounding.load() : track.selected();
+        const int queuedSlot = track.selected();
         for (int j = 0; j < 4; ++j) {
             auto& pad = pads[i][j];
-            const bool live = playing == j;
-            const bool queued = !song && !live && track.selected() == j;
-            const auto text = bank(j) + (queued ? "   NEXT" : live ? running ? "   LIVE" : "   READY" : "");
+            const int slot = base + j;
+            const bool live = playing == slot;
+            const bool queued = !song && !live && queuedSlot == slot;
+            const auto patternName = String(Pattern::label(slot));
+            const auto text = patternName + (queued ? "   NEXT" : live ? running ? "   LIVE" : "   READY" : "");
             if (pad.getButtonText() != text) {
                 pad.setButtonText(text);
-                pad.setTitle(String(tracks[i]) + " bank " + text);
+                pad.setTitle(String(tracks[i]) + " pattern " + text);
+                pad.setName(String(tracks[i]) + " pattern " + patternName);
+                pad.setTooltip(String(tracks[i]) + " pattern " + patternName + ". Launch A to D use the visible pattern page.");
                 pad.setColour(TextButton::buttonColourId, queued ? Colour(0xff82531f) : Colour(0xff353942));
             }
             pad.setToggleState(live, dontSendNotification);
             pad.setEnabled(!song);
         }
+        String state;
+        if (playing != Scene::rest && playing / Pattern::pageSize != panel.patternPage)
+            state = String(running ? "live " : "selected ") + String(Pattern::label(playing));
+        if (!song && running && queuedSlot != playing && queuedSlot != Scene::rest
+            && queuedSlot / Pattern::pageSize != panel.patternPage) {
+            if (state.isNotEmpty()) state += ", ";
+            state += "next " + String(Pattern::label(queuedSlot));
+        }
+        if (state.isNotEmpty()) {
+            if (offPage.isNotEmpty()) offPage += "   ";
+            offPage += String(tracks[i]) + " " + state;
+        }
         rates[i].setEnabled(!recording);
     }
+    String pageText = "Pattern page " + String(panel.patternPage + 1) + " of " + String(Pattern::pages);
+    if (offPage.isNotEmpty()) pageText += "   /   Other pattern pages: " + offPage;
+    else pageText += "   /   Comma and full stop change pattern page";
+    if (otherPages.getText() != pageText) {
+        otherPages.setText(pageText, dontSendNotification);
+        otherPages.setColour(Label::textColourId, offPage.isNotEmpty() ? amber : dim);
+    }
     const int pos = running ? engine.cycle.load() : -1;
-    const auto text = status.isNotEmpty() ? status : song ? String("Switch to Pattern to launch banks")
-        : !running ? String("Choose banks, then press Play") : "Bar " + String(1 + pos / 16)
+    const auto text = status.isNotEmpty() ? status : song ? String("Switch to Pattern to launch patterns")
+        : !running ? String("Choose patterns, then press Play") : "Bar " + String(1 + pos / 16)
           + " of 4     /     Step " + String(pos % 16 + 1);
     if (text != report.getText()) {
         report.setColour(Label::textColourId, recording ? red : bright);
