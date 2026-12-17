@@ -6,13 +6,11 @@ Mark each line **pass**, **fail** or **skipped**. For a failure, note what you d
 
 ## Get ready
 
-- [ ] In a browser, open the [builds on main](https://github.com/wiiii653/free-birth/actions/workflows/build.yml?query=branch%3Amain). Sign in to GitHub, open the newest green run and scroll to **Artifacts**.
-- [ ] On each test computer, download its artifact with the browser: `FreeBirth-windows-2022`, `FreeBirth-macos-15` or `FreeBirth-ubuntu-24.04`. Copying it from a USB stick or network share can skip the security warnings you want to see.
-- [ ] Extract twice. The artifact is a ZIP that contains the real archive.
-- [ ] Copy the rebuilt demo pack to each computer and extract the whole folder.
+- [ ] On each test computer, open the [1.1.0-beta.1 release](https://github.com/wiiii653/free-birth/releases/tag/1.1.0-beta.1) in a browser and download the archive for that system, its `.sig` file and the demo pack. Copying them from a USB stick or network share can skip the security warnings you want to see.
+- [ ] [Verify the signature](../packaging/README.md) and extract the whole archive and the whole demo pack.
 - [ ] Write down the commit from `BUILD.txt`.
 
-These test builds have no detached signature. Use them only from this repository's own Actions page.
+Builds from the Actions page are newer but have no detached signature. Use them only from this repository's own page.
 
 ## 1. Listen
 

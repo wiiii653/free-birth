@@ -61,7 +61,7 @@ Saved setups survive a restart. Choose one manually when you need it. The [local
 
 ## Move presets between computers
 
-1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](../examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/free-birth/releases/download/1.0.0-rc.1/FreeBirth-1.0.0-rc.1-DemoPack.zip).
+1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](../examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/free-birth/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip).
 2. On the receiving computer, press **T** while stopped, then choose **Routing presets → Import**. Pick a file. Compare each incoming setup with your current routing. Matching copies are skipped. Conflicting names get a number.
 3. Check the setups you want. **Previous** and **Next** preserve your choices. **Select all** and **Clear all** affect every page. When all the new setups fit, they start checked. If there are too few slots, they start unchecked.
 4. Choose **Add** to save the checked setups in file order. **Cancel** leaves your library untouched. Select a saved setup and click **Recall** to use it. If needed, choose your MIDI destination separately.

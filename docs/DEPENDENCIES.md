@@ -24,6 +24,8 @@ Single files carry their own notice, which the library license does not repeat: 
 
 FreeBirth opens no network connection and offers no remote access, so no user interacts with it over a network in the sense of AGPLv3 section 13. JUCE contains socket and URL classes that FreeBirth does not use. Adding a network feature requires a new review of that section.
 
+On 2026-12-17 the owner withdrew the desktop archives of 0.2.0, 0.3.0, 0.4.0 and 0.5.0 from GitHub, because they did not contain the third-party `notices` folder or `MANIFEST.json`. Their Git tags and source history remain. 0.1.0 never had a desktop archive. 1.1.0-beta.1 is the first published version that passed the license gate.
+
 `packaging/license_gate.py` pins a digest of every file in the three upstream source trees, calculated from the archives whose SHA-256 values are in CMakeLists.txt. After a dependency update the gate fails until its licenses and notices are reviewed again.
 
 ## 0.6 desktop audit
