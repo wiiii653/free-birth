@@ -27,7 +27,7 @@ Not checked: physical audio, Windows and macOS interactive runs, screen readers,
 ### High: release and regression risk
 
 1. **The macOS fix is not in the normal packaging path.** `packaging/desktop.py` does not sign the app. The ad-hoc seal is only in the manual `macos-community.yml` workflow. The next release will bring back the "damaged" warning unless someone remembers to run it. `build.yml` also never launches the macOS app.
-2. **Name and trademark exposure.** "FreeBirth", the former `.rbnext` extension and the brief's "REBIRTH 338" heritage all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
+2. **Name and trademark exposure.** "FreeBirth", the former `.rbnext` extension and the codename in the original brief all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
 3. **CI is weaker than local verification.** The status file reports Debug, ASan and UBSan passes, but CI runs Release only. CI has no ThreadSanitizer, no enforced warnings and no Linux Xvfb smoke test. The UI is 6,070 lines (35% of `src/`) and has no automated test in CI.
 4. **macOS is Apple Silicon only.** Intel Macs get no build.
 
@@ -99,11 +99,11 @@ Phase C is developed on `develop/1.2`. Each slice is its own pull request into t
 | ID | Change | Acceptance |
 | --- | --- | --- |
 | C1 **done** | Golden fixtures for schemas 1–8 and stepwise migrations: each step upgrades one version, then one decoder reads the current form. | Every fixture loads to the same project and saves the same bytes as before the change. Malformed and unknown-version files still fail with their current messages. |
-| C2 | Fuzz harnesses for project, kit, WAV, MIDI and routing files, built with clang/libFuzzer. CI runs each for a bounded time; crash cases join the corpus and the normal tests. | Each target runs clean for its time limit under ASan and UBSan. |
+| C2 **done** | Fuzz harnesses for project, kit, WAV, MIDI and routing files, built with clang/libFuzzer. CI runs each for a bounded time; crash cases join the corpus and the normal tests. Implemented on `improve/c2-fuzzing`; see [ADR 030](ADR/030-fuzzing.md). | Five targets run clean under ASan and UBSan for their bounded time, with the corpus replayed by `engine_tests`. |
 | C3 | One worker per MIDI output, so a stalled driver cannot block the other port or shutdown. | A stalled-port test passes: the other port keeps its timing, Panic still works and the app closes in bounded time. |
 | C4 | Publish multi-step edits (paste, clear, mutate, undo) as whole patterns. | A concurrent test proves that a block never mixes old and new steps. Unedited projects render identically. |
 
-Status: C1 is merged into `develop/1.2` in [PR #16](https://github.com/wiiii653/free-birth/pull/16), verified by all seven jobs of [run 50057887037](https://github.com/wiiii653/free-birth/actions/runs/50057887037), with real-release golden fixtures for schemas 1–8 and 1.0.0-rc.1, stepwise schema 1→8 migrations and one schema 8 decoder; loading, saved bytes and malformed-file messages were verified unchanged, and load timing stayed within budget. See [ADR 029](ADR/029-schema-migrations.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
+Status: C1 is merged into `develop/1.2` in [PR #16](https://github.com/wiiii653/free-birth/pull/16), verified by all seven jobs of [run 50057887037](https://github.com/wiiii653/free-birth/actions/runs/50057887037), with real-release golden fixtures for schemas 1–8 and 1.0.0-rc.1, stepwise schema 1→8 migrations and one schema 8 decoder; loading, saved bytes and malformed-file messages were verified unchanged, and load timing stayed within budget. See [ADR 029](ADR/029-schema-migrations.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). C2 is implemented on `improve/c2-fuzzing` with Clang libFuzzer targets for project, kit, WAV, MIDI and routing files, a structure-aware JSON mutator, schema-isolated project runs for schemas 1–8, a 57,138-byte committed seed corpus reusing the golden fixtures, normal-test corpus replay, a bounded-time CI job and [ADR 030](ADR/030-fuzzing.md). Each target ran for 30 minutes locally under ASan and UBSan with `_GLIBCXX_ASSERTIONS` and no crash, timeout, OOM, leak or failed property; see [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). No production-code bug was found, so no fix was needed on `main`.
 
 Exit evidence: fuzzing runs clean for the stated time per target. A test proves an edit is never torn. A stalled-port test passes.
 
@@ -121,4 +121,4 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md), and continue Phase C with C2.
+Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md), and continue Phase C with C3.

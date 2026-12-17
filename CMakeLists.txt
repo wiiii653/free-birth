@@ -11,12 +11,24 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 option(FREEBIRTH_WERROR "Treat warnings as errors in first-party code" OFF)
+option(FREEBIRTH_FUZZ "Build Clang libFuzzer targets under tests/fuzz" OFF)
 set(FREEBIRTH_SANITIZE "" CACHE STRING
     "Comma-separated sanitizers for first-party code (for example address,undefined or thread)")
 
 # Warning flags are GCC/Clang only for now; MSVC /W4 has not been verified in
 # Windows CI. -Wconversion stays off. Sanitizer options apply to first-party
 # sources and test processes, not to JUCE, doctest or json.
+
+if(FREEBIRTH_FUZZ)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "FREEBIRTH_FUZZ requires Clang (libFuzzer).")
+    endif()
+    if(FREEBIRTH_SANITIZE AND NOT FREEBIRTH_SANITIZE STREQUAL "address,undefined")
+        message(FATAL_ERROR "FREEBIRTH_FUZZ requires FREEBIRTH_SANITIZE=address,undefined.")
+    endif()
+    set(FREEBIRTH_SANITIZE "address,undefined" CACHE STRING
+        "Comma-separated sanitizers for first-party code (for example address,undefined or thread)" FORCE)
+endif()
 
 if(FREEBIRTH_SANITIZE)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -71,19 +83,67 @@ function(freebirth_test_environment test)
 endfunction()
 
 include(CTest)
+if(FREEBIRTH_FUZZ AND BUILD_TESTING)
+    message(FATAL_ERROR "FREEBIRTH_FUZZ builds only the fuzz targets; configure with -DBUILD_TESTING=OFF.")
+endif()
 include(FetchContent)
 add_library(engine src/audio/Engine.cpp src/transport/Clock.cpp src/instruments/acid/Acid.cpp src/instruments/drums/Drums.cpp src/instruments/drums/Sample.cpp)
 target_sources(engine PRIVATE src/midi/Presets.cpp src/midi/Output.cpp src/midi/Player.cpp src/midi/SequenceFile.cpp src/effects/Rack.cpp src/effects/Sends.cpp src/effects/Bus.cpp src/project/Project.cpp src/project/Migrate.cpp src/project/AtomicFile.cpp src/export/Wave.cpp)
 target_include_directories(engine PUBLIC src)
 target_compile_definitions(engine PUBLIC FREEBIRTH_VERSION="${FREEBIRTH_RELEASE_VERSION}")
 freebirth_target_defaults(engine)
+if(FREEBIRTH_FUZZ)
+    target_compile_options(engine PRIVATE -fsanitize=fuzzer-no-link)
+    target_compile_definitions(engine PRIVATE _GLIBCXX_ASSERTIONS)
+endif()
 FetchContent_Declare(json SOURCE_SUBDIR single_include
     URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.11.3
     URL_HASH SHA256=0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406)
 FetchContent_MakeAvailable(json)
 target_include_directories(engine SYSTEM PRIVATE ${json_SOURCE_DIR}/single_include)
+file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects" FREEBIRTH_FIXTURE_DIR)
+file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus" FREEBIRTH_FUZZ_CORPUS_DIR)
+set(FREEBIRTH_FUZZ_MAX_LEN_PROJECT 524288 CACHE STRING "Max input size for fuzz_project")
+set(FREEBIRTH_FUZZ_MAX_LEN_KIT 65536 CACHE STRING "Max input size for fuzz_kit")
+set(FREEBIRTH_FUZZ_MAX_LEN_WAV 131072 CACHE STRING "Max input size for fuzz_wav")
+set(FREEBIRTH_FUZZ_MAX_LEN_MIDI 131072 CACHE STRING "Max input size for fuzz_midi")
+set(FREEBIRTH_FUZZ_MAX_LEN_ROUTING 32768 CACHE STRING "Max input size for fuzz_routing")
+function(freebirth_check_fuzz_seed target limit path)
+    if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
+        return()
+    endif()
+    file(SIZE "${path}" _freebirth_seed_size)
+    if(_freebirth_seed_size GREATER ${limit})
+        string(TOUPPER "${target}" _freebirth_target_upper)
+        message(FATAL_ERROR
+            "Committed fuzz seed ${path} is ${_freebirth_seed_size} bytes, larger than "
+            "-max_len=${limit} for ${target}; libFuzzer would truncate it. "
+            "Raise FREEBIRTH_FUZZ_MAX_LEN_${_freebirth_target_upper} in CMake and tests/fuzz/run.sh.")
+    endif()
+endfunction()
+function(freebirth_check_fuzz_globs target limit)
+    file(GLOB _freebirth_seeds LIST_DIRECTORIES false ${ARGN})
+    foreach(_freebirth_seed IN LISTS _freebirth_seeds)
+        freebirth_check_fuzz_seed("${target}" "${limit}" "${_freebirth_seed}")
+    endforeach()
+endfunction()
+freebirth_check_fuzz_globs(project ${FREEBIRTH_FUZZ_MAX_LEN_PROJECT}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/project/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects/*.fbproj")
+freebirth_check_fuzz_globs(kit ${FREEBIRTH_FUZZ_MAX_LEN_KIT}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/kit/*")
+freebirth_check_fuzz_globs(wav ${FREEBIRTH_FUZZ_MAX_LEN_WAV}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/wav/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects/FreeBirth Samples/*.wav")
+freebirth_check_fuzz_globs(midi ${FREEBIRTH_FUZZ_MAX_LEN_MIDI}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/midi/*")
+freebirth_check_fuzz_globs(routing ${FREEBIRTH_FUZZ_MAX_LEN_ROUTING}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/routing/*")
 
 option(BUILD_APP "Build the JUCE desktop application" ON)
+if(FREEBIRTH_FUZZ AND BUILD_APP)
+    message(FATAL_ERROR "FREEBIRTH_FUZZ builds only the fuzz targets; configure with -DBUILD_APP=OFF.")
+endif()
 if(BUILD_APP)
     FetchContent_Declare(JUCE
         URL https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.6
@@ -99,6 +159,22 @@ if(BUILD_APP)
     freebirth_target_defaults(FreeBirth ${FREEBIRTH_APP_SOURCES})
 endif()
 
+if(FREEBIRTH_FUZZ)
+    foreach(_name project kit wav midi routing)
+        add_executable(fuzz_${_name} tests/fuzz/fuzz_${_name}.cpp)
+        target_link_libraries(fuzz_${_name} PRIVATE engine)
+        target_include_directories(fuzz_${_name} SYSTEM PRIVATE ${json_SOURCE_DIR}/single_include)
+        target_compile_definitions(fuzz_${_name} PRIVATE FREEBIRTH_FUZZ=1 _GLIBCXX_ASSERTIONS)
+        target_compile_definitions(fuzz_${_name} PRIVATE FREEBIRTH_FIXTURE_DIR="${FREEBIRTH_FIXTURE_DIR}")
+        freebirth_target_defaults(fuzz_${_name})
+        target_compile_options(fuzz_${_name} PRIVATE -fsanitize=fuzzer)
+        target_link_options(fuzz_${_name} PRIVATE -fsanitize=fuzzer)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(fuzz_${_name} PRIVATE "-Wno-#warnings")
+        endif()
+    endforeach()
+endif()
+
 if(BUILD_TESTING)
     # Header only. Bypass upstream CMake 3.0 policies, removed in CMake 4.
     FetchContent_Declare(doctest
@@ -106,11 +182,12 @@ if(BUILD_TESTING)
         URL https://codeload.github.com/doctest/doctest/tar.gz/refs/tags/v2.4.11
         URL_HASH SHA256=632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186)
     FetchContent_MakeAvailable(doctest)
-    add_executable(engine_tests tests/main.cpp tests/unit/Loopback.cpp tests/unit/Presets.cpp tests/audio/Output.cpp tests/audio/Poly.cpp tests/unit/Roll.cpp tests/audio/Sampler.cpp tests/unit/Project.cpp tests/unit/Export.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/unit/Locks.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp tests/audio/Performance.cpp tests/audio/Locks.cpp tests/audio/Song.cpp tests/audio/Live.cpp tests/audio/Sound.cpp tests/audio/Playing.cpp tests/audio/Sends.cpp)
+    add_executable(engine_tests tests/main.cpp tests/unit/Loopback.cpp tests/unit/Presets.cpp tests/audio/Output.cpp tests/audio/Poly.cpp tests/unit/Roll.cpp tests/audio/Sampler.cpp tests/unit/Project.cpp tests/unit/Export.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/unit/Locks.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp tests/audio/Performance.cpp tests/audio/Locks.cpp tests/audio/Song.cpp tests/audio/Live.cpp tests/audio/Sound.cpp tests/audio/Playing.cpp tests/audio/Sends.cpp tests/fuzz/fuzz_project.cpp tests/fuzz/fuzz_kit.cpp tests/fuzz/fuzz_wav.cpp tests/fuzz/fuzz_midi.cpp tests/fuzz/fuzz_routing.cpp tests/fuzz/Replay.cpp)
     target_link_libraries(engine_tests PRIVATE engine)
     target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR} ${json_SOURCE_DIR}/single_include)
-    file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects" FREEBIRTH_FIXTURE_DIR)
     target_compile_definitions(engine_tests PRIVATE FREEBIRTH_FIXTURE_DIR="${FREEBIRTH_FIXTURE_DIR}")
+    target_compile_definitions(engine_tests PRIVATE FREEBIRTH_FUZZ_CORPUS_DIR="${FREEBIRTH_FUZZ_CORPUS_DIR}")
+    target_include_directories(engine_tests PRIVATE tests/fuzz)
     freebirth_target_defaults(engine_tests)
     if(MSVC)
         # Tests keep Engine locals on the heap; leave room for test frames too.
