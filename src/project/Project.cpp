@@ -1,5 +1,6 @@
 #include "Project.h"
 #include "AtomicFile.h"
+#include "Migrate.h"
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -435,109 +436,71 @@ std::string encode(const Project& p) {
     return out;
 }
 
-Project decode(const Json& j) {
-    const auto& numberVersion = j.at("schemaVersion");
-    const bool supported = numberVersion.is_number_unsigned()
-        ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 8
-        : numberVersion.is_number_integer() && numberVersion.get<int64_t>() >= 1 && numberVersion.get<int64_t>() <= 8;
-    check(supported, "Unsupported project version. Open this file with its original version of FreeBirth.");
-    const int schema = numberVersion.get<int>();
-    const bool pages = schema == 8;
-    const bool expanded = pages || schema == 7;
-    const bool sampler = expanded || schema == 6;
-    const bool sound = sampler || schema == 5;
-    const bool live = sound || schema == 4;
-    const bool legacy = schema == 1;
-    const auto& version = j.at("appVersion");
-    check(version.is_string() && !version.get_ref<const std::string&>().empty()
-          && version.get_ref<const std::string&>().size() <= 64, "Invalid application version.");
-    check(j.at("routing") == "stereo", "Unsupported routing.");
+Project decode(Json document) {
+    const Json migrated = migrateProject(std::move(document));
+    const Json& j = migrated;
     Project p;
-    const auto& refs = j.at("assetReferences");
-    if (sampler) {
-        check(expanded || !refs.empty(), "Sample project needs assignments.");
-        readReferences(refs, p.samples.data(), 2);
-    } else check(refs == Json::array(), "Unexpected assets in legacy project.");
+    readReferences(j.at("assetReferences"), p.samples.data(), 2);
     for (auto& patch : p.synths)
         for (int i = acid::sub; i < acid::count; ++i) patch[i] = acid::ranges[i].initial;
-    if (sound) {
-        const auto& bus = j.at("sound").at("bus");
-        arraySize(bus, fx::bus::count);
-        for (int i = 0; i < fx::bus::count; ++i) {
-            const auto& spec = fx::bus::specs[i];
-            p.effects.sound[i] = number(bus[i], spec.low, spec.high);
-        }
-        const auto& voices = j.at("sound").at("voices");
-        arraySize(voices, 2);
-        for (int i = 0; i < 2; ++i) {
-            arraySize(voices[i], acid::count - acid::sub);
-            for (int k = acid::sub; k < acid::count; ++k) {
-                const auto& spec = acid::ranges[k];
-                p.synths[i][k] = number(voices[i][k - acid::sub], spec.low, spec.high);
-            }
+    const auto& bus = j.at("sound").at("bus");
+    arraySize(bus, fx::bus::count);
+    for (int i = 0; i < fx::bus::count; ++i) {
+        const auto& spec = fx::bus::specs[i];
+        p.effects.sound[i] = number(bus[i], spec.low, spec.high);
+    }
+    const auto& voices = j.at("sound").at("voices");
+    arraySize(voices, 2);
+    for (int i = 0; i < 2; ++i) {
+        arraySize(voices[i], acid::count - acid::sub);
+        for (int k = acid::sub; k < acid::count; ++k) {
+            const auto& spec = acid::ranges[k];
+            p.synths[i][k] = number(voices[i][k - acid::sub], spec.low, spec.high);
         }
     }
-    if (live || schema == 3) {
-        const auto& song = j.at("song");
-        p.song.enabled = song.at("enabled").get<bool>();
-        const int sceneLimit = pages ? Song::capacity : 16;
-        p.song.length = number(song.at("length"), 1, sceneLimit);
-        const auto& storedScenes = song.at("scenes");
-        if (pages) {
-            check(storedScenes.is_array() && storedScenes.size() >= 16
-                  && storedScenes.size() <= size_t(Song::capacity),
-                  "Wrong number of tracks, patterns, rows or steps.");
-            check(p.song.length <= int(storedScenes.size()), "Invalid song length.");
-        } else arraySize(storedScenes, 16);
-        const int storedCount = int(storedScenes.size());
-        for (int i = 0; i < storedCount; ++i) {
-            auto& data = storedScenes[i];
-            auto& scene = p.song.scenes[i];
-            scene.bars = number(data.at("bars"), 1, 8);
-            if (live) {
-                scene.duration = number(data.at("steps"), 0, 128);
-                scene.carry = data.at("carry").get<bool>();
-            }
-            arraySize(data.at("clips"), 4);
-            for (int k = 0; k < 4; ++k) {
-                if (pages)
-                    scene.clips[k] = number(data.at("clips")[k], -1, Pattern::slots - 1);
-                else {
-                    const int clip = number(data.at("clips")[k], 0, 4);
-                    scene.clips[k] = clip == 4 ? Scene::rest : clip;
-                }
-            }
-        }
-        const auto& cc = j.at("midiCC");
-        arraySize(cc, midi::Mapping::targets);
-        std::set<int> used;
-        for (int i = 0; i < midi::Mapping::targets; ++i) {
-            const auto key = number(cc[i], -1, 2047);
-            check(key == -1 || used.insert(key).second, "Duplicate MIDI assignment.");
-            p.mapping.keys[i] = key;
-        }
+    const auto& song = j.at("song");
+    p.song.enabled = song.at("enabled").get<bool>();
+    p.song.length = number(song.at("length"), 1, Song::capacity);
+    const auto& storedScenes = song.at("scenes");
+    check(storedScenes.is_array() && storedScenes.size() >= 16
+          && storedScenes.size() <= size_t(Song::capacity),
+          "Wrong number of tracks, patterns, rows or steps.");
+    check(p.song.length <= int(storedScenes.size()), "Invalid song length.");
+    const int storedCount = int(storedScenes.size());
+    for (int i = 0; i < storedCount; ++i) {
+        const auto& data = storedScenes[i];
+        auto& scene = p.song.scenes[i];
+        scene.bars = number(data.at("bars"), 1, 8);
+        scene.duration = number(data.at("steps"), 0, 128);
+        scene.carry = data.at("carry").get<bool>();
+        arraySize(data.at("clips"), 4);
+        for (int k = 0; k < 4; ++k)
+            scene.clips[k] = number(data.at("clips")[k], -1, Pattern::slots - 1);
     }
-    if (legacy) {
-        check(j.at("effects") == Json::array() && j.at("automation") == Json::array(),
-              "Unexpected effect data in a version 1 file.");
-    } else {
-        p.swing = number(j.at("transport").at("swing"), 50, 75);
-        p.seed = number(j.at("transport").at("seed"), 1, 99999);
-        const auto& settings = j.at("effects");
-        const auto& lanes = j.at("automation");
-        p.effects.division = number(settings.at("division"), 1, 4);
-        p.effects.bypass = settings.at("bypass").get<bool>();
-        arraySize(settings.at("values"), fx::count);
-        arraySize(lanes, fx::count);
-        for (int i = 0; i < fx::count; ++i) {
-            const auto& range = fx::ranges[i];
-            p.effects.values[i] = number(settings.at("values")[i], range.low, range.high);
-            arraySize(lanes[i], Clock::steps);
-            for (int s = 0; s < Clock::steps; ++s) {
-                const int value = number(lanes[i][s], fx::manual, range.high);
-                check(value == fx::manual || value >= range.low, "Invalid automation point.");
-                p.effects.lanes[i][s] = value;
-            }
+    const auto& cc = j.at("midiCC");
+    arraySize(cc, midi::Mapping::targets);
+    std::set<int> used;
+    for (int i = 0; i < midi::Mapping::targets; ++i) {
+        const auto key = number(cc[i], -1, 2047);
+        check(key == -1 || used.insert(key).second, "Duplicate MIDI assignment.");
+        p.mapping.keys[i] = key;
+    }
+    p.swing = number(j.at("transport").at("swing"), 50, 75);
+    p.seed = number(j.at("transport").at("seed"), 1, 99999);
+    const auto& settings = j.at("effects");
+    const auto& lanes = j.at("automation");
+    p.effects.division = number(settings.at("division"), 1, 4);
+    p.effects.bypass = settings.at("bypass").get<bool>();
+    arraySize(settings.at("values"), fx::count);
+    arraySize(lanes, fx::count);
+    for (int i = 0; i < fx::count; ++i) {
+        const auto& range = fx::ranges[i];
+        p.effects.values[i] = number(settings.at("values")[i], range.low, range.high);
+        arraySize(lanes[i], Clock::steps);
+        for (int s = 0; s < Clock::steps; ++s) {
+            const int value = number(lanes[i][s], fx::manual, range.high);
+            check(value == fx::manual || value >= range.low, "Invalid automation point.");
+            p.effects.lanes[i][s] = value;
         }
     }
     const auto& mixer = j.at("mixer");
@@ -571,60 +534,50 @@ Project decode(const Json& j) {
         t.pan = number(m.at("pan"), -100, 100);
         t.mute = m.at("mute").get<bool>();
         t.solo = m.at("solo").get<bool>();
-        if (schema == 8) {
-            if (m.contains("delaySend")) t.delaySend = number(m.at("delaySend"), 0, 100);
-            if (m.contains("reverbSend")) t.reverbSend = number(m.at("reverbSend"), 0, 100);
-        }
+        if (m.contains("delaySend")) t.delaySend = number(m.at("delaySend"), 0, 100);
+        if (m.contains("reverbSend")) t.reverbSend = number(m.at("reverbSend"), 0, 100);
         const auto& pat = j.at("patterns")[i];
-        if (expanded) t.voicing = number(pat.at("voicing"),0,i < 2 ? Poly::solo : Poly::mono);
-        if (live) t.resolution = number(pat.at("resolution"), 0, 3);
-        const int count = pages ? Pattern::slots : Pattern::pageSize;
-        t.selected = number(pat.at("selected"), 0, count - 1);
+        t.voicing = number(pat.at("voicing"), 0, i < 2 ? Poly::solo : Poly::mono);
+        t.resolution = number(pat.at("resolution"), 0, 3);
+        t.selected = number(pat.at("selected"), 0, Pattern::slots - 1);
         const auto& banks = pat.at("banks");
-        arraySize(banks, count);
+        arraySize(banks, Pattern::slots);
         const int rows = t.voicing ? Poly::count : laneCounts[i];
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = t.banks[b];
-            if (b >= count || (pages && banks[b].is_null())) {
+            if (banks[b].is_null()) {
                 bank.length = 16;
                 bank.lanes.assign(rows, Pattern::Steps{});
                 continue;
             }
             check(banks[b].is_object(), "Invalid pattern entry.");
             bank.length = number(banks[b].at("length"), 1, Pattern::capacity);
-            const auto& lanes = banks[b].at("lanes");
-            arraySize(lanes, rows);
-            for (const auto& lane : lanes) {
+            const auto& laneRows = banks[b].at("lanes");
+            arraySize(laneRows, rows);
+            for (const auto& lane : laneRows) {
                 arraySize(lane, Pattern::capacity);
                 auto& row = bank.lanes.emplace_back();
                 int col = 0;
                 for (const auto& s : lane) {
-                    bool longStep = false;
-                    if (pages) {
-                        const size_t full = i < 2 ? 15 : 13;
-                        check(s.is_array() && (s.size() == 12 || s.size() == full),
-                              "Wrong number of tracks, patterns, rows or steps.");
-                        longStep = s.size() == full;
-                    } else arraySize(s, legacy ? 6 : live ? 12 : 10);
+                    const size_t full = i < 2 ? 15 : 13;
+                    check(s.is_array() && (s.size() == 12 || s.size() == full),
+                          "Wrong number of tracks, patterns, rows or steps.");
+                    const bool longStep = s.size() == full;
                     auto& step = row[col++];
                     step = {number(s[0], Pattern::minNote, Pattern::maxNote),
                             number(s[1], 1, 127), number(s[2], 1, 100),
                             s[3].get<bool>(), s[4].get<bool>(), s[5].get<bool>()};
-                    if (live) {
-                        step.shift = number(s[10], -12, 12);
-                        step.protect = s[11].get<bool>();
-                    }
-                    if (!legacy) {
-                        step.probability = number(s[6], 0, 100);
-                        step.ratchets = number(s[7], 1, 4);
-                        step.lockA = number(s[8], -1, 100);
-                        step.lockB = number(s[9], -1, 100);
-                        if (longStep) {
-                            step.lockC = number(s[12], -1, 100);
-                            if (i < 2) {
-                                step.lockD = number(s[13], -1, 100);
-                                step.lockE = number(s[14], -1, 100);
-                            }
+                    step.shift = number(s[10], -12, 12);
+                    step.protect = s[11].get<bool>();
+                    step.probability = number(s[6], 0, 100);
+                    step.ratchets = number(s[7], 1, 4);
+                    step.lockA = number(s[8], -1, 100);
+                    step.lockB = number(s[9], -1, 100);
+                    if (longStep) {
+                        step.lockC = number(s[12], -1, 100);
+                        if (i < 2) {
+                            step.lockD = number(s[13], -1, 100);
+                            step.lockE = number(s[14], -1, 100);
                         }
                     }
                 }
