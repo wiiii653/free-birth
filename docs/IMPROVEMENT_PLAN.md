@@ -27,7 +27,7 @@ Not checked: physical audio, Windows and macOS interactive runs, screen readers,
 ### High: release and regression risk
 
 1. **The macOS fix is not in the normal packaging path.** `packaging/desktop.py` does not sign the app. The ad-hoc seal is only in the manual `macos-community.yml` workflow. The next release will bring back the "damaged" warning unless someone remembers to run it. `build.yml` also never launches the macOS app.
-2. **Name and trademark exposure.** "FreeBirth", the former `.rbnext` extension and the brief's "REBIRTH 338" heritage all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
+2. **Name and trademark exposure.** "FreeBirth", the former `.rbnext` extension and the codename in the original brief all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
 3. **CI is weaker than local verification.** The status file reports Debug, ASan and UBSan passes, but CI runs Release only. CI has no ThreadSanitizer, no enforced warnings and no Linux Xvfb smoke test. The UI is 6,070 lines (35% of `src/`) and has no automated test in CI.
 4. **macOS is Apple Silicon only.** Intel Macs get no build.
 

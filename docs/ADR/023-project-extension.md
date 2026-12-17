@@ -22,7 +22,7 @@ Recovery checkpoints move from `Recovery.rbnext` and `Recovery.rbnext.bak` to `F
 
 ### Alternatives considered
 
-- **Keep `.rbnext`**: avoids changing files, but keeps the third-party "ReBirth" association in every saved project.
+- **Keep `.rbnext`**: avoids changing files, but keeps the association with a third-party product name in every saved project.
 - **`.freebirth`**: descriptive, but long and unlike the existing short `.fbkit` and `.fbroutes` family.
 - **`.fbsong`**: clear enough, but says "song" even though a project stores patterns, sound, mixer, automation, routing mappings and optional sample assignments as well as a song.
 - **`.fbproj`**: short, consistent with `.fbkit` and `.fbroutes`, and clearly a project. Selected.
