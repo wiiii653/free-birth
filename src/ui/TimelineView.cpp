@@ -501,7 +501,8 @@ void TimelineView::updateRouting() {
     showRouting();
     if (output.connected() && !output.route(selection,routing)) {
         disconnectOutput();
-        panel.showError("MIDI outputs closed. Stop and reconnect the devices.");
+        const auto problem = output.takeError();
+        panel.showError(problem.isNotEmpty() ? problem : "MIDI outputs closed. Stop and reconnect the devices.");
         return;
     }
     outputControls();
@@ -537,7 +538,8 @@ void TimelineView::connectOutput() {
     outPorts.setSelectedId(i+2,dontSendNotification);
     if (!output.open(outputs[i],selection,routing) || !output.available()) {
         disconnectOutput();
-        panel.showError("Cannot open the MIDI output. Check the connection and scan again.");
+        const auto problem = output.takeError();
+        panel.showError(problem.isNotEmpty() ? problem : "Cannot open the MIDI output. Check the connection and scan again.");
     }
     outputControls();
     repaint();
@@ -584,15 +586,21 @@ void TimelineView::handleIncomingMidiMessage(MidiInput*, const MidiMessage& msg)
 
 void TimelineView::poll() {
     if (output.connected()) {
-        const bool full = engine.midiOut.overloaded();
+        const int full = output.overloaded();
         const bool check = ++checkOutput >= 30;
         if (check) checkOutput = 0;
-        if (full || (check && !output.available())) {
+        if (full) {
+            const auto name = output.deviceName(unsigned(full-1));
             disconnectOutput();
-            panel.showError(full ? "MIDI output overloaded. Output closed. Select a port again after stopping."
-                                 : "MIDI output disconnected. Check the receiving device and scan again.");
+            panel.showError("MIDI output " + String(full) + " (" + name
+                            + ") overloaded. Output closed. Select a port again after stopping.");
+        } else if (check && !output.available()) {
+            disconnectOutput();
+            panel.showError("MIDI output disconnected. Check the receiving device and scan again.");
         }
     }
+    const auto problem = output.takeError();
+    if (problem.isNotEmpty()) panel.showError(problem);
     if (input && ++checkPort >= 30) {
         checkPort = 0;
         const auto id = input->getIdentifier();

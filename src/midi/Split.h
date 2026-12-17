@@ -15,7 +15,7 @@ struct Split {
 };
 
 // Immutable for one sender lifetime, including the final Stop and note-offs.
-// Only sequencer notes and real-time transport reach this worker (ADR 020).
+// Only sequencer notes and real-time transport reach a worker (ADR 020).
 class PortMap {
 public:
     PortMap() = default;
@@ -33,6 +33,9 @@ public:
         return (secondChannels & (1u << (m.status & 15))) ? 2u : 1u;
     }
     bool independent() const noexcept { return firstMs != secondMs; }
+    Output::Destination destination(int routingOffsetMs) const noexcept {
+        return {secondChannels,clock,independent() ? secondMs : routingOffsetMs};
+    }
     Output::Time secondDeadline(const Output::Event& e) const noexcept {
         // The producer already applied output 1's offset and floor. Undo only
         // its effective shift, using the actual first block, not the UI estimate.
@@ -46,52 +49,4 @@ private:
     unsigned secondChannels{}, clock{1};
     int firstMs{}, secondMs{};
 };
-
-// One worker, two independent cursors into the same SPSC ring. See ADR 021.
-// A delayed device never holds back the other device's earlier deadlines.
-class SplitSender {
-public:
-    explicit SplitSender(PortMap destinations) : map(destinations) {}
-
-    template<class Send> void pump(Output& output, Output::Time now, Send&& send) {
-        if (!map.independent()) {
-            ledgers[0].pump(output,now,[&](auto m) { send(map.destinations(m),m); });
-            return;
-        }
-        for (unsigned i = 0; i < 2; ++i) {
-            const unsigned target = 1u << i;
-            ledgers[i].pumpFrom(output,[&](auto m) { send(target,m); },[&](Output::Event& e) {
-                while (output.peek(ahead[i],e)) {
-                    if (e.generation == output.epoch() && (map.destinations(e.data) & target)) {
-                        if ((i ? map.secondDeadline(e) : e.micros) > now) return false;
-                        ++ahead[i];
-                        return true;
-                    }
-                    ++ahead[i]; // stale or for the other device
-                }
-                return false;
-            });
-        }
-        const unsigned done = std::min(ahead[0],ahead[1]);
-        if (done) {
-            output.retire(done);
-            for (auto& cursor : ahead) cursor -= done;
-        }
-        // A send to output 2 can overlap Stop after output 1's last check.
-        ledgers[0].check(output,[&](auto m) { send(1u,m); });
-    }
-
-    template<class Send> void flush(Send&& send) {
-        if (!map.independent()) {
-            ledgers[0].flush([&](auto m) { send(map.destinations(m),m); });
-            return;
-        }
-        for (unsigned i = 0; i < 2; ++i)
-            ledgers[i].flush([&](auto m) { send(1u << i,m); });
-    }
-private:
-    const PortMap map;
-    Sender ledgers[2];
-    unsigned ahead[2]{};
-};
-}
+} // namespace fb::midi

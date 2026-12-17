@@ -1,5 +1,6 @@
 #include "audio/Engine.h"
 #include "midi/Output.h"
+#include "midi/Ports.h"
 #include "midi/Split.h"
 #include "sequencer/PatternEditor.h"
 #include <algorithm>
@@ -8,13 +9,16 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <condition_variable>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
 namespace {
 using namespace fb;
+using namespace std::chrono_literals;
 using Timer = std::chrono::steady_clock;
 
 unsigned next(unsigned& state) noexcept {
@@ -45,6 +49,104 @@ Step randomStep(unsigned& state, bool drum, int index) {
     step.protect = next(state) % 10 == 0 && index % 2 == 0;
     return step;
 }
+}
+
+namespace {
+std::atomic<std::uint64_t> simulatedMicros{0};
+midi::Output::Time simulationClock() noexcept {
+    return simulatedMicros.load(std::memory_order_relaxed);
+}
+
+struct ThreadDeviceState {
+    std::atomic<int> sent{0}, notes{0}, clocks{0}, closes{0}, bad{0};
+    std::atomic<bool> slow{false};
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool blockNext{false}, entered{false}, released{false};
+
+    void setBlockOnNext() {
+        std::lock_guard lock(mutex);
+        blockNext = true;
+        entered = false;
+        released = false;
+    }
+    bool waitEntered() {
+        std::unique_lock lock(mutex);
+        return cv.wait_for(lock,std::chrono::seconds(2),[&] { return entered; });
+    }
+    void release() {
+        {
+            std::lock_guard lock(mutex);
+            released = true;
+        }
+        cv.notify_all();
+    }
+};
+
+struct ThreadDevice final : midi::OutputDevice {
+    explicit ThreadDevice(std::shared_ptr<ThreadDeviceState> deviceState) : shared(std::move(deviceState)) {}
+    ~ThreadDevice() override { shared->closes.fetch_add(1); }
+    void send(const midi::Output::Message& message) override {
+        bool shouldBlock = false;
+        {
+            std::unique_lock lock(shared->mutex);
+            if (shared->blockNext && !shared->entered) {
+                shouldBlock = true;
+                shared->entered = true;
+                shared->cv.notify_all();
+                shared->cv.wait(lock,[&] { return shared->released; });
+            }
+        }
+        if (shouldBlock) shared->blockNext = false;
+        const int index = shared->sent.fetch_add(1);
+        if (shared->slow.load() && index % 400 == 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        static_cast<void>(index);
+        if (message.status >= 0xf0) {
+            if (message.status != 0xfa && message.status != 0xf8 && message.status != 0xfc)
+                shared->bad.store(1);
+            if (message.status == 0xf8) shared->clocks.fetch_add(1);
+            return;
+        }
+        const int kind = message.status & 0xf0;
+        if ((kind != 0x80 && kind != 0x90) || message.status > 0x9f || message.velocity > 127)
+            shared->bad.store(1);
+        shared->notes.fetch_add(1);
+    }
+    std::shared_ptr<ThreadDeviceState> shared;
+};
+
+struct ThreadFactory final : midi::DeviceFactory {
+    struct Entry {
+        midi::DeviceInfo info;
+        std::shared_ptr<ThreadDeviceState> state;
+        bool online{true};
+    };
+    std::vector<Entry> devices;
+    ThreadFactory& add(const char* id, const char* name, bool slow = false) {
+        auto state = std::make_shared<ThreadDeviceState>();
+        state->slow.store(slow);
+        devices.push_back({{id,name},state,true});
+        return *this;
+    }
+    std::shared_ptr<ThreadDeviceState> state(const char* id) {
+        for (const auto& entry : devices)
+            if (entry.info.id == id) return entry.state;
+        return {};
+    }
+    std::vector<midi::DeviceInfo> available() override {
+        std::vector<midi::DeviceInfo> result;
+        for (const auto& entry : devices)
+            if (entry.online) result.push_back(entry.info);
+        return result;
+    }
+    std::unique_ptr<midi::OutputDevice> open(const midi::DeviceInfo& wanted) override {
+        for (const auto& entry : devices)
+            if (entry.online && entry.info == wanted)
+                return std::make_unique<ThreadDevice>(entry.state);
+        return {};
+    }
+};
 }
 
 int main() {
@@ -78,7 +180,17 @@ int main() {
     initial.assign(0, 16);
     initial.assign(2, 2);
     initial.setOffset(25);
-    engine.midiOut.route(midi::Output::all | midi::Output::clockBit, initial);
+    ThreadFactory factory;
+    factory.add("thread-1","Thread output 1");
+    factory.add("thread-2","Thread output 2",true);
+    auto firstState = factory.state("thread-1");
+    auto secondState = factory.state("thread-2");
+    const midi::DeviceInfo firstInfo{"thread-1","Thread output 1"};
+    const midi::DeviceInfo secondInfo{"thread-2","Thread output 2"};
+    midi::Ports ports(engine.midiOut,factory,simulationClock,160ms);
+    const unsigned initialSelection = midi::Output::all | midi::Output::clockBit;
+    if (!ports.open(firstInfo,initialSelection,initial) ||
+        !ports.setSplit(&secondInfo,{12,3,25},initialSelection,initial)) return 3;
     engine.setTempo(240);
     engine.setGain(-22);
     {
@@ -103,8 +215,6 @@ int main() {
     std::atomic<std::uint64_t> totalFrames{0};
     std::atomic<std::uint64_t> totalBlocks{0};
     std::atomic<std::uint64_t> messageOps{0};
-    std::atomic<std::uint64_t> midiMessages{0};
-    std::atomic<std::uint64_t> clockMessages{0};
 
     const auto deadline = Timer::now() + duration;
 
@@ -118,7 +228,9 @@ int main() {
             const int count = sizes[blocks % std::size(sizes)];
             const auto micros = frames * 1000000u / rate;
             engine.render(outputs, 2, count, -1, micros);
-            audioMicros.store((frames + std::uint64_t(count)) * 1000000u / rate);
+            const auto microsNow = (frames + std::uint64_t(count)) * 1000000u / rate;
+            audioMicros.store(microsNow);
+            simulatedMicros.store(microsNow,std::memory_order_relaxed);
             for (const auto* plane : outputs)
                 for (int i = 0; i < count; ++i)
                     if (!std::isfinite(plane[i])) failed.store(true);
@@ -133,33 +245,6 @@ int main() {
         totalFrames.store(frames);
         totalBlocks.store(blocks);
         audioDone.store(true);
-    });
-
-    std::thread midiWorker([&] {
-        midi::Routing workerRouting;
-        workerRouting.setOffset(0);
-        midi::SplitSender sender(midi::PortMap(workerRouting, {12, 3, 25}));
-        bool bad = false;
-        auto send = [&](unsigned targets, midi::Output::Message message) {
-            if (targets == 0 || targets > 3) bad = true;
-            midiMessages.fetch_add(1);
-            if (message.status == 0xf8) clockMessages.fetch_add(1);
-            if (message.status >= 0xf0) {
-                if (message.status != 0xfa && message.status != 0xf8 && message.status != 0xfc)
-                    bad = true;
-                return;
-            }
-            const int kind = message.status & 0xf0;
-            if ((kind != 0x80 && kind != 0x90) || message.status > 0x9f || message.velocity > 127)
-                bad = true;
-        };
-        while (!audioDone.load(std::memory_order_relaxed)) {
-            sender.pump(engine.midiOut, audioMicros.load(std::memory_order_relaxed), send);
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        sender.pump(engine.midiOut, ~midi::Output::Time{}, send);
-        sender.flush(send);
-        if (bad) failed.store(true);
     });
 
     std::thread message([&] {
@@ -302,7 +387,7 @@ int main() {
                                            midi::Output::all | midi::Output::clockBit,
                                            midi::Output::clockBit};
                 const unsigned selection = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
-                engine.midiOut.route(selection, setup);
+                if (!ports.route(selection, setup)) failed.store(true);
             }
             if (iteration % 17 == 0) {
                 auto song = engine.timeline.read();
@@ -330,13 +415,13 @@ int main() {
 
     message.join();
     audio.join();
-    midiWorker.join();
-
+    ports.close();
     const auto frames = totalFrames.load();
     const auto blocks = totalBlocks.load();
     const auto operations = messageOps.load();
-    const auto messages = midiMessages.load();
-    const auto clocks = clockMessages.load();
+    const auto messages = std::uint64_t(firstState->sent.load() + secondState->sent.load());
+    const auto clocks = std::uint64_t(firstState->clocks.load() + secondState->clocks.load());
+    if (firstState->bad.load() || secondState->bad.load()) failed.store(true);
     std::printf("engine_threads: %llu frames in %llu blocks, %llu editor/mixer operations, "
                 "%llu MIDI messages (%llu clocks)\n",
                 static_cast<unsigned long long>(frames), static_cast<unsigned long long>(blocks),
@@ -346,9 +431,62 @@ int main() {
         std::fprintf(stderr, "engine_threads: invalid output or MIDI message\n");
         return 1;
     }
-    if (blocks == 0 || operations == 0 || messages == 0 || clocks == 0) {
+    if (blocks == 0 || operations == 0 || messages == 0 || clocks == 0 ||
+        firstState->sent.load() == 0 || secondState->sent.load() == 0) {
         std::fprintf(stderr, "engine_threads: insufficient concurrent activity\n");
         return 1;
+    }
+    {
+        // A blocked device is abandoned after the bound, returns later and
+        // closes itself while a newer pair is already using fresh queues.
+        midi::Output output;
+        ThreadFactory blockFactory;
+        blockFactory.add("good","Good output");
+        blockFactory.add("bad","Blocked output");
+        blockFactory.add("fresh","Fresh output");
+        auto good = blockFactory.state("good");
+        auto bad = blockFactory.state("bad");
+        auto fresh = blockFactory.state("fresh");
+        const midi::DeviceInfo goodInfo{"good","Good output"};
+        const midi::DeviceInfo badInfo{"bad","Blocked output"};
+        const midi::DeviceInfo freshInfo{"fresh","Fresh output"};
+        const unsigned selection = midi::Output::all | midi::Output::clockBit;
+        midi::Routing routing;
+        midi::Ports blockPorts(output,blockFactory,midi::steadyClockMicros,40ms);
+        if (!blockPorts.open(goodInfo,selection,routing) ||
+            !blockPorts.setSplit(&badInfo,{12,3},selection,routing)) return 4;
+        output.block(output.epoch(),midi::steadyClockMicros()-40000,rate,480,15,true,{1,1});
+        output.frame(0,120,false);
+        output.synth(0,0,{55,98,100,true});
+        output.drum(2,drums::kick,101);
+        const auto blockDeadline = Timer::now() + std::chrono::seconds(2);
+        while (bad->sent.load() < 3 && Timer::now() < blockDeadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (bad->sent.load() < 3) return 5;
+        bad->setBlockOnNext();
+        output.drum(2,drums::snare,90);
+        if (!bad->waitEntered()) return 6;
+        const auto begin = Timer::now();
+        blockPorts.close();
+        if (Timer::now() - begin > std::chrono::milliseconds(700)) return 7;
+        if (bad->closes.load() != 0) return 8;
+        if (!blockPorts.open(freshInfo,selection,routing)) return 9;
+        output.block(output.epoch(),midi::steadyClockMicros()-40000,rate,480,15,true,{1,1});
+        output.frame(0,120,false);
+        output.synth(0,0,{60,90,100,true});
+        const auto freshDeadline = Timer::now() + std::chrono::seconds(2);
+        while (fresh->sent.load() < 3 && Timer::now() < freshDeadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (fresh->sent.load() < 3) return 10;
+        bad->release();
+        const auto closeDeadline = Timer::now() + std::chrono::seconds(2);
+        while (bad->closes.load() != 1 && Timer::now() < closeDeadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (bad->closes.load() != 1) return 11;
+        if (fresh->sent.load() != 3) return 12;
+        if (bad->bad.load() || fresh->bad.load()) return 13;
+        blockPorts.close();
+        if (fresh->closes.load() != 1 || good->closes.load() != 1) return 14;
     }
     return 0;
 }
