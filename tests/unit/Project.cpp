@@ -2002,16 +2002,19 @@ TEST_CASE("project and kit field limits accept boundaries and reject adjacent va
         if (schema == 3) {
             checkProjectRange(projectFile, base, "/midiCC/0", -1, 2047);
             checkProjectArray(projectFile, base, "/midiCC", 16);
+        }
+        if (schema >= 3) {
             checkProjectRange(projectFile, base, "/song/length", 1, 16);
             checkProjectArray(projectFile, base, "/song/scenes", 16);
             checkProjectRange(projectFile, base, "/song/scenes/0/bars", 1, 8);
             checkProjectArray(projectFile, base, "/song/scenes/0/clips", 4);
             checkProjectRange(projectFile, base, "/song/scenes/0/clips/0", 0, 4);
+            if (schema >= 4)
+                checkProjectRange(projectFile, base, "/song/scenes/0/steps", 0, 128);
         }
         if (schema == 4) {
             checkProjectRange(projectFile, base, step + "/10", -12, 12);
             checkProjectRange(projectFile, base, "/patterns/0/resolution", 0, 3);
-            checkProjectRange(projectFile, base, "/song/scenes/0/steps", 0, 128);
         }
         if (schema == 5) {
             checkProjectRange(projectFile, base, "/sound/bus/6", -48, 0);
