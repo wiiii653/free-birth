@@ -79,10 +79,14 @@ Then tag `1.0.0`.
 
 ### Phase B: M21 groove depth (1.1)
 
-- 16 patterns per track using banks A–D × 4 pages. Requires schema 8 with migration.
-- Raise the song cap to 64 scenes.
-- More lock destinations: acid decay, env mod and accent; drum pitch, decay and level per row.
-- Per-track delay and reverb sends, while keeping the master rack. Document stem semantics (dry or with sends).
+Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.0 candidate. Each slice is its own pull request into that branch. Schema 8 is unreleased until 1.1, so later slices may extend it.
+
+| ID | Change | Acceptance |
+| --- | --- | --- |
+| B1 | 16 patterns per track using banks A–D × 4 pages. Requires schema 8 with migration. | Schema 5–7 projects load and render unchanged. All 16 patterns play, launch, arrange, save and export. |
+| B2 | Raise the song cap to 64 scenes. | Long songs edit, record, save and export. Older songs are unchanged. |
+| B3 | More lock destinations: acid decay, env mod and accent; drum pitch, decay and level per row. | Each lock has tests and existing locks sound the same. |
+| B4 | Per-track delay and reverb sends, while keeping the master rack. Document stem semantics (dry or with sends). | Sends at zero give unchanged audio. Stem behavior is documented and tested. |
 
 Exit evidence: old projects load unchanged and render identical WAVs. Tests cover locks, sends and bank switching. A create → save → reopen → export round trip passes.
 
