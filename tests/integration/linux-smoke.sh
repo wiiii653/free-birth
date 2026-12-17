@@ -1049,6 +1049,90 @@ PY
 wait_app
 pid=
 
+launch
+# Per-track sends by mouse only: open a schema 8 project, switch to Sends,
+# drag both sends, switch back, change gain, save and undo in Song.
+click 1054 57
+choose_file 'Open project' "$tmp/locks-final.fbproj"
+sleep .5
+cp "$tmp/locks-final.fbproj" "$tmp/sends-before.fbproj"
+click 1006 371 # Mixer -> Sends.
+sleep .35
+xdotool mousemove --window "$win" 972 437 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 1000 437
+sleep .2
+xdotool mouseup 1
+sleep .3
+xdotool mousemove --window "$win" 1119 674 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 1140 674
+sleep .2
+xdotool mouseup 1
+sleep .3
+click 1006 371 # Sends -> Mixer.
+sleep .35
+click 1000 437 # Acid A gain.
+sleep .35
+click 1116 57 # Save.
+sleep .8
+cp "$tmp/locks-final.fbproj" "$tmp/sends-after.fbproj"
+python3 - "$tmp/sends-before.fbproj" "$tmp/sends-after.fbproj" <<'PY'
+import copy, json, sys
+from pathlib import Path
+before = json.loads(Path(sys.argv[1]).read_bytes())
+after = json.loads(Path(sys.argv[2]).read_bytes())
+assert before['schemaVersion'] == 8 and after['schemaVersion'] == 8
+normalized = copy.deepcopy(before)
+assert 'delaySend' not in json.dumps(normalized) and 'reverbSend' not in json.dumps(normalized)
+for track in normalized['mixer']['tracks']:
+    track.setdefault('delaySend', 0)
+    track.setdefault('reverbSend', 0)
+for track in after['mixer']['tracks']:
+    assert 'delaySend' in track and 'reverbSend' in track
+def diff(a, b, path=()):
+    if type(a) != type(b): return [path]
+    out = []
+    if isinstance(a, dict):
+        assert a.keys() == b.keys(), (path, a.keys() ^ b.keys())
+        for k in a: out += diff(a[k], b[k], path + (k,))
+    elif isinstance(a, list):
+        assert len(a) == len(b), (path, len(a), len(b))
+        for i, (x, y) in enumerate(zip(a, b)): out += diff(x, y, path + (i,))
+    elif a != b: out.append(path)
+    return out
+expected = {('mixer', 'tracks', 0, 'gainDb'),
+            ('mixer', 'tracks', 0, 'delaySend'),
+            ('mixer', 'tracks', 3, 'reverbSend')}
+found = set(diff(normalized, after))
+assert found == expected, found
+assert after['mixer']['tracks'][0]['delaySend'] > 0
+assert after['mixer']['tracks'][3]['reverbSend'] > 0
+for t, track in enumerate(after['mixer']['tracks']):
+    assert track['pan'] == normalized['mixer']['tracks'][t]['pan'], (t, track['pan'])
+    if t != 0: assert track['delaySend'] == 0 and track['gainDb'] == normalized['mixer']['tracks'][t]['gainDb'], t
+    if t != 3: assert track['reverbSend'] == 0, t
+print('Mouse send view, dragged sends, gain change and exact saved fields passed')
+PY
+click 821 669 # Open Song.
+sleep .5
+for _ in {1..6}; do click 638 190; sleep .15; done # Song Undo restores the mixer and sends.
+sleep .4
+click 1116 57 # Save the undone project.
+sleep .8
+cmp "$tmp/sends-before.fbproj" "$tmp/locks-final.fbproj"
+python3 - "$tmp/locks-final.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+doc = json.loads(Path(sys.argv[1]).read_bytes())
+for track in doc['mixer']['tracks']:
+    assert track.get('delaySend', 0) == 0 and track.get('reverbSend', 0) == 0
+print('Song undo returned the sends to zero')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

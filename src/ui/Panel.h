@@ -70,6 +70,8 @@ private:
     void paintWorkspace(juce::Graphics&);
     void pollWorkspace();
     void syncWorkspace();
+    void applyMixerView();
+    void refreshMixerButton();
     void syncPages();
     void syncPatternPage();
     void changePatternPage(int);
@@ -91,7 +93,10 @@ private:
     std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
     juce::TextButton patternPrev{"<"}, patternNext{">"};
     juce::Label patternPageLabel;
-    std::array<juce::Slider, 4> channelGain, pan;
+    std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;
+    juce::TextButton mixerButton{"Mixer"};
+    bool sendView = false;
+    int mixerButtonState = -1;
     std::array<float, 4> peaks{};
     Bank clipboard;
     Project saved, blank;
@@ -118,7 +123,8 @@ private:
     void setupVoice();
     void addButton(juce::TextButton&, juce::Rectangle<int>, juce::Colour on);
     void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
-                   int low, int high, int initial, const juce::String& unit, bool rotary = false);
+                   int low, int high, int initial, const juce::String& unit, bool rotary = false,
+                   const juce::String& tooltipText = {});
     struct Style final : juce::LookAndFeel_V4 {
         void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&,
                                   bool, bool) override;
