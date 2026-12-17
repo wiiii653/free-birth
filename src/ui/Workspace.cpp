@@ -29,11 +29,14 @@ void Panel::setupWorkspace() {
     addButton(save, {1086, 42, 60, 30}, mint);
     addButton(saveAs, {1147, 42, 80, 30}, mint);
     blank = saved;
-    for (auto& t : blank.tracks)
+    for (auto& t : blank.tracks) {
+        t.delaySend = 0;
+        t.reverbSend = 0;
         for (auto& bank : t.banks) {
             bank.length = 16;
             for (auto& lane : bank.lanes) lane = {};
         }
+    }
     empty.onClick = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
     open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
     save.onClick = [this] {
@@ -69,10 +72,10 @@ void Panel::setupWorkspace() {
     tail.setClickingTogglesState(true);
     tail.setName("Export tail");
     tail.setTitle("Export ringing effect tail");
-    tail.setTooltip("Keep delay, reverb and release tails, up to 30 seconds.");
+    tail.setTooltip("Keep delay, reverb, send and release tails, up to 30 seconds.");
     addButton(bounce, {1129, 109, 99, 32}, mint);
     bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    bounce.setTooltip("Render from step one with the current mix, including mutes and solos.");
+    bounce.setTooltip("Render from step one with the current mix, including mutes, solos and sends.");
     bounce.onClick = [this] {
         if (worker.joinable() && !complete.load()) {
             cancel.store(true);
@@ -152,7 +155,27 @@ void Panel::setupWorkspace() {
         pan[i].onValueChange = [this, i] {
             device.engine.tracks[i].pan.store(roundToInt(pan[i].getValue()));
         };
+        const String delayHelp = "Delay send, 0 to 100%, after gain, pan, mute and solo. Follows Time and Feedback automation. WAV and Tail include sends; stems stay dry.";
+        addSlider(sendDelay[i], {964, y + 32, 144, 30}, "Delay send", 0, 100, 0, "%", false, delayHelp);
+        sendDelay[i].setColour(Slider::thumbColourId, violet);
+        sendDelay[i].setColour(Slider::trackColourId, violet.darker(0.2f));
+        sendDelay[i].setTitle(tabs[i].getButtonText() + " delay send");
+        sendDelay[i].onValueChange = [this, i] {
+            device.engine.tracks[i].delaySend.store(roundToInt(sendDelay[i].getValue()));
+        };
+        const String reverbHelp = "Reverb send, 0 to 100%, after gain, pan, mute and solo. Follows Decay automation. WAV and Tail include sends; stems stay dry.";
+        addSlider(sendReverb[i], {1111, y + 32, 119, 30}, "Reverb send", 0, 100, 0, "%", false, reverbHelp);
+        sendReverb[i].setColour(Slider::thumbColourId, violet);
+        sendReverb[i].setColour(Slider::trackColourId, violet.darker(0.2f));
+        sendReverb[i].setTitle(tabs[i].getButtonText() + " reverb send");
+        sendReverb[i].onValueChange = [this, i] {
+            device.engine.tracks[i].reverbSend.store(roundToInt(sendReverb[i].getValue()));
+        };
     }
+    addButton(mixerButton, {966, 357, 80, 28}, violet);
+    mixerButton.setName("Mixer view");
+    mixerButton.setClickingTogglesState(false);
+    mixerButton.onClick = [this] { sendView = !sendView; applyMixerView(); };
     addButton(copy, {966, 292, 80, 34}, mint);
     addButton(paste, {1048, 292, 80, 34}, mint);
     addButton(twice, {1130, 292, 98, 34}, mint);
@@ -162,7 +185,40 @@ void Panel::setupWorkspace() {
     copy.onClick = [this] { copyBank(); };
     paste.onClick = [this] { playingView->finish(); pasteBank(false); };
     twice.onClick = [this] { playingView->finish(); pasteBank(true); };
+    applyMixerView();
     syncWorkspace();
+}
+
+void Panel::applyMixerView() {
+    for (int i = 0; i < 4; ++i) {
+        channelGain[i].setVisible(!sendView);
+        pan[i].setVisible(!sendView);
+        sendDelay[i].setVisible(sendView);
+        sendReverb[i].setVisible(sendView);
+    }
+    refreshMixerButton();
+    repaint(952, 354, 288, 60);
+}
+
+void Panel::refreshMixerButton() {
+    bool anySend = false;
+    for (int i = 0; i < 4; ++i)
+        anySend |= device.engine.tracks[i].delaySend.load() > 0
+                || device.engine.tracks[i].reverbSend.load() > 0;
+    const bool dot = !sendView && anySend;
+    const int state = (sendView ? 2 : 0) + (dot ? 1 : 0);
+    if (state == mixerButtonState) return;
+    mixerButtonState = state;
+    mixerButton.setButtonText(sendView ? "Sends" : "Mixer");
+    mixerButton.setToggleState(sendView, dontSendNotification);
+    mixerButton.setTitle(sendView ? "Sends view: show gain and pan" : "Mixer view: show delay and reverb sends");
+    mixerButton.setTooltip(state == 2
+        ? "Showing Delay and Reverb sends. Click to show gain and pan. WAV and Tail include sends; stems stay dry."
+        : state == 1
+            ? "The lilac dot means a send is above zero. Click to show Delay and Reverb sends. WAV and Tail include sends; stems stay dry."
+            : "Show Delay and Reverb sends. A lilac dot marks a send above zero. WAV and Tail include sends; stems stay dry.");
+    mixerButton.getProperties().set("sendDot", dot);
+    mixerButton.repaint();
 }
 
 void Panel::syncWorkspace() {
@@ -283,9 +339,13 @@ void Panel::paintWorkspace(Graphics& g) {
         ? (sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding)))
         : "Selected " + String(Pattern::label(selectedSlot));
     label(patternStatus, 968, 327, 200, inSong ? amber : dim, 13.f, 14);
-    label("MIXER", 968, 360, 77, bright);
-    label("Gain", 1053, 360, 57, dim);
-    label("Pan", 1119, 360, 52, dim);
+    if (sendView) {
+        label("Delay", 1053, 360, 57, dim);
+        label("Reverb", 1113, 360, 64, dim);
+    } else {
+        label("Gain", 1053, 360, 57, dim);
+        label("Pan", 1119, 360, 52, dim);
+    }
     label("M / S", 1182, 360, 49, dim);
     for (int i = 0; i < 4; ++i) {
         const int y = 390 + i * 79;
@@ -360,6 +420,7 @@ void Panel::pollWorkspace() {
         peaks[i] = jmax(t.peak.exchange(0), peaks[i] * 0.83f);
         if (peaks[i] < 0.00001f) peaks[i] = 0;
     }
+    refreshMixerButton();
     if (++tick == 10) {
         tick = 0;
         const auto state = Project::capture(device.engine);
@@ -514,6 +575,8 @@ void Panel::install(Project state, File file) {
         const auto& t = saved.tracks[i];
         channelGain[i].setValue(t.gain, dontSendNotification);
         pan[i].setValue(t.pan, dontSendNotification);
+        sendDelay[i].setValue(t.delaySend, dontSendNotification);
+        sendReverb[i].setValue(t.reverbSend, dontSendNotification);
         trackMutes[i].setToggleState(t.mute, dontSendNotification);
         channelMute[i].setToggleState(t.mute, dontSendNotification);
         solo[i].setToggleState(t.solo, dontSendNotification);
@@ -523,6 +586,7 @@ void Panel::install(Project state, File file) {
     selections = {};
     selected = 0;
     selectTrack(0);
+    refreshMixerButton();
     if (saved.missing()) {
         for (int k = 0; k < 2; ++k)
             for (int row = 0; row < device.engine.kits[k].size(); ++row)

@@ -1,8 +1,10 @@
 #pragma once
 #include "transport/Clock.h"
 #include "Bus.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <memory>
 
 namespace fb::fx {
@@ -42,6 +44,49 @@ struct Controls {
     void apply(const Settings&) noexcept;
 };
 
+// Reserve for the largest supported device. Unwritten cells are masked by valid.
+template <int channels, int size> struct History {
+    using Frame = std::array<float, channels>;
+    std::unique_ptr<Frame[]> data = std::make_unique_for_overwrite<Frame[]>(size);
+    int write = 0, valid = 0;
+    void reset() noexcept { write = valid = 0; }
+    float tap(int index, int lag) const noexcept {
+        if (lag > valid) return 0;
+        const int pos = write - lag;
+        return data[pos < 0 ? pos + size : pos][index];
+    }
+    void push(Frame frame) noexcept {
+        data[write] = frame;
+        if (++write == size) write = 0;
+        if (valid < size) ++valid;
+    }
+};
+
+inline float clean(float value) noexcept {
+    return std::abs(value) < 1.e-20f ? 0.f : value;
+}
+
+class Delay {
+public:
+    void setInterval(float frames) noexcept { interval = frames; }
+    void restart() noexcept { distance = interval; echoes.reset(); }
+    Stereo process(Stereo input, float feedback, bool active) noexcept;
+private:
+    History<2, 1152002> echoes;
+    float distance = 1, interval = 1;
+};
+
+class Reverb {
+public:
+    void prepare(int rate) noexcept;
+    void reset() noexcept { room.reset(); damping = {}; }
+    Stereo process(Stereo input, float decay, bool active) noexcept;
+private:
+    History<4, 38401> room;
+    std::array<int, 4> taps{};
+    std::array<float, 4> damping{};
+};
+
 class Rack {
 public:
     void prepare(int sampleRate) noexcept;
@@ -50,34 +95,15 @@ public:
     Stereo process(Stereo) noexcept;
     float reduction() const noexcept { return enabled ? processor.reduction() : 0.f; }
 private:
-    // Reserve for the largest supported device. Unwritten cells are masked by valid.
-    template <int channels, int size> struct History {
-        using Frame = std::array<float, channels>;
-        std::unique_ptr<Frame[]> data = std::make_unique_for_overwrite<Frame[]>(size);
-        int write = 0, valid = 0;
-        void reset() noexcept { write = valid = 0; }
-        float tap(int index, int lag) const noexcept {
-            if (lag > valid) return 0;
-            const int pos = write - lag;
-            return data[pos < 0 ? pos + size : pos][index];
-        }
-        void push(Frame frame) noexcept {
-            data[write] = frame;
-            if (++write == size) write = 0;
-            if (valid < size) ++valid;
-        }
-    };
     bus::Processor processor;
     bool echoHeld = false, spaceHeld = false;
     void update() noexcept;
-    History<2, 1152002> echoes;
-    History<4, 38401> room;
-    std::array<int, 4> taps{};
-    std::array<float, 4> damping{};
+    Delay delayEffect;
+    Reverb reverbEffect;
     Stereo low{}, wide{};
     int rate = 48000;
     float lowCoeff = 0, highCoeff = 0, speed = 0;
-    float distance = 1, interval = 1, wet = 1, enabled = 1;
+    float wet = 1, enabled = 1;
     std::array<int, count> knobs{}, points{};
     std::array<float, count> current{}, target{};
 };

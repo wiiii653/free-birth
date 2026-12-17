@@ -62,6 +62,16 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
         }
         return;
     }
+    if (b.getName() == "Mixer view") {
+        g.setColour(b.getToggleState() ? ink : b.isEnabled() ? bright : dim);
+        g.setFont(FontOptions(15.f, Font::bold));
+        g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
+        if (bool(b.getProperties()["sendDot"])) {
+            g.setColour(lilac);
+            g.fillEllipse(float(b.getWidth() - 10), 4.f, 5.f, 5.f);
+        }
+        return;
+    }
     const bool isPlay = text == "Play";
     const bool icon = isPlay || text == "Stop";
     const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
@@ -129,10 +139,14 @@ void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
 }
 
 void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
-                      int low, int high, int initial, const String& unit, bool rotary) {
+                      int low, int high, int initial, const String& unit, bool rotary,
+                      const String& tooltipText) {
     addAndMakeVisible(s);
     s.setName(name);
     s.setTitle(name);
+    s.setTooltip(tooltipText.isNotEmpty() ? tooltipText
+        : name + "   " + String(low) + " to " + String(high) + unit
+          + ". Type a value or double-click the control to reset.");
     s.setLookAndFeel(&style);
     s.setSliderStyle(rotary ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
     s.setWantsKeyboardFocus(true);
@@ -148,8 +162,6 @@ void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
     s.setDoubleClickReturnValue(true, initial);
     s.setValue(initial, dontSendNotification);
     s.setBounds(bounds);
-    s.setTooltip(name + "   " + String(low) + " to " + String(high) + unit
-                 + ". Type a value or double-click the control to reset.");
 }
 
 Panel::Panel(Device& d) : device(d),

@@ -47,7 +47,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     button(redo, 656, 14, 72, mint, "Redo a song, mapping or mixer change");
     undo.onClick = [this] { history(false); };
     redo.onClick = [this] { history(true); };
-    button(stems, 741, 14, 159, violet, "Save four stereo float WAVs to a new folder, before master processing.");
+    button(stems, 741, 14, 159, violet, "Save four dry stereo float WAVs to a new folder, before master processing and sends. Tail never changes stems.");
     stems.onClick = [this] { if (!panel.worker.joinable()) panel.choose(Panel::Action::stems); };
     button(sceneRange, 17, 65, 82, mint, "Scene range: scenes 1-16. Page Up and Page Down change the visible range.");
     sceneRange.setName("Scene range");
@@ -423,9 +423,12 @@ void TimelineView::applyControls() {
         auto& t = engine.tracks[i];
         panel.channelGain[i].setValue(t.gain.load(), dontSendNotification);
         panel.pan[i].setValue(t.pan.load(), dontSendNotification);
+        panel.sendDelay[i].setValue(t.delaySend.load(), dontSendNotification);
+        panel.sendReverb[i].setValue(t.reverbSend.load(), dontSendNotification);
         panel.trackMutes[i].setToggleState(t.muted.load(), dontSendNotification);
         panel.solo[i].setToggleState(t.solo.load(), dontSendNotification);
     }
+    panel.refreshMixerButton();
     panel.gain.setValue(engine.gainDb(), dontSendNotification);
     panel.tempo.setValue(engine.bpm(), dontSendNotification);
     panel.performance->syncKnobs();

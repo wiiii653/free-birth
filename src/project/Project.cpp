@@ -62,6 +62,12 @@ bool usesNewLocks(const Project& p) {
     return false;
 }
 
+bool usesSends(const Project& p) {
+    for (const auto& track : p.tracks)
+        if (track.delaySend > 0 || track.reverbSend > 0) return true;
+    return false;
+}
+
 bool hasReferences(const Project& p) {
     for (const auto& kit : p.samples)
         for (const auto& s : kit)
@@ -190,7 +196,9 @@ void validateProject(const Project& p) {
     }
     for (int i = 0; i < 4; ++i) {
         const auto& t = p.tracks[i];
-        check(t.gain >= -60 && t.gain <= 6 && t.pan >= -100 && t.pan <= 100, "Invalid mixer setting.");
+        check(t.gain >= -60 && t.gain <= 6 && t.pan >= -100 && t.pan <= 100
+              && t.delaySend >= 0 && t.delaySend <= 100
+              && t.reverbSend >= 0 && t.reverbSend <= 100, "Invalid mixer setting.");
         check(t.resolution >= 0 && t.resolution <= 3, "Invalid resolution.");
         check(t.voicing >= 0 && t.voicing <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
         check(t.selected >= 0 && t.selected < Pattern::slots, "Invalid selected bank.");
@@ -272,7 +280,8 @@ void appendSteps(std::string& out, const Pattern::Steps& steps, bool synth, bool
 }
 
 std::string encode(const Project& p) {
-    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p);
+    const bool sendData = usesSends(p);
+    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p) || sendData;
     const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
     const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
@@ -349,6 +358,10 @@ std::string encode(const Project& p) {
         out += ",\"mute\":"; appendBool(out, t.mute);
         out += ",\"pan\":"; appendNumber(out, t.pan);
         out += ",\"solo\":"; appendBool(out, t.solo);
+        if (sendData) {
+            out += ",\"delaySend\":"; appendNumber(out, t.delaySend);
+            out += ",\"reverbSend\":"; appendNumber(out, t.reverbSend);
+        }
         out.push_back('}');
     }
     out += "]},\"patterns\":[";
@@ -558,6 +571,10 @@ Project decode(const Json& j) {
         t.pan = number(m.at("pan"), -100, 100);
         t.mute = m.at("mute").get<bool>();
         t.solo = m.at("solo").get<bool>();
+        if (schema == 8) {
+            if (m.contains("delaySend")) t.delaySend = number(m.at("delaySend"), 0, 100);
+            if (m.contains("reverbSend")) t.reverbSend = number(m.at("reverbSend"), 0, 100);
+        }
         const auto& pat = j.at("patterns")[i];
         if (expanded) t.voicing = number(pat.at("voicing"),0,i < 2 ? Poly::solo : Poly::mono);
         if (live) t.resolution = number(pat.at("resolution"), 0, 3);
@@ -645,6 +662,8 @@ Project Project::capture(const Engine& e) {
         c.pan = t.pan.load();
         c.mute = t.muted.load();
         c.solo = t.solo.load();
+        c.delaySend = t.delaySend.load();
+        c.reverbSend = t.reverbSend.load();
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = c.banks[b];
             bank.length = t.lengths[b].load();
@@ -701,6 +720,8 @@ void Project::apply(Engine& e) const {
         t.pan.store(c.pan);
         t.muted.store(c.mute);
         t.solo.store(c.solo);
+        t.delaySend.store(c.delaySend);
+        t.reverbSend.store(c.reverbSend);
         for (int b = 0; b < Pattern::slots; ++b) {
             t.lengths[b].store(c.banks[b].length);
             const auto& lanes = c.banks[b].lanes;

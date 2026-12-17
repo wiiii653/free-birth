@@ -113,10 +113,13 @@ def release_version():
 
 def validate_profile(data, version, linux=False):
     rows = list(csv.DictReader(io.StringIO(data.decode())))
-    expected = {(hz, size) for hz in (44100, 48000, 96000) for size in (128, 256, 512)}
+    expected = {(hz, size, sends) for hz in (44100, 48000, 96000)
+                for size in (128, 256, 512) for sends in (0, 1)}
     for row in rows:
         hz, size = int(row["rate_hz"]), int(row["frames"])
-        expected.remove((hz, size))
+        sends = int(row["sends"])
+        require(sends in (0, 1), "Bad send profile label")
+        expected.remove((hz, size, sends))
         require(row["version"] == version and int(row["blocks"]) == 512, "Profile build mismatch")
         require(row["heap_calls"] == "0" and row["mutex_calls"] in (("0",) if linux else ("0", "unmeasured")), "Render probe failed")
         require(0 < float(row["peak"]) <= 1 and 0 <= int(row["late_blocks"]) <= 512, "Bad measurement")
@@ -202,7 +205,7 @@ def check(path):
             require(architectures == {CPU_ARM64, CPU_X86_64}, "Expected universal2 arm64 and x86_64")
         else:
             require(architectures == {CPU_ARM64}, "Expected Apple Silicon")
-    print(f"Verified {target}, {count} project files, 9 render profiles, licenses and SHA-256 manifest")
+    print(f"Verified {target}, {count} project files, 18 render profiles, licenses and SHA-256 manifest")
 
 
 if __name__ == "__main__":
