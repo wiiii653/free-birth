@@ -2,6 +2,8 @@
 
 A `.fbproj` file is a UTF-8 JSON object, at most 4 MiB. A `.fbkit` file remains limited to 1 MiB. All fields below are required. The producer version is informational. Unknown schema versions fail before the live project changes. All numeric controls are integers. Flags are JSON booleans. Track order is Acid A, Acid B, Drum 08, Drum 09. Projects saved by 1.0.0-rc.1 and earlier use `.rbnext` and still open. Versions before 1.1 refuse schema 8 with their existing unsupported-version message.
 
+Loading parses the JSON once and moves schemas 1–7 through one small migration step per version in [src/project/Migrate.cpp](../src/project/Migrate.cpp), validating each file against its own version before defaults are added, then one decoder reads schema 8. Fields introduced by a later schema are ignored in older files. [ADR 029](ADR/029-schema-migrations.md) records the chain and how to add schema 9, and [tests/fixtures/projects](../tests/fixtures/projects/README.md) holds golden fixtures from each original release.
+
 | Key | Contents |
 | --- | --- |
 | schemaVersion, appVersion | Integer 5, 6, 7 or 8 and a nonempty version string up to 64 bytes |
