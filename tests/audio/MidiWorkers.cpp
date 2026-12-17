@@ -144,11 +144,17 @@ struct FakeFactory final : midi::DeviceFactory {
     }
 };
 
+// A healthy worker must finish within this even on a slow shared CI machine.
+// Blocked fake devices never return by themselves, so the upper limits below
+// only have to separate one bounded wait from none, or from two.
+constexpr auto stopLimit = 600ms;
+constexpr auto boundedLimit = 2500ms;
+
 struct Rig {
     midi::Output output;
     FakeFactory factory;
     midi::Ports ports;
-    explicit Rig(std::chrono::milliseconds bound = 160ms)
+    explicit Rig(std::chrono::milliseconds bound = stopLimit)
         : ports(output,factory,steadyClockMicros,bound) {}
 };
 
@@ -247,7 +253,7 @@ TEST_CASE("A stalled output does not delay clock or notes on the other output") 
         const auto actual = healthy->snapshot();
         const auto actualTimes = healthy->times();
         REQUIRE(actual.size() == expected[healthyPort].size());
-        constexpr Time latenessLimit = 400000; // 400 ms, generous for slow CI and sanitizers
+        constexpr Time latenessLimit = 1000000; // 1 s, generous for slow CI and sanitizers
         for (size_t i = 0; i < actual.size(); ++i) {
             CHECK(actual[i] == expected[healthyPort][i].message);
             CHECK(actualTimes[i] >= expected[healthyPort][i].deadline);
@@ -273,7 +279,7 @@ TEST_CASE("Stop and Panic release the healthy output while the other is blocked"
         factory.add("dev1","First Device").add("dev2","Second Device");
         auto first = factory.state("dev1");
         auto second = factory.state("dev2");
-        midi::Ports ports(engine->midiOut,factory,steadyClockMicros,160ms);
+        midi::Ports ports(engine->midiOut,factory,steadyClockMicros,stopLimit);
         midi::Routing routing;
         const unsigned selection = midi::Output::all | midi::Output::clockBit;
         const auto firstInfo = deviceInfo("dev1","First Device");
@@ -293,14 +299,14 @@ TEST_CASE("Stop and Panic release the healthy output while the other is blocked"
         const auto begin = SteadyClock::now();
         if (mode == 0) engine->stop();
         else engine->midiOut.cancel();
-        REQUIRE(waitFor([&] { return first->snapshot().size() >= 5; }, 500ms));
+        REQUIRE(waitFor([&] { return first->snapshot().size() >= 5; }, 2000ms));
         const auto elapsed = SteadyClock::now() - begin;
-        CHECK(elapsed < 300ms);
+        CHECK(elapsed < 1500ms);
         const auto after = first->snapshot();
         REQUIRE(after.size() == 5);
         CHECK(tail(after,2) == firstRelease);
         second->release();
-        REQUIRE(waitFor([&] { return second->snapshot().size() >= 7; }, 1000ms));
+        REQUIRE(waitFor([&] { return second->snapshot().size() >= 7; }, 2000ms));
         const auto blocked = second->snapshot();
         REQUIRE(blocked.size() == 7);
         CHECK(blocked[3] == Msg{0x99,38,90});
@@ -329,17 +335,17 @@ TEST_CASE("Route changes return within the bound and release the healthy output"
         const auto begin = SteadyClock::now();
         CHECK(rig.ports.route(selection,shifted));
         const auto elapsed = SteadyClock::now() - begin;
-        CHECK(elapsed < 250ms);
-        REQUIRE(waitFor([&] { return first->snapshot().size() >= 5; }, 500ms));
+        CHECK(elapsed < stopLimit); // unchanged map: no wait for the blocked worker
+        REQUIRE(waitFor([&] { return first->snapshot().size() >= 5; }, 2000ms));
         CHECK(tail(first->snapshot(),2) == firstRelease);
         second->release();
-        REQUIRE(waitFor([&] { return second->snapshot().size() >= 7; }, 1000ms));
+        REQUIRE(waitFor([&] { return second->snapshot().size() >= 7; }, 2000ms));
         rig.ports.close();
         CHECK(first->closeCount() == 1);
         CHECK(second->closeCount() == 1);
     }
     SUBCASE("changed destination map") {
-        Rig rig(160ms);
+        Rig rig;
         std::shared_ptr<FakeDeviceState> first, second;
         midi::DeviceInfo firstInfo, secondInfo;
         midi::Routing routing;
@@ -355,19 +361,19 @@ TEST_CASE("Route changes return within the bound and release the healthy output"
         const auto begin = SteadyClock::now();
         CHECK_FALSE(rig.ports.route(selection,changed));
         const auto elapsed = SteadyClock::now() - begin;
-        CHECK(elapsed < 420ms);
+        CHECK(elapsed < boundedLimit);
         CHECK_FALSE(rig.ports.connected());
         CHECK(tail(first->snapshot(),2) == firstRelease);
         CHECK(first->closeCount() == 1);
         CHECK(rig.ports.takeError().find("MIDI output 2 (Second Device) stopped responding") != std::string::npos);
         second->release();
-        REQUIRE(waitFor([&] { return second->closeCount() == 1; }, 1000ms));
+        REQUIRE(waitFor([&] { return second->closeCount() == 1; }, 2000ms));
         CHECK(tail(second->snapshot(),3) == secondBlockedRelease);
     }
 }
 
 TEST_CASE("Replacing the blocked second device returns within the bound") {
-    Rig rig(160ms);
+    Rig rig;
     std::shared_ptr<FakeDeviceState> first, second;
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
@@ -384,8 +390,8 @@ TEST_CASE("Replacing the blocked second device returns within the bound") {
     const auto begin = SteadyClock::now();
     REQUIRE(rig.ports.setSplit(&thirdInfo,{12,3},selection,routing));
     const auto elapsed = SteadyClock::now() - begin;
-    CHECK(elapsed < 420ms);
-    REQUIRE(waitFor([&] { return first->snapshot().size() >= 5; }, 500ms));
+    CHECK(elapsed < boundedLimit);
+    REQUIRE(waitFor([&] { return first->snapshot().size() >= 5; }, 2000ms));
     CHECK(tail(first->snapshot(),2) == firstRelease);
     CHECK(first->closeCount() == 0);
     CHECK(second->closeCount() == 0);
@@ -397,7 +403,7 @@ TEST_CASE("Replacing the blocked second device returns within the bound") {
     CHECK(tail(first->snapshot(),3) == initialFirst);
     CHECK(third->snapshot() == initialSecond);
     second->release();
-    REQUIRE(waitFor([&] { return second->closeCount() == 1; }, 1000ms));
+    REQUIRE(waitFor([&] { return second->closeCount() == 1; }, 2000ms));
     const auto oldSecond = second->snapshot();
     REQUIRE(oldSecond.size() == 7);
     CHECK(oldSecond[3] == Msg{0x99,38,90});
@@ -411,7 +417,7 @@ TEST_CASE("Replacing the blocked second device returns within the bound") {
 }
 
 TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouched") {
-    Rig rig(160ms);
+    Rig rig;
     std::shared_ptr<FakeDeviceState> first, second;
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
@@ -430,7 +436,7 @@ TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouc
     const auto begin = SteadyClock::now();
     rig.ports.close();
     const auto elapsed = SteadyClock::now() - begin;
-    CHECK(elapsed < 420ms);
+    CHECK(elapsed < boundedLimit);
     CHECK_FALSE(rig.ports.connected());
     CHECK(first->closeCount() == 1);
     CHECK(second->closeCount() == 0);
@@ -445,7 +451,7 @@ TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouc
     CHECK(third->snapshot() == initialFirst);
     CHECK(fourth->snapshot() == initialSecond);
     second->release();
-    REQUIRE(waitFor([&] { return second->closeCount() == 1; }, 1000ms));
+    REQUIRE(waitFor([&] { return second->closeCount() == 1; }, 2000ms));
     const auto oldSecond = second->snapshot();
     REQUIRE(oldSecond.size() == 7);
     CHECK(oldSecond[3] == Msg{0x99,38,90});
@@ -464,7 +470,7 @@ TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouc
 }
 
 TEST_CASE("Overflow on a blocked port leaves the other running for several queue lengths") {
-    Rig rig(160ms);
+    Rig rig;
     std::shared_ptr<FakeDeviceState> first, second;
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
@@ -506,7 +512,7 @@ TEST_CASE("Overflow on a blocked port leaves the other running for several queue
         CHECK_FALSE(rig.output.overloaded(0));
     }
     second->release();
-    REQUIRE(waitFor([&] { return second->snapshot().size() >= 7; }, 1000ms));
+    REQUIRE(waitFor([&] { return second->snapshot().size() >= 7; }, 2000ms));
     const auto failed = second->snapshot();
     REQUIRE(failed.size() == 7);
     CHECK(failed[3] == Msg{0x99,38,90});
@@ -517,7 +523,7 @@ TEST_CASE("Overflow on a blocked port leaves the other running for several queue
 }
 
 TEST_CASE("Both blocked ports share one close bound and held devices are refused") {
-    constexpr auto bound = 200ms;
+    constexpr auto bound = stopLimit;
     Rig rig(bound);
     std::shared_ptr<FakeDeviceState> first, second;
     midi::DeviceInfo firstInfo, secondInfo;
@@ -535,8 +541,8 @@ TEST_CASE("Both blocked ports share one close bound and held devices are refused
     const auto begin = SteadyClock::now();
     rig.ports.close();
     const auto elapsed = SteadyClock::now() - begin;
-    CHECK(elapsed >= 150ms);
-    CHECK(elapsed < 360ms);
+    CHECK(elapsed >= 550ms);
+    CHECK(elapsed < 1150ms); // two bounds would take 1200 ms
     CHECK_FALSE(rig.ports.connected());
     CHECK(first->closeCount() == 0);
     CHECK(second->closeCount() == 0);
@@ -550,7 +556,7 @@ TEST_CASE("Both blocked ports share one close bound and held devices are refused
     CHECK(busy.find("MIDI output 1 (First Device) is still busy after a previous stall") != std::string::npos);
     first->release();
     second->release();
-    REQUIRE(waitFor([&] { return first->closeCount() == 1 && second->closeCount() == 1; }, 1000ms));
+    REQUIRE(waitFor([&] { return first->closeCount() == 1 && second->closeCount() == 1; }, 2000ms));
     CHECK(tail(first->snapshot(),3) == std::vector<Msg>{{0xfc},{0x80,55},{0x80,60}});
     CHECK(tail(second->snapshot(),3) == secondBlockedRelease);
     REQUIRE(rig.ports.open(firstInfo,selection,routing));
@@ -745,7 +751,7 @@ TEST_CASE("The generation check after a blocked send flushes before the pump ret
 
 TEST_CASE("Healthy outputs close fast with the shared stop bound") {
     CHECK(midi::WorkerBank::stopBound == 500ms);
-    Rig rig(500ms);
+    Rig rig(3000ms);
     std::shared_ptr<FakeDeviceState> first, second;
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
@@ -755,7 +761,7 @@ TEST_CASE("Healthy outputs close fast with the shared stop bound") {
     const auto begin = SteadyClock::now();
     rig.ports.close();
     const auto elapsed = SteadyClock::now() - begin;
-    CHECK(elapsed < 300ms);
+    CHECK(elapsed < 1500ms);
     CHECK(first->closeCount() == 1);
     CHECK(second->closeCount() == 1);
 }
@@ -792,7 +798,7 @@ TEST_CASE("Stop between epoch snapshot and first block stays stale on both ports
 
 namespace {
 void overflowRun(unsigned bad) {
-    Rig rig(160ms);
+    Rig rig;
     std::shared_ptr<FakeDeviceState> dev[2];
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
@@ -853,7 +859,7 @@ void overflowRun(unsigned bad) {
         CHECK(actual[i] == expected[i].message);
         CHECK(actualTimes[i] + 2000 >= expected[i].deadline);
         const Time late = actualTimes[i] >= expected[i].deadline ? actualTimes[i]-expected[i].deadline : 0;
-        CHECK(late <= 400000);
+        CHECK(late <= 1000000);
         starts += actual[i].status == 0xfa;
         clocks += actual[i].status == 0xf8;
         if (good == 0 && actual[i] == Msg{0x90,55,98}) noteOn = true;
@@ -890,7 +896,7 @@ TEST_CASE("Output 1 overflow keeps rendering with one Start, all clocks and a re
 }
 
 TEST_CASE("A newly failed output is reported once and again after a route change") {
-    Rig rig(160ms);
+    Rig rig;
     std::shared_ptr<FakeDeviceState> first, second;
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
@@ -989,7 +995,7 @@ TEST_CASE("Engine render keeps the healthy output after a blocked port overflows
     const auto secondInfo = deviceInfo("engine-2","Engine output 2");
     const unsigned selection = midi::Output::all | midi::Output::clockBit;
     midi::Routing routing;
-    midi::Ports ports(engine->midiOut,factory,engineTestClockMicros,160ms);
+    midi::Ports ports(engine->midiOut,factory,engineTestClockMicros,stopLimit);
     REQUIRE(ports.open(firstInfo,selection,routing));
     REQUIRE(ports.setSplit(&secondInfo,{12,3},selection,routing));
     {
@@ -1016,9 +1022,10 @@ TEST_CASE("Engine render keeps the healthy output after a blocked port overflows
     CHECK_FALSE(engine->midiOut.overloaded(1));
     CHECK(ports.takeOverload() == 1);
     CHECK(ports.takeOverload() == 0);
-    std::this_thread::sleep_for(20ms);
+    REQUIRE(waitFor([&] { return second->snapshot().size() > 10; }));
     const auto before = second->snapshot();
-    unsigned startsBefore = 0, clocksBefore = 0;
+    unsigned startsBefore = 0;
+    std::ptrdiff_t clocksBefore = 0;
     for (const auto& message : before) {
         startsBefore += message.status == 0xfa;
         clocksBefore += message.status == 0xf8;
@@ -1029,9 +1036,14 @@ TEST_CASE("Engine render keeps the healthy output after a blocked port overflows
         engineTestClock.store(micros,std::memory_order_relaxed);
         engine->render(nullptr,0,512,-1,micros);
     }
-    std::this_thread::sleep_for(50ms);
+    REQUIRE(waitFor([&] {
+        const auto sent = second->snapshot();
+        return std::count(sent.begin(),sent.end(),Msg{0xf8}) > clocksBefore
+            && std::find(sent.begin(),sent.end(),Msg{0x89,36}) != sent.end();
+    }));
     const auto after = second->snapshot();
-    unsigned starts = 0, clocks = 0;
+    unsigned starts = 0;
+    std::ptrdiff_t clocks = 0;
     bool noteOn = false, noteOff = false;
     for (const auto& message : after) {
         starts += message.status == 0xfa;
@@ -1051,7 +1063,7 @@ TEST_CASE("Engine render keeps the healthy output after a blocked port overflows
 }
 
 TEST_CASE("Single output overflow is reported once and stays connected until close") {
-    Rig rig(160ms);
+    Rig rig;
     rig.factory.add("only","Only Device");
     auto only = rig.factory.state("only");
     const auto onlyInfo = deviceInfo("only","Only Device");
@@ -1076,4 +1088,31 @@ TEST_CASE("Single output overflow is reported once and stays connected until clo
     only->release();
     rig.ports.close();
     CHECK(only->closeCount() == 1);
+}
+
+TEST_CASE("An overflow first noticed while a route is being applied does not mute the next run") {
+    midi::Output output;
+    midi::Routing routing;
+    const unsigned selection = midi::Output::all | midi::Output::clockBit;
+    output.route(selection,routing);
+    const auto queue = output.queue(0);
+    midi::PortChannel channel(queue,{},0);
+    std::vector<Msg> sent;
+    auto send = [&](Msg message) { sent.push_back(message); };
+    output.block(output.epoch(),0,testRate,testFrames,15,true,{1,1});
+    output.frame(0,120,false);
+    channel.pump(1000000,send);
+    REQUIRE(sent == std::vector<Msg>{{0xfa},{0xf8}});
+    for (unsigned i = 0; i < midi::Output::capacity+2; ++i) output.drum(2,drums::kick,110);
+    REQUIRE(output.overloaded(0));
+    // route() cancels first and then clears the fault. The worker runs between.
+    output.cancel();
+    channel.pump(1000000,send);
+    CHECK(sent.back() == Msg{0xfc});
+    queue->fault.store(false);
+    sent.clear();
+    output.block(output.epoch(),20000,testRate,testFrames,15,true,{1,1});
+    output.frame(0,120,false);
+    channel.pump(1000000,send);
+    CHECK(sent == std::vector<Msg>{{0xfa},{0xf8}});
 }

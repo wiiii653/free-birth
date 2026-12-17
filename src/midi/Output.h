@@ -174,30 +174,23 @@ public:
     }
 private:
     friend class PortChannel;
+    // Same order as PortChannel::sync: the fault first, then the generation.
     template<class Send> bool check(Output& output, Send&& send) {
-        const auto current = output.epoch();
         const bool failed = output.overloaded(0);
+        const auto current = output.epoch();
         if (failed) {
-            if (!faulted) {
-                flush(send);
-                faulted = true;
-                faultEpoch = current;
-            }
+            if (!faulted) flush(send);
+            faulted = true;
             return false;
         }
-        if (faulted) {
-            flush(send);
-            if (current == faultEpoch) return false;
-            faulted = false;
-            session = current;
-        } else if (current != session) {
+        faulted = false;
+        if (current != session) {
             flush(send);
             session = current;
         }
         return true;
     }
     unsigned session{};
-    unsigned faultEpoch{};
     bool faulted{};
     bool clock{};
     std::array<std::array<bool,128>,16> active{};

@@ -63,24 +63,19 @@ private:
         return stop && stop->load(std::memory_order_acquire);
     }
 
+    // Read the fault first. route() advances the generation before it clears
+    // the fault, so a cleared fault always comes with the newer generation.
     template<class Send>
     bool sync(Send&& send) {
-        const unsigned currentEpoch = source->generation->load(std::memory_order_acquire);
         const bool failed = source->fault.load(std::memory_order_acquire);
+        const unsigned currentEpoch = source->generation->load(std::memory_order_acquire);
         if (failed) {
-            if (!faulted) {
-                ledger.flush(send);
-                faulted = true;
-                faultEpoch = currentEpoch;
-            }
+            if (!faulted) ledger.flush(send);
+            faulted = true;
             return false;
         }
-        if (faulted) {
-            ledger.flush(send);
-            if (currentEpoch == faultEpoch) return false; // wait for the route that advances past the fault
-            faulted = false;
-            session = currentEpoch;
-        } else if (currentEpoch != session) {
+        faulted = false;
+        if (currentEpoch != session) {
             ledger.flush(send);
             session = currentEpoch;
         }
@@ -92,7 +87,6 @@ private:
     const unsigned target;
     Sender ledger;
     unsigned session{};
-    unsigned faultEpoch{};
     bool faulted{};
 };
 
