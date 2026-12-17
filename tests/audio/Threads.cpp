@@ -75,6 +75,22 @@ int main() {
     engine.midiOut.route(midi::Output::all | midi::Output::clockBit, initial);
     engine.setTempo(240);
     engine.setGain(-22);
+    {
+        Song song;
+        song.length = 4;
+        for (int scene = 0; scene < 4; ++scene)
+            for (int part = 0; part < 4; ++part)
+                song.scenes[scene].clips[part] = (scene * 4 + part) % (Pattern::slots + 1);
+        for (int scene = 0; scene < 4; ++scene)
+            for (int part = 0; part < 4; ++part)
+                if (song.scenes[scene].clips[part] == Pattern::slots)
+                    song.scenes[scene].clips[part] = Scene::rest;
+        for (int scene = 0; scene < 4; ++scene) {
+            song.scenes[scene].duration = scene + 1;
+            song.scenes[scene].carry = scene % 2 == 0;
+        }
+        engine.timeline.apply(song);
+    }
     engine.play();
 
     std::atomic<bool> audioDone{false};
@@ -281,6 +297,21 @@ int main() {
                                            midi::Output::clockBit};
                 const unsigned selection = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
                 engine.midiOut.route(selection, setup);
+            }
+            if (iteration % 17 == 0) {
+                auto song = engine.timeline.read();
+                song.enabled = ((iteration / 17) % 2) == 0;
+                song.length = 4;
+                for (int scene = 0; scene < 4; ++scene) {
+                    song.scenes[scene].bars = 1 + scene % 3;
+                    song.scenes[scene].duration = scene % 2 ? 1 + int(next(rng) % 23) : 0;
+                    song.scenes[scene].carry = (next(rng) & 1u) != 0;
+                    for (int part = 0; part < 4; ++part) {
+                        const int value = int((iteration / 17 + scene * 4 + part) % (Pattern::slots + 1));
+                        song.scenes[scene].clips[part] = value == Pattern::slots ? Scene::rest : value;
+                    }
+                }
+                engine.timeline.apply(song);
             }
             if (iteration % 1009 == 0) {
                 engine.stop();

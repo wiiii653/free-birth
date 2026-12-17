@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <string>
 
 namespace fb {
 struct Step {
@@ -33,8 +34,16 @@ struct Step {
 class Pattern {
 public:
     static constexpr int minNote = 24, maxNote = 84;
-    static constexpr int capacity = 64, slots = 4;
+    static constexpr int capacity = 64, pageSize = 4, pages = 4, slots = pageSize * pages;
     using Steps = std::array<Step, capacity>;
+    static std::string label(int slot) {
+        if (slot < 0 || slot >= slots)
+            return {};
+        std::string text(1, char('A' + slot % pageSize));
+        if (slot >= pageSize)
+            text += char('1' + slot / pageSize);
+        return text;
+    }
     int editing = 0; // Message thread only. Rendering always supplies an explicit slot.
     Pattern() noexcept {
         constexpr std::array<int, Clock::steps> notes{

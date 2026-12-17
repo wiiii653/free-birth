@@ -61,18 +61,19 @@ public:
         acid::Controls synth;
     };
     struct Track {
+        static constexpr int slotBits = 4, slotMask = (1 << slotBits) - 1;
         Track() { for (auto& n : lengths) n.store(Clock::steps); }
         void setLength(int n) noexcept { lengths[selected()].store(std::clamp(n, 1, Pattern::capacity)); }
         std::array<std::atomic<int>, Pattern::slots> lengths{};
         std::atomic<int> gain{0}, pan{0}, solo{0};
         std::atomic<float> peak{0};
-        int selected() const noexcept { return slot.load() & 3; }
+        int selected() const noexcept { return slot.load() & slotMask; }
         int steps() const noexcept { return lengths[selected()].load(); }
         std::atomic<int> resolution{0};
         std::atomic<int> muted{0}, position{0}, sounding{0};
     private:
         friend class Engine;
-        std::atomic<int> slot{4};
+        std::atomic<int> slot{1 << slotBits};
     };
     std::atomic<int> swing{50}, seed{338};
     fx::Controls effects;

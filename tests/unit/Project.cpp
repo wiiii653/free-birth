@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 #include <bit>
 #include <fstream>
+#include <memory>
 #include <random>
 #include <set>
 
@@ -27,6 +28,75 @@ uint32_t little(const std::string& data, size_t offset, int width = 4) {
     for (int i = 0; i < width; ++i)
         v |= uint32_t(uint8_t(data.at(offset + i))) << (8 * i);
     return v;
+}
+
+int schemaVersion(const std::string& data) {
+    const std::string key = "\"schemaVersion\":";
+    const auto at = data.find(key);
+    REQUIRE(at != std::string::npos);
+    int value = 0;
+    for (auto i = at + key.size(); i < data.size() && data[i] >= '0' && data[i] <= '9'; ++i)
+        value = value * 10 + (data[i] - '0');
+    return value;
+}
+
+void replaceOnce(std::string& text, const std::string& from, const std::string& to) {
+    const auto at = text.find(from);
+    REQUIRE(at != std::string::npos);
+    text.replace(at, from.size(), to);
+}
+
+std::string replaced(std::string text, const std::string& from, const std::string& to) {
+    replaceOnce(text, from, to);
+    return text;
+}
+
+Project defaultProject() {
+    Engine engine;
+    auto p = Project::capture(engine);
+    for (auto& t : p.tracks) {
+        t.selected = 0;
+        t.voicing = 0;
+        t.resolution = 0;
+        for (auto& bank : t.banks) {
+            bank.length = 16;
+            for (auto& lane : bank.lanes) lane = {};
+        }
+    }
+    p.song = Song{};
+    p.mapping = midi::Mapping{};
+    return p;
+}
+
+void expandSynth(Project& p, int track, int mode) {
+    p.tracks[track].voicing = mode;
+    for (auto& bank : p.tracks[track].banks) {
+        bank.lanes.resize(Poly::count);
+        for (auto& lane : bank.lanes) lane = {};
+    }
+}
+
+void assignSample(Project& p) {
+    auto& s = p.samples[0][0];
+    s.id = 7;
+    s.name = "Kick.wav";
+    s.start = 0;
+    s.end = 10000;
+    s.attack = 1;
+    s.fade = 5;
+    s.gain = 0;
+    s.normalize = false;
+}
+
+std::string nullFirstBank(std::string text) {
+    const std::string marker = "\"banks\":[";
+    auto start = text.find(marker);
+    REQUIRE(start != std::string::npos);
+    start += marker.size();
+    const auto next = text.find(",{\"lanes\"", start);
+    REQUIRE(next != std::string::npos);
+    text.replace(start, next - start, "null");
+    return text;
 }
 }
 
@@ -356,7 +426,9 @@ TEST_CASE("slot switches latch at the next edge and preserve independent lengths
 }
 
 TEST_CASE("mute wins over solo, hard pan settles, and a mono device folds down both sides") {
-    Engine e, mono;
+    auto firstStorage = std::make_unique<Engine>(), secondStorage = std::make_unique<Engine>();
+    Engine& e = *firstStorage;
+    Engine& mono = *secondStorage;
     for (auto* engine : {&e, &mono}) {
         engine->tracks[0].solo.store(1);
         engine->tracks[0].pan.store(-100);
@@ -464,7 +536,7 @@ TEST_CASE("song and mappings round trip and four headroom-preserving stems are c
     auto p = Project::capture(engine);
     p.song.enabled = true;
     p.song.length = 2;
-    p.song.scenes[1].clips = {4, 1, 3, 2};
+    p.song.scenes[1].clips = {Scene::rest, 1, 3, 2};
     p.mapping.bind(4, 2022);
     p.tempo = 240;
     p.tracks[0].pan = -100;
@@ -608,4 +680,187 @@ TEST_CASE("schema 4 opens dry and schema 5 retains layers on stems but master ef
     REQUIRE(render.stems(loaded, folder.dir / "wet"));
     REQUIRE(render.stems(layered, folder.dir / "layers"));
     CHECK(bytes(folder.dir / "wet/01-Acid-A.wav") == bytes(folder.dir / "layers/01-Acid-A.wav"));
+}
+
+TEST_CASE("schema 8 round trips all pattern pages, synth voicings, samples, rests and selection") {
+    Folder folder;
+    auto file = folder.dir / "pages.fbproj";
+    auto p = defaultProject();
+    expandSynth(p, 0, Poly::poly);
+    expandSynth(p, 1, Poly::solo);
+    assignSample(p);
+    for (int t = 0; t < 4; ++t) {
+        for (int page = 0; page < Pattern::pages; ++page) {
+            const int slot = page * Pattern::pageSize + t % Pattern::pageSize;
+            auto& bank = p.tracks[t].banks[slot];
+            bank.length = 16 + page;
+            bank.lanes[0][page * 3] = {48 + t + page * 4, 90 + page, 60 + page * 5, true, page % 2 == 0};
+            bank.lanes[0][page * 3].shift = page - 1;
+        }
+    }
+    p.tracks[0].selected = 15; // D4, page 4.
+    p.tracks[1].selected = 4;
+    p.song.enabled = true;
+    p.song.length = 2;
+    p.song.scenes[0] = {{15, Scene::rest, 4, 12}, 2, 23, true};
+    p.song.scenes[1].clips = {Scene::rest, 8, 15, 0};
+    p.save(file);
+    const auto text = bytes(file);
+    CHECK(schemaVersion(text) == 8);
+    CHECK(text.find("\"clips\":[15,-1,4,12]") != std::string::npos);
+    CHECK(text.find("\"banks\":[null,") != std::string::npos);
+    const auto loaded = Project::load(file);
+    CHECK(loaded == p);
+    CHECK(loaded.tracks[0].selected == 15);
+    CHECK(loaded.song.scenes[0].clips == std::array<int, 4>{15, Scene::rest, 4, 12});
+    Engine engine;
+    loaded.apply(engine);
+    CHECK(Project::capture(engine) == p);
+}
+
+TEST_CASE("schema choice keeps page one on schemas 5 to 7 and uses 8 for each pattern-page reason") {
+    Folder folder;
+    auto file = folder.dir / "choice.fbproj";
+    auto p5 = defaultProject();
+    p5.save(file);
+    CHECK(schemaVersion(bytes(file)) == 5);
+
+    auto p6 = p5;
+    assignSample(p6);
+    p6.save(file);
+    CHECK(schemaVersion(bytes(file)) == 6);
+
+    auto p7 = p5;
+    expandSynth(p7, 0, Poly::poly);
+    p7.save(file);
+    CHECK(schemaVersion(bytes(file)) == 7);
+
+    auto changedPattern = p5;
+    changedPattern.tracks[2].banks[9].lanes[4][7].enabled = true;
+    changedPattern.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    auto clearedPattern = changedPattern;
+    clearedPattern.tracks[2].banks[9].lanes[4][7] = {};
+    clearedPattern.save(file);
+    CHECK(schemaVersion(bytes(file)) == 5);
+
+    auto changedSelected = p5;
+    changedSelected.tracks[1].selected = 4;
+    changedSelected.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    changedSelected.tracks[1].selected = 0;
+    changedSelected.save(file);
+    CHECK(schemaVersion(bytes(file)) == 5);
+
+    auto changedClip = p5;
+    changedClip.song.scenes[0].clips[3] = 4;
+    changedClip.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    changedClip.song.scenes[0].clips[3] = 0;
+    changedClip.save(file);
+    CHECK(schemaVersion(bytes(file)) == 5);
+
+    auto withSamples = changedClip;
+    assignSample(withSamples);
+    withSamples.song.scenes[0].clips[2] = 15;
+    withSamples.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    withSamples.song.scenes[0].clips[2] = 0;
+    withSamples.save(file);
+    CHECK(schemaVersion(bytes(file)) == 6);
+}
+
+TEST_CASE("rest maps to 4 in schemas 3 to 7 and back to rest in both directions") {
+    Folder folder;
+    auto file = folder.dir / "rests.fbproj";
+    auto base = defaultProject();
+    base.song.enabled = true;
+    base.song.length = 1;
+    base.song.scenes[0].clips = {1, Scene::rest, 2, Scene::rest};
+    for (int schema : {5, 6, 7}) {
+        auto p = base;
+        if (schema == 6) assignSample(p);
+        if (schema == 7) expandSynth(p, 0, Poly::poly);
+        p.save(file);
+        auto text = bytes(file);
+        CHECK(schemaVersion(text) == schema);
+        CHECK(text.find("\"clips\":[1,4,2,4]") != std::string::npos);
+        const auto loaded = Project::load(file);
+        CHECK(loaded.song.scenes[0].clips == std::array<int, 4>{1, Scene::rest, 2, Scene::rest});
+    }
+    auto base5 = base;
+    base5.save(file);
+    const auto schema5 = bytes(file);
+    {
+        auto text = schema5;
+        replaceOnce(text, "\"schemaVersion\":5", "\"schemaVersion\":4");
+        std::ofstream(file, std::ios::binary) << text;
+        const auto loaded = Project::load(file);
+        CHECK(loaded.song.scenes[0].clips == std::array<int, 4>{1, Scene::rest, 2, Scene::rest});
+    }
+    {
+        auto text = schema5;
+        replaceOnce(text, "\"schemaVersion\":5", "\"schemaVersion\":3");
+        const std::string steps = ",100,1,-1,-1,0,false]";
+        for (size_t at = 0; (at = text.find(steps, at)) != std::string::npos;)
+            text.replace(at, steps.size(), ",100,1,-1,-1]");
+        std::ofstream(file, std::ios::binary) << text;
+        const auto loaded = Project::load(file);
+        CHECK(loaded.song.scenes[0].clips == std::array<int, 4>{1, Scene::rest, 2, Scene::rest});
+    }
+}
+
+TEST_CASE("malformed schema 8 and null legacy banks are rejected") {
+    Folder folder;
+    auto file = folder.dir / "bad-pages.fbproj";
+    auto p = defaultProject();
+    p.tracks[0].selected = 4;
+    p.save(file);
+    const auto base = bytes(file);
+    REQUIRE(schemaVersion(base) == 8);
+    auto reject = [&](std::string text) {
+        std::ofstream(file, std::ios::binary) << text;
+        CHECK_THROWS(Project::load(file));
+    };
+    reject(replaced(base, "\"banks\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]",
+                    "\"banks\":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]"));
+    reject(replaced(base, "\"selected\":4", "\"selected\":16"));
+    reject(replaced(base, "\"clips\":[0,0,0,0]", "\"clips\":[16,0,0,0]"));
+    reject(replaced(base, "\"clips\":[0,0,0,0]", "\"clips\":[-2,0,0,0]"));
+    for (int schema : {5, 6, 7}) {
+        auto legacy = defaultProject();
+        if (schema == 6) assignSample(legacy);
+        if (schema == 7) expandSynth(legacy, 0, Poly::poly);
+        legacy.save(file);
+        const auto text = bytes(file);
+        REQUIRE(schemaVersion(text) == schema);
+        reject(nullFirstBank(text));
+    }
+}
+
+TEST_CASE("a full sixteen-pattern project fits the 4 MiB project limit while kits stay at 1 MiB") {
+    Folder folder;
+    auto file = folder.dir / "full.fbproj";
+    auto p = defaultProject();
+    for (auto& t : p.tracks) {
+        for (auto& bank : t.banks) {
+            bank.length = Pattern::capacity;
+            for (auto& lane : bank.lanes)
+                for (int i = 0; i < Pattern::capacity; ++i)
+                    lane[i] = {Pattern::maxNote, 127, 100, i % 2 == 0, i % 3 == 0, i % 5 == 0,
+                               100, 4, 100, 100, -12, false};
+        }
+        t.selected = 15;
+    }
+    p.save(file);
+    const auto data = bytes(file);
+    CHECK(data.size() > 1024 * 1024);
+    CHECK(data.size() <= 4 * 1024 * 1024);
+    CHECK(schemaVersion(data) == 8);
+    CHECK(Project::load(file) == p);
+    std::ofstream(file, std::ios::binary) << std::string(4 * 1024 * 1024 + 1, ' ');
+    CHECK_THROWS(Project::load(file));
+    auto kit = folder.dir / "big.fbkit";
+    std::ofstream(kit, std::ios::binary) << std::string(1024 * 1024 + 1, ' ');
+    CHECK_THROWS(DrumPreset::load(kit, drums::Machine::laneCount(drums::Kit::round)));
 }

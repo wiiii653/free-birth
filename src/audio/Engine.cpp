@@ -32,7 +32,7 @@ void Engine::selectSlot(int track, int slot, int quantum) noexcept {
         for (auto& lane : kits[track - 2].lanes)
             lane.pattern.editing = slot;
     if (quantum != 4 && quantum != 16 && quantum != 64) quantum = 1;
-    tracks[track].slot.store((quantum << 2) | slot);
+    tracks[track].slot.store((quantum << Track::slotBits) | slot);
 }
 
 void Engine::resetTracks() noexcept {
@@ -73,9 +73,9 @@ void Engine::advanceTracks() noexcept {
     const auto now = Groove::Time(edge) * Clock::ticks;
     for (size_t i = 0; i < tracks.size(); ++i) {
         const int request = tracks[i].slot.load();
-        const int quantum = request >> 2;
+        const int quantum = std::max(1, request >> Track::slotBits);
         const int slot = song ? timeline.clip(int(i), 0)
-                              : reset || elapsed % quantum == 0 ? request & 3 : playingSlot[i];
+                              : reset || elapsed % quantum == 0 ? request & Track::slotMask : playingSlot[i];
         const int span = Groove::period(tracks[i].resolution.load());
         auto& s = seq[i];
         if (edge == 0 || reset || slot != playingSlot[i] || span != s.span) {
@@ -108,6 +108,7 @@ void Engine::advanceTracks() noexcept {
 unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     auto& s = seq[i];
     const int slot = playingSlot[i];
+    if (slot < 0 || slot >= Pattern::slots) return 0;
     const bool acidTrack = i < 2;
     const int count = acidTrack ? parts[i] : kits[i - 2].size();
     if (now >= s.preview) {
