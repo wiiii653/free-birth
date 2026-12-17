@@ -1,18 +1,16 @@
 # Hands-on test checklist
 
-Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Builds from `main` are now 1.1.0-beta.1. They include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1. The parts are independent, so do them in any order.
+Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Test the published 1.1.0-beta.1; builds from `main` carry the same version number but contain later changes. Both include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1. The parts are independent, so do them in any order.
 
 Mark each line **pass**, **fail** or **skipped**. For a failure, note what you did, what you saw and the exact message. A screenshot helps.
 
 ## Get ready
 
-- [ ] In a browser, open the [builds on main](https://github.com/wiiii653/free-birth/actions/workflows/build.yml?query=branch%3Amain). Sign in to GitHub, open the newest green run and scroll to **Artifacts**.
-- [ ] On each test computer, download its artifact with the browser: `FreeBirth-windows-2022`, `FreeBirth-macos-15` or `FreeBirth-ubuntu-24.04`. Copying it from a USB stick or network share can skip the security warnings you want to see.
-- [ ] Extract twice. The artifact is a ZIP that contains the real archive.
-- [ ] Copy the rebuilt demo pack to each computer and extract the whole folder.
+- [ ] On each test computer, open the [1.1.0-beta.1 release](https://github.com/wiiii653/free-birth/releases/tag/1.1.0-beta.1) in a browser and download the archive for that system, its `.sig` file and the demo pack. Copying them from a USB stick or network share can skip the security warnings you want to see.
+- [ ] [Verify the signature](../packaging/README.md) and extract the whole archive and the whole demo pack.
 - [ ] Write down the commit from `BUILD.txt`.
 
-These test builds have no detached signature. Use them only from this repository's own Actions page.
+Builds from the Actions page are newer but have no detached signature. Use them only from this repository's own page.
 
 ## 1. Listen
 

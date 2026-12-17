@@ -19,17 +19,17 @@ The [licensing notice](NOTICE.md) has the details and the third-party terms.
 
 FreeBirth is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
-This branch contains **1.1.0-beta.1**, an unpublished test version. The latest published version is 1.0.0-rc.1. See the [changelog](CHANGELOG.md) for what 1.1 adds.
+This branch contains the published test version **1.1.0-beta.1** and later unreleased changes. 1.0.0-rc.1 remains the release candidate for 1.0. See the [changelog](CHANGELOG.md) for what 1.1 adds.
 
 ## Desktop downloads
 
-[Download FreeBirth 1.0.0-rc.1](https://github.com/wiiii653/free-birth/releases/tag/1.0.0-rc.1) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS (the published 1.0.0-rc.1 archive is Apple Silicon only; new packages are universal2 for Apple Silicon and Intel). Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download FreeBirth 1.1.0-beta.1](https://github.com/wiiii653/free-birth/releases/tag/1.1.0-beta.1), the newest test version, for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS (Apple Silicon and Intel). Projects that use its new features do not open in 1.0. [FreeBirth 1.0.0-rc.1](https://github.com/wiiii653/free-birth/releases/tag/1.0.0-rc.1) is also available; its macOS archive is Apple Silicon only. Extract the archive and open FreeBirth. The downloads include the app, corresponding source and notices. No installer is needed.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/1.0.0-rc.1/FreeBirth-1.0.0-rc.1-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/1.0.0-rc.1/FreeBirth-1.0.0-rc.1-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/free-birth/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/free-birth/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/1.0.0-rc.1/FreeBirth-1.0.0-rc.1-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/free-birth/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-Demo.mid)
 
 ## Play your first pattern
 

@@ -79,7 +79,7 @@ Then tag `1.0.0`. `main` moved on to 1.1 before this tag. The 1.0 candidate is c
 
 ### Phase B: M21 groove depth (1.1)
 
-Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.0 candidate. Each slice is its own pull request into that branch. Schema 8 is unreleased until 1.1, so later slices may extend it.
+Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.0 candidate. Each slice is its own pull request into that branch. Schema 8 was open for changes until 1.1.0-beta.1 was published on 2026-12-17. Later format changes need schema 9.
 
 | ID | Change | Acceptance |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Status: B1 is implemented on `improve/b1-sixteen-patterns` with schema 8, patter
 
 ### Phase C: M22 robustness (1.2)
 
-Phase C is developed on `develop/1.2`, so `main` stays the 1.1 test version. Each slice is its own pull request into that branch. Crashes or data loss found here that also affect 1.1 are fixed on `main` first.
+Phase C is developed on `develop/1.2`. Each slice is its own pull request into that branch. Finished slices reach `main` by merging the branch, as C1 did in [PR #18](https://github.com/wiiii653/free-birth/pull/18). The published 1.1.0-beta.1 is the tag on commit `7d21002`, not the tip of `main`. Crashes or data loss found here that also affect 1.1 are fixed on `main` first.
 
 | ID | Change | Acceptance |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ Phase C is developed on `develop/1.2`, so `main` stays the 1.1 test version. Eac
 | C3 | One worker per MIDI output, so a stalled driver cannot block the other port or shutdown. | A stalled-port test passes: the other port keeps its timing, Panic still works and the app closes in bounded time. |
 | C4 | Publish multi-step edits (paste, clear, mutate, undo) as whole patterns. | A concurrent test proves that a block never mixes old and new steps. Unedited projects render identically. |
 
-Status: C1 is implemented on `improve/c1-migrations` with real-release golden fixtures for schemas 1–8 and 1.0.0-rc.1, stepwise schema 1→8 migrations and one schema 8 decoder; loading, saved bytes and malformed-file messages were verified unchanged, and load timing stayed within budget. See [ADR 029](ADR/029-schema-migrations.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). C2 is implemented on `improve/c2-fuzzing` with Clang libFuzzer targets for project, kit, WAV, MIDI and routing files, a structure-aware JSON mutator, schema-isolated project runs for schemas 1–8, a 57,138-byte committed seed corpus reusing the golden fixtures, normal-test corpus replay, a bounded-time CI job and [ADR 030](ADR/030-fuzzing.md). Each target ran for 30 minutes locally under ASan and UBSan with `_GLIBCXX_ASSERTIONS` and no crash, timeout, OOM, leak or failed property; see [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). No production-code bug was found, so no fix was needed on `main`.
+Status: C1 is merged into `develop/1.2` in [PR #16](https://github.com/wiiii653/free-birth/pull/16), verified by all seven jobs of [run 50057887037](https://github.com/wiiii653/free-birth/actions/runs/50057887037), with real-release golden fixtures for schemas 1–8 and 1.0.0-rc.1, stepwise schema 1→8 migrations and one schema 8 decoder; loading, saved bytes and malformed-file messages were verified unchanged, and load timing stayed within budget. See [ADR 029](ADR/029-schema-migrations.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). C2 is implemented on `improve/c2-fuzzing` with Clang libFuzzer targets for project, kit, WAV, MIDI and routing files, a structure-aware JSON mutator, schema-isolated project runs for schemas 1–8, a 57,138-byte committed seed corpus reusing the golden fixtures, normal-test corpus replay, a bounded-time CI job and [ADR 030](ADR/030-fuzzing.md). Each target ran for 30 minutes locally under ASan and UBSan with `_GLIBCXX_ASSERTIONS` and no crash, timeout, OOM, leak or failed property; see [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). No production-code bug was found, so no fix was needed on `main`.
 
 Exit evidence: fuzzing runs clean for the stated time per target. A test proves an edit is never torn. A stalled-port test passes.
 
