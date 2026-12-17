@@ -1,4 +1,6 @@
 #include "export/Wave.h"
+#include <memory>
+#include "midi/SequenceFile.h"
 #include <doctest/doctest.h>
 #include <algorithm>
 #include <array>
@@ -93,8 +95,75 @@ std::vector<float> floatSamples(const fs::path& path, WavInfo* out = nullptr) {
 
 int musicalFrames(const Project& p, int bars, int rate) {
     const int steps = p.song.enabled ? p.song.steps() : 16 * bars;
-    const auto units = int64_t(steps / 2) * 100 + (steps % 2) * p.swing;
-    return int((units * 15 * rate + 50 * p.tempo - 1) / (50 * p.tempo));
+    return int(waveFrames(steps, p.swing, p.tempo, rate));
+}
+
+struct MidiInfo {
+    int notes = 0;
+    std::uint64_t endTick = 0;
+};
+
+std::vector<MidiInfo> parseMidi(const std::string& data) {
+    auto read16 = [](const std::string& bytes, size_t at) {
+        return (uint32_t(uint8_t(bytes.at(at))) << 8) | uint32_t(uint8_t(bytes.at(at + 1)));
+    };
+    auto read32 = [](const std::string& bytes, size_t at) {
+        return (uint32_t(uint8_t(bytes.at(at))) << 24) | (uint32_t(uint8_t(bytes.at(at + 1))) << 16)
+             | (uint32_t(uint8_t(bytes.at(at + 2))) << 8) | uint32_t(uint8_t(bytes.at(at + 3)));
+    };
+    REQUIRE(data.size() >= 14);
+    CHECK(data.substr(0, 4) == "MThd");
+    CHECK(read32(data, 4) == 6);
+    CHECK(read16(data, 8) == 1);
+    const int count = read16(data, 10);
+    CHECK(read16(data, 12) == 9600);
+    std::vector<MidiInfo> result;
+    size_t at = 14;
+    for (int t = 0; t < count; ++t) {
+        REQUIRE(at + 8 <= data.size());
+        CHECK(data.substr(at, 4) == "MTrk");
+        const size_t length = read32(data, at + 4);
+        at += 8;
+        REQUIRE(at + length <= data.size());
+        const size_t end = at + length;
+        MidiInfo info;
+        std::uint64_t tick = 0;
+        auto vlq = [&]() {
+            uint32_t value = 0;
+            for (int i = 0; i < 4; ++i) {
+                REQUIRE(at < end);
+                const auto byte = uint8_t(data[at++]);
+                value = (value << 7) | (byte & 127u);
+                if (byte < 128) break;
+            }
+            return value;
+        };
+        while (at < end) {
+            tick += vlq();
+            REQUIRE(at < end);
+            const auto status = uint8_t(data[at++]);
+            if (status == 0xff) {
+                REQUIRE(at < end);
+                const auto type = uint8_t(data[at++]);
+                const auto size = vlq();
+                REQUIRE(at + size <= end);
+                at += size;
+                if (type == 0x2f) break;
+            } else {
+                const int kind = status & 0xf0;
+                REQUIRE((kind == 0x80 || kind == 0x90));
+                REQUIRE(at + 2 <= end);
+                const auto velocity = uint8_t(data[at + 1]);
+                at += 2;
+                if (kind == 0x90 && velocity) ++info.notes;
+            }
+        }
+        info.endTick = tick;
+        result.push_back(info);
+        at = end;
+    }
+    CHECK(at == data.size());
+    return result;
 }
 
 void clearProject(Project& p) {
@@ -129,7 +198,8 @@ void setNote(Project& p, int track, int stepIndex, int note, int gate = 60) {
 }
 
 Project singleNoteProject(int gate = 60) {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto p = Project::capture(engine);
     clearProject(p);
     setNote(p, 0, 0, 48, gate);
@@ -137,7 +207,8 @@ Project singleNoteProject(int gate = 60) {
 }
 
 Project mixedProject() {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto p = Project::capture(engine);
     p.tempo = 150;
     p.swing = 58;
@@ -294,7 +365,7 @@ TEST_CASE("pattern and song tails never restart the sequence") {
             project.song.enabled = true;
             project.song.length = 1;
             project.song.scenes[0] = Scene{};
-            project.song.scenes[0].clips = {0, 4, 4, 4};
+            project.song.scenes[0].clips = {0, Scene::rest, Scene::rest, Scene::rest};
             project.song.scenes[0].bars = 1;
         }
         Wave plain{48000, 24, 1};
@@ -428,7 +499,8 @@ TEST_CASE("a still-audible tail stops at 30 seconds with a one-second fade") {
 
 TEST_CASE("a muted project gets only the minimum 5 ms tail") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto project = Project::capture(engine);
     project.mute = true;
     Wave extended{48000, 24, 1};
@@ -564,7 +636,8 @@ TEST_CASE("cancelling during the tail removes staging and preserves an earlier f
 }
 
 TEST_CASE("ringOut freezes the sequencer while released voices and effects keep running") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.prepare(48000);
     engine.play();
     float left[512], right[512];
@@ -585,4 +658,200 @@ TEST_CASE("ringOut freezes the sequencer while released voices and effects keep 
         }
     }
     CHECK(audible);
+}
+
+TEST_CASE("WAV frame and header arithmetic covers the longest song and 32-bit counters") {
+    const int steps = Song::capacity * 128;
+    CHECK(steps == 8192);
+    CHECK(waveFrames(steps, 50, 40, 96000) == 294912000);
+    const std::int64_t total = waveFrames(steps, 50, 40, 96000) + 30LL * 96000;
+    CHECK(total == 297792000);
+    const auto floats = waveSizes(total, 32);
+    CHECK(floats.headerBytes == 58);
+    CHECK(floats.dataBytes == 2382336000ULL);
+    CHECK(floats.riffBytes == 2382336050ULL);
+    CHECK(floats.dataBytes <= std::numeric_limits<uint32_t>::max());
+    CHECK(floats.riffBytes <= std::numeric_limits<uint32_t>::max());
+    const auto pcm24 = waveSizes(total, 24);
+    CHECK(pcm24.headerBytes == 44);
+    CHECK(pcm24.dataBytes == 1786752000ULL);
+    CHECK(pcm24.riffBytes == 1786752036ULL);
+    const auto pcm16 = waveSizes(total, 16);
+    CHECK(pcm16.headerBytes == 44);
+    CHECK(pcm16.dataBytes == 1191168000ULL);
+    CHECK(pcm16.riffBytes == 1191168036ULL);
+    const int64_t oddUnits = int64_t(2049 / 2) * 100 + 75;
+    const int64_t oddFrames = (oddUnits * 15 * 44100 + 50 * 137 - 1) / (50 * 137);
+    CHECK(waveFrames(2049, 75, 137, 44100) == oddFrames);
+}
+
+TEST_CASE("long songs over 128 bars render WAV, stems and MIDI with matching length and notes") {
+    Folder folder;
+    auto project = singleNoteProject();
+    project.tempo = 300;
+    project.swing = 50;
+    project.master = -30;
+    project.song = Song{};
+    project.song.enabled = true;
+    project.song.length = 17;
+    for (int i = 0; i < 16; ++i)
+        project.song.scenes[i] = {{0, Scene::rest, Scene::rest, Scene::rest}, 8, 0, false};
+    project.song.scenes[16] = {{0, Scene::rest, Scene::rest, Scene::rest}, 1, 1, false};
+    REQUIRE(project.song.steps() == 2049);
+    REQUIRE(project.song.bars() == 129);
+
+    const int rate = 44100;
+    const auto expectedFrames = uint64_t(waveFrames(project.song.steps(), project.swing, project.tempo, rate));
+    Wave wave{rate, 16, 1};
+    const auto wavPath = folder.dir / "long.wav";
+    REQUIRE(wave.render(project, wavPath));
+    const auto wav = bytes(wavPath);
+    const auto wavInfo = parseWav(wav);
+    CHECK(wavInfo.frames() == expectedFrames);
+    CHECK(wavInfo.bits == 16);
+    CHECK(wavInfo.rate == uint32_t(rate));
+    CHECK(wav.size() == 44 + size_t(expectedFrames) * 4);
+
+    const auto midiPath = folder.dir / "long.mid";
+    midi::exportSequence(midiPath, project, 1);
+    const auto tracks = parseMidi(bytes(midiPath));
+    REQUIRE(tracks.size() == 5);
+    for (const auto& track : tracks)
+        CHECK(track.endTick == std::uint64_t(2049) * 2400);
+    CHECK(tracks[1].notes == 129);
+    CHECK(tracks[2].notes == 0);
+    CHECK(tracks[3].notes == 0);
+    CHECK(tracks[4].notes == 0);
+
+    Wave stemFormat{rate, 32, 1};
+    const auto stemFolder = folder.dir / "long.stems";
+    REQUIRE(stemFormat.stems(project, stemFolder));
+    const char* names[]{"01-Acid-A.wav", "02-Acid-B.wav", "03-Drum-08.wav", "04-Drum-09.wav"};
+    for (const auto* name : names) {
+        const auto path = stemFolder / name;
+        CHECK(fs::file_size(path) == 58 + size_t(expectedFrames) * 8);
+        std::ifstream in(path, std::ios::binary);
+        std::string head(58, '\0');
+        REQUIRE(bool(in.read(head.data(), 58)));
+        CHECK(little(head, 20, 2) == 3);
+        CHECK(little(head, 46) == expectedFrames);
+        CHECK(little(head, 54) == uint32_t(expectedFrames * 8));
+        CHECK(little(head, 4) == uint32_t(expectedFrames * 8 + 50));
+        in.seekg(-8, std::ios::end);
+        std::array<char, 8> tail{};
+        REQUIRE(bool(in.read(tail.data(), 8)));
+        CHECK(std::all_of(tail.begin(), tail.end(), [](char c) { return c == 0; }));
+    }
+}
+
+TEST_CASE("stems stay dry and byte-identical whatever sends are, with and without tail") {
+    Folder folder;
+    auto project = singleNoteProject(10);
+    setNote(project, 2, 0, 36, 60);
+    project.tempo = 300;
+    project.effects = fx::Settings{};
+    auto wet = project;
+    for (auto& track : wet.tracks) {
+        track.delaySend = 100;
+        track.reverbSend = 100;
+    }
+    for (bool tail : {false, true}) {
+        CAPTURE(tail);
+        Wave format{48000, 32, 1};
+        format.tail = tail;
+        const auto dryFolder = folder.dir / (tail ? "dry-tail.stems" : "dry.stems");
+        const auto wetFolder = folder.dir / (tail ? "wet-tail.stems" : "wet.stems");
+        REQUIRE(format.stems(project, dryFolder));
+        REQUIRE(format.stems(wet, wetFolder));
+        const char* names[]{"01-Acid-A.wav", "02-Acid-B.wav", "03-Drum-08.wav", "04-Drum-09.wav"};
+        for (const auto* name : names)
+            CHECK(bytes(dryFolder / name) == bytes(wetFolder / name));
+    }
+    Wave mixed{48000, 32, 1};
+    REQUIRE(mixed.render(project, folder.dir / "dry.wav"));
+    REQUIRE(mixed.render(wet, folder.dir / "wet.wav"));
+    CHECK(bytes(folder.dir / "dry.wav") != bytes(folder.dir / "wet.wav"));
+}
+
+TEST_CASE("mixed Tail includes the send ring-out and stops after decay") {
+    Folder folder;
+    auto project = singleNoteProject(10);
+    project.effects = fx::Settings{};
+    project.effects.division = 2;
+    project.effects.values[fx::feedback] = 50;
+    project.effects.values[fx::decay] = 60;
+    project.tracks[0].delaySend = 100;
+    project.tracks[0].reverbSend = 100;
+    auto dry = project;
+    dry.tracks[0].delaySend = 0;
+    dry.tracks[0].reverbSend = 0;
+    Wave plain{48000, 32, 1};
+    Wave extended{48000, 32, 1};
+    extended.tail = true;
+    const auto dryPath = folder.dir / "dry-tail.wav";
+    const auto wetPath = folder.dir / "send-tail.wav";
+    REQUIRE(plain.render(dry, dryPath));
+    REQUIRE(extended.render(dry, dryPath));
+    REQUIRE(extended.render(project, wetPath));
+    const auto dryBytes = bytes(dryPath);
+    const auto wetBytes = bytes(wetPath);
+    const auto dryInfo = parseWav(dryBytes);
+    auto wetInfo = parseWav(wetBytes);
+    const uint32_t musical = uint32_t(musicalFrames(project, 1, 48000));
+    const uint32_t fade = uint32_t((48000 + 100) / 200);
+    CHECK(wetInfo.frames() > musical + fade);
+    CHECK(wetInfo.frames() > dryInfo.frames() + 48000 / 4);
+    CHECK(wetInfo.frames() < musical + uint32_t(30 * 48000));
+    CHECK(wetInfo.dataSize == wetInfo.frames() * 8);
+    CHECK(wetInfo.riffSize == wetBytes.size() - 8);
+    const auto samples = floatSamples(wetPath, &wetInfo);
+    const float silence = 3.16227766e-5f;
+    uint32_t lastAudible = 0;
+    for (uint32_t i = 0; i < wetInfo.frames(); ++i) {
+        const float level = std::max(std::abs(samples[size_t(i) * 2]), std::abs(samples[size_t(i) * 2 + 1]));
+        if (level >= silence) lastAudible = i;
+    }
+    CHECK(lastAudible + 1 + fade == wetInfo.frames());
+    const uint32_t lastSample = (wetInfo.frames() - 1) * 2;
+    CHECK(samples[lastSample] == 0.f);
+    CHECK(samples[lastSample + 1] == 0.f);
+}
+
+TEST_CASE("send tails respect the 30 second cap with a one second fade") {
+    Folder folder;
+    auto project = singleNoteProject(100);
+    for (int i = 1; i < 16; ++i) setNote(project, 0, i, 48, 100);
+    project.tempo = 40;
+    project.master = -12;
+    project.effects = fx::Settings{};
+    project.effects.division = 4;
+    project.effects.values[fx::feedback] = 85;
+    project.effects.values[fx::decay] = 100;
+    project.tracks[0].delaySend = 100;
+    project.tracks[0].reverbSend = 100;
+    Wave extended{44100, 32, 1};
+    extended.tail = true;
+    const auto path = folder.dir / "send-cap.wav";
+    REQUIRE(extended.render(project, path));
+    WavInfo info;
+    const auto samples = floatSamples(path, &info);
+    const uint32_t frames = uint32_t(musicalFrames(project, 1, 44100));
+    const uint32_t cap = 30 * 44100;
+    REQUIRE(info.frames() == frames + cap);
+    CHECK(info.factFrames == frames + cap);
+    CHECK(info.dataSize == (frames + cap) * 8);
+    CHECK(info.riffSize == (frames + cap) * 8 + 50);
+    float early = 0, veryLate = 0;
+    const uint32_t secondStart = frames + cap - 44100;
+    for (uint32_t i = 0; i < 220; ++i) {
+        const uint32_t e = secondStart + i;
+        const uint32_t v = frames + cap - 220 + i;
+        early = std::max({early, std::abs(samples[size_t(e) * 2]), std::abs(samples[size_t(e) * 2 + 1])});
+        veryLate = std::max({veryLate, std::abs(samples[size_t(v) * 2]), std::abs(samples[size_t(v) * 2 + 1])});
+    }
+    CHECK(early > 1.e-4f);
+    CHECK(veryLate < early * 0.05f);
+    const uint32_t lastSample = (info.frames() - 1) * 2;
+    CHECK(samples[lastSample] == 0.f);
+    CHECK(samples[lastSample + 1] == 0.f);
 }

@@ -1,6 +1,7 @@
 #include "audio/Engine.h"
 #include <doctest/doctest.h>
 #include <complex>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -133,7 +134,8 @@ TEST_CASE("resonant filter and voice remain finite at extremes") {
 }
 
 TEST_CASE("pattern edits are coherent, bounded and latched at step edges") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     for (int i = 1; i < 4; ++i) engine.tracks[i].muted.store(1);
     auto& pattern = engine.bass[0].pattern;
     pattern.set(1, {200, -2, 101, true, true, true});
@@ -175,7 +177,9 @@ TEST_CASE("gate thresholds follow clock phase through tempo edits") {
 }
 
 TEST_CASE("pattern is block invariant and monitor-independent with exact stop silence") {
-    Engine a, b;
+    auto firstStorage = std::make_unique<Engine>(), secondStorage = std::make_unique<Engine>();
+    Engine& a = *firstStorage;
+    Engine& b = *secondStorage;
     for (auto* engine : {&a, &b}) {
         engine->prepare(44100);
         engine->setTempo(137);
@@ -192,7 +196,9 @@ TEST_CASE("pattern is block invariant and monitor-independent with exact stop si
 }
 
 TEST_CASE("live edits change timbre and mute preserves the sequence") {
-    Engine a, b;
+    auto firstStorage = std::make_unique<Engine>(), secondStorage = std::make_unique<Engine>();
+    Engine& a = *firstStorage;
+    Engine& b = *secondStorage;
     for (auto* engine : {&a, &b}) {
         engine->prepare(48000);
         engine->play();
@@ -235,7 +241,8 @@ TEST_CASE("default rest round trips and fractional gate times retain the remaind
 }
 
 TEST_CASE("slide holds across the last step and rests break the tie") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     for (int i = 1; i < 4; ++i) engine.tracks[i].muted.store(1);
     engine.prepare(48000);
     for (int i = 0; i < Clock::steps; ++i)

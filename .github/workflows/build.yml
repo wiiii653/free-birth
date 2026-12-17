@@ -37,7 +37,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON
       - name: Build
         run: cmake --build build --config Release
-      - name: Test the engine and profile nine render configurations
+      - name: Test the engine and profile render configurations
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package and verify binaries, licenses, manifest and corresponding source
         run: python packaging/desktop.py

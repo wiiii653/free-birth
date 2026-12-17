@@ -67,3 +67,14 @@ TEST_CASE("undo during a drag starts a new group for the rest of the gesture") {
     CHECK_FALSE(editor.canUndo());
     CHECK(data.get(0) == original);
 }
+
+TEST_CASE("pattern labels cover four banks on four pattern pages") {
+    CHECK(fb::Pattern::slots == 16);
+    CHECK(fb::Pattern::label(0) == "A");
+    CHECK(fb::Pattern::label(3) == "D");
+    CHECK(fb::Pattern::label(4) == "A2");
+    CHECK(fb::Pattern::label(14) == "C4");
+    CHECK(fb::Pattern::label(15) == "D4");
+    CHECK(fb::Pattern::label(-1).empty());
+    CHECK(fb::Pattern::label(16).empty());
+}

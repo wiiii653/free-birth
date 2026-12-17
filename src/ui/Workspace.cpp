@@ -29,9 +29,14 @@ void Panel::setupWorkspace() {
     addButton(save, {1086, 42, 60, 30}, mint);
     addButton(saveAs, {1147, 42, 80, 30}, mint);
     blank = saved;
-    for (auto& t : blank.tracks)
-        for (auto& bank : t.banks)
+    for (auto& t : blank.tracks) {
+        t.delaySend = 0;
+        t.reverbSend = 0;
+        for (auto& bank : t.banks) {
+            bank.length = 16;
             for (auto& lane : bank.lanes) lane = {};
+        }
+    }
     empty.onClick = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
     open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
     save.onClick = [this] {
@@ -59,6 +64,7 @@ void Panel::setupWorkspace() {
     depth.setSelectedId(24, dontSendNotification);
     depth.setTooltip("Export resolution. 16-bit dithered adds TPDF dither.");
     combo(bars, {967, 111, 110, 28}, "Duration in 4/4 bars");
+    bars.setLookAndFeel(&style);
     for (int n : {1, 2, 4, 8, 16, 32, 64, 128}) bars.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
     bars.setSelectedId(4, dontSendNotification);
     addButton(tail, {1081, 111, 44, 28}, mint);
@@ -66,10 +72,10 @@ void Panel::setupWorkspace() {
     tail.setClickingTogglesState(true);
     tail.setName("Export tail");
     tail.setTitle("Export ringing effect tail");
-    tail.setTooltip("Keep delay, reverb and release tails, up to 30 seconds.");
+    tail.setTooltip("Keep delay, reverb, send and release tails, up to 30 seconds.");
     addButton(bounce, {1129, 109, 99, 32}, mint);
     bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    bounce.setTooltip("Render from step one with the current mix, including mutes and solos.");
+    bounce.setTooltip("Render from step one with the current mix, including mutes, solos and sends.");
     bounce.onClick = [this] {
         if (worker.joinable() && !complete.load()) {
             cancel.store(true);
@@ -84,22 +90,42 @@ void Panel::setupWorkspace() {
         preset(device.engine, track, patches.getSelectedId() - 1);
         selectTrack(track);
     };
+    addButton(patternPrev, {966, 209, 18, 33}, violet);
+    addButton(patternNext, {1002, 209, 18, 33}, violet);
+    patternPrev.setButtonText("<");
+    patternNext.setButtonText(">");
+    patternPrev.setName("Previous pattern page");
+    patternNext.setName("Next pattern page");
+    patternPrev.setTitle("Previous pattern page");
+    patternNext.setTitle("Next pattern page");
+    patternPrev.onClick = [this] { changePatternPage(-1); };
+    patternNext.onClick = [this] { changePatternPage(1); };
+    addAndMakeVisible(patternPageLabel);
+    patternPageLabel.setBounds({984, 209, 18, 33});
+    patternPageLabel.setJustificationType(Justification::centred);
+    patternPageLabel.setFont(FontOptions(15.f, Font::bold));
+    patternPageLabel.setColour(Label::textColourId, bright);
+    patternPageLabel.setColour(Label::backgroundColourId, Colours::transparentBlack);
+    patternPageLabel.setInterceptsMouseClicks(false, false);
     for (int i = 0; i < 4; ++i) {
         auto& b = bankButtons[i];
         addButton(b, {1021 + i * 52, 209, 50, 33}, mint);
-        b.setButtonText(String::charToString('A' + i));
-        b.setTooltip("Edit this bank. In Pattern mode it plays on the next sixteenth.");
+        b.setButtonText(String(Pattern::label(i)));
         b.onClick = [this, i] {
             editor().endDrag();
             playingView->finish();
-            device.engine.selectSlot(track, i);
+            device.engine.selectSlot(track, patternPage * Pattern::pageSize + i);
             if (!playingView->isVisible()) selectPage(0);
             selectTrack(track);
         };
         auto& pageButton = pages[i];
         addButton(pageButton, {966 + i * 66, 249, 64, 32}, violet);
         pageButton.setButtonText(String(16 * i + 1) + "-" + String(16 * i + 16));
-        pageButton.setTooltip("View steps. Raise Length to include dimmed steps in playback.");
+        const auto stepInfo = "View steps " + String(16 * i + 1) + " to " + String(16 * i + 16)
+                            + ". Raise Length to include dimmed steps in playback.";
+        pageButton.setName("Steps " + String(16 * i + 1) + " to " + String(16 * i + 16));
+        pageButton.setTitle("Steps " + String(16 * i + 1) + " to " + String(16 * i + 16));
+        pageButton.setTooltip(stepInfo);
         pageButton.onClick = [this, i] { selectPage(i); };
         const int y = 390 + i * 79;
         addButton(channelMute[i], {1151, y, 37, 28}, amber);
@@ -129,7 +155,27 @@ void Panel::setupWorkspace() {
         pan[i].onValueChange = [this, i] {
             device.engine.tracks[i].pan.store(roundToInt(pan[i].getValue()));
         };
+        const String delayHelp = "Delay send, 0 to 100%, after gain, pan, mute and solo. Follows Time and Feedback automation. WAV and Tail include sends; stems stay dry.";
+        addSlider(sendDelay[i], {964, y + 32, 144, 30}, "Delay send", 0, 100, 0, "%", false, delayHelp);
+        sendDelay[i].setColour(Slider::thumbColourId, violet);
+        sendDelay[i].setColour(Slider::trackColourId, violet.darker(0.2f));
+        sendDelay[i].setTitle(tabs[i].getButtonText() + " delay send");
+        sendDelay[i].onValueChange = [this, i] {
+            device.engine.tracks[i].delaySend.store(roundToInt(sendDelay[i].getValue()));
+        };
+        const String reverbHelp = "Reverb send, 0 to 100%, after gain, pan, mute and solo. Follows Decay automation. WAV and Tail include sends; stems stay dry.";
+        addSlider(sendReverb[i], {1111, y + 32, 119, 30}, "Reverb send", 0, 100, 0, "%", false, reverbHelp);
+        sendReverb[i].setColour(Slider::thumbColourId, violet);
+        sendReverb[i].setColour(Slider::trackColourId, violet.darker(0.2f));
+        sendReverb[i].setTitle(tabs[i].getButtonText() + " reverb send");
+        sendReverb[i].onValueChange = [this, i] {
+            device.engine.tracks[i].reverbSend.store(roundToInt(sendReverb[i].getValue()));
+        };
     }
+    addButton(mixerButton, {966, 357, 80, 28}, violet);
+    mixerButton.setName("Mixer view");
+    mixerButton.setClickingTogglesState(false);
+    mixerButton.onClick = [this] { sendView = !sendView; applyMixerView(); };
     addButton(copy, {966, 292, 80, 34}, mint);
     addButton(paste, {1048, 292, 80, 34}, mint);
     addButton(twice, {1130, 292, 98, 34}, mint);
@@ -139,7 +185,40 @@ void Panel::setupWorkspace() {
     copy.onClick = [this] { copyBank(); };
     paste.onClick = [this] { playingView->finish(); pasteBank(false); };
     twice.onClick = [this] { playingView->finish(); pasteBank(true); };
+    applyMixerView();
     syncWorkspace();
+}
+
+void Panel::applyMixerView() {
+    for (int i = 0; i < 4; ++i) {
+        channelGain[i].setVisible(!sendView);
+        pan[i].setVisible(!sendView);
+        sendDelay[i].setVisible(sendView);
+        sendReverb[i].setVisible(sendView);
+    }
+    refreshMixerButton();
+    repaint(952, 354, 288, 60);
+}
+
+void Panel::refreshMixerButton() {
+    bool anySend = false;
+    for (int i = 0; i < 4; ++i)
+        anySend |= device.engine.tracks[i].delaySend.load() > 0
+                || device.engine.tracks[i].reverbSend.load() > 0;
+    const bool dot = !sendView && anySend;
+    const int state = (sendView ? 2 : 0) + (dot ? 1 : 0);
+    if (state == mixerButtonState) return;
+    mixerButtonState = state;
+    mixerButton.setButtonText(sendView ? "Sends" : "Mixer");
+    mixerButton.setToggleState(sendView, dontSendNotification);
+    mixerButton.setTitle(sendView ? "Sends view: show gain and pan" : "Mixer view: show delay and reverb sends");
+    mixerButton.setTooltip(state == 2
+        ? "Showing Delay and Reverb sends. Click to show gain and pan. WAV and Tail include sends; stems stay dry."
+        : state == 1
+            ? "The lilac dot means a send is above zero. Click to show Delay and Reverb sends. WAV and Tail include sends; stems stay dry."
+            : "Show Delay and Reverb sends. A lilac dot marks a send above zero. WAV and Tail include sends; stems stay dry.");
+    mixerButton.getProperties().set("sendDot", dot);
+    mixerButton.repaint();
 }
 
 void Panel::syncWorkspace() {
@@ -147,10 +226,41 @@ void Panel::syncWorkspace() {
     patches.setTextWhenNothingSelected("Load preset...");
     patches.addItemList(isKit() ? StringArray{"Original", "Tight", "Sub room", "High voltage"}
                                 : SoundView::presets(), 1);
-    for (int i = 0; i < 4; ++i)
-        bankButtons[i].setToggleState(i == device.engine.tracks[track].selected(), dontSendNotification);
+    syncPatternPage();
     paste.setEnabled(clipboard.lanes.size() == size_t(isKit() ? device.engine.kits[track - 2].size() : bass().voices()));
     syncPages();
+}
+
+void Panel::syncPatternPage() {
+    const int selectedSlot = device.engine.tracks[track].selected();
+    for (int i = 0; i < Pattern::pageSize; ++i) {
+        const int slot = patternPage * Pattern::pageSize + i;
+        const auto patternName = String(Pattern::label(slot));
+        auto& b = bankButtons[i];
+        b.setButtonText(patternName);
+        b.setToggleState(slot == selectedSlot, dontSendNotification);
+        b.setName("Edit pattern " + patternName);
+        b.setTitle("Edit pattern " + patternName);
+        b.setTooltip("Edit pattern " + patternName + ". In Pattern mode it plays on the next sixteenth.");
+    }
+    patternPageLabel.setText(String(patternPage + 1), dontSendNotification);
+    const auto pageInfo = "Pattern page " + String(patternPage + 1) + " of " + String(Pattern::pages);
+    patternPageLabel.setName(pageInfo);
+    patternPageLabel.setTitle(pageInfo + ". Comma and full stop change pages.");
+    patternPageLabel.setTooltip(pageInfo + ". Comma and full stop change pages.");
+    patternPrev.setTooltip("Previous pattern page (comma). Current: " + pageInfo + ".");
+    patternNext.setTooltip("Next pattern page (full stop). Current: " + pageInfo + ".");
+    patternPrev.setTitle("Previous pattern page");
+    patternNext.setTitle("Next pattern page");
+}
+
+void Panel::changePatternPage(int delta) {
+    int next = (patternPage + delta) % Pattern::pages;
+    if (next < 0) next += Pattern::pages;
+    patternPage = next;
+    syncPatternPage();
+    if (live && live->isVisible()) live->poll();
+    repaint();
 }
 
 void Panel::syncPages() {
@@ -207,10 +317,10 @@ void Panel::pasteBank(bool duplicate) {
 }
 
 void Panel::paintWorkspace(Graphics& g) {
-    auto label = [&](const String& s, int x, int y, int w, Colour colour, float size = 15.f) {
+    auto label = [&](const String& s, int x, int y, int w, Colour colour, float size = 15.f, int height = 26) {
         g.setColour(colour);
         g.setFont(FontOptions(size, Font::bold));
-        g.drawText(s, x, y, w, 26, Justification::centredLeft);
+        g.drawText(s, x, y, w, height, Justification::centredLeft);
     };
     for (auto rect : {Rectangle<float>{952, 14, 288, 134}, {952, 160, 288, 182}, {952, 354, 288, 358}}) {
         g.setColour(surface);
@@ -223,12 +333,19 @@ void Panel::paintWorkspace(Graphics& g) {
     label(message, 1138, 15, 91, mint);
     label(tabs[track].getButtonText(), 968, 174, 72, mint, 14.f);
     const int sounding = device.engine.tracks[track].sounding.load();
+    const int selectedSlot = device.engine.tracks[track].selected();
     const bool inSong = device.engine.playing() && device.engine.timeline.position.load() >= 0;
-    label(!inSong ? String("Bank") : sounding == Scene::rest ? String("Rest")
-          : "Live " + String::charToString('A' + sounding), 968, 212, 50, inSong ? amber : dim);
-    label("MIXER", 968, 360, 77, bright);
-    label("Gain", 1053, 360, 57, dim);
-    label("Pan", 1119, 360, 52, dim);
+    const String patternStatus = inSong
+        ? (sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding)))
+        : "Selected " + String(Pattern::label(selectedSlot));
+    label(patternStatus, 968, 327, 200, inSong ? amber : dim, 13.f, 14);
+    if (sendView) {
+        label("Delay", 1053, 360, 57, dim);
+        label("Reverb", 1113, 360, 64, dim);
+    } else {
+        label("Gain", 1053, 360, 57, dim);
+        label("Pan", 1119, 360, 52, dim);
+    }
     label("M / S", 1182, 360, 49, dim);
     for (int i = 0; i < 4; ++i) {
         const int y = 390 + i * 79;
@@ -298,11 +415,12 @@ void Panel::pollWorkspace() {
         if (i == track) {
             for (int k = 0; k < 4; ++k)
                 bankButtons[k].setColour(TextButton::buttonOnColourId,
-                    device.engine.playing() && sounding == k ? amber : mint);
+                    device.engine.playing() && sounding == patternPage * Pattern::pageSize + k ? amber : mint);
         }
         peaks[i] = jmax(t.peak.exchange(0), peaks[i] * 0.83f);
         if (peaks[i] < 0.00001f) peaks[i] = 0;
     }
+    refreshMixerButton();
     if (++tick == 10) {
         tick = 0;
         const auto state = Project::capture(device.engine);
@@ -457,6 +575,8 @@ void Panel::install(Project state, File file) {
         const auto& t = saved.tracks[i];
         channelGain[i].setValue(t.gain, dontSendNotification);
         pan[i].setValue(t.pan, dontSendNotification);
+        sendDelay[i].setValue(t.delaySend, dontSendNotification);
+        sendReverb[i].setValue(t.reverbSend, dontSendNotification);
         trackMutes[i].setToggleState(t.mute, dontSendNotification);
         channelMute[i].setToggleState(t.mute, dontSendNotification);
         solo[i].setToggleState(t.solo, dontSendNotification);
@@ -466,6 +586,7 @@ void Panel::install(Project state, File file) {
     selections = {};
     selected = 0;
     selectTrack(0);
+    refreshMixerButton();
     if (saved.missing()) {
         for (int k = 0; k < 2; ++k)
             for (int row = 0; row < device.engine.kits[k].size(); ++row)

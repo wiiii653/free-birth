@@ -15,6 +15,15 @@ private:
     std::uint32_t state = 0x9e3779b9u;
 };
 
+// Musical frame count for a swung sequence of sixteenths.
+std::int64_t waveFrames(int steps, int swing, int tempo, int rate) noexcept;
+// Byte counts for a stereo WAV with the given frame count and bit depth.
+struct WaveSizes {
+    int headerBytes = 0;
+    std::uint64_t dataBytes = 0, riffBytes = 0;
+};
+WaveSizes waveSizes(std::int64_t totalFrames, int bits) noexcept;
+
 struct Wave {
     int rate = 48000, bits = 24, bars = 4;
     bool dither = false, tail = false;

@@ -76,10 +76,10 @@ RollView::RollView(Panel& parent) : panel(parent) {
         sync();
     };
     button(tune,328,10,68,"Snap","Snap selected pitches to the closest scale tones");
-    button(ghost,404,10,76,"Ghost","Show the other acid track's selected bank",violet);
+    button(ghost,404,10,76,"Ghost","Show the other acid track's selected pattern",violet);
     button(follow,592,10,76,"Follow","Follow the playhead across pages",amber);
-    button(undo,682,10,66,"Undo","Undo this bank's last edit");
-    button(redo,752,10,66,"Redo","Redo this bank's last edit");
+    button(undo,682,10,66,"Undo","Undo this pattern's last edit");
+    button(redo,752,10,66,"Redo","Redo this pattern's last edit");
     button(close,826,10,80,"Back","Return to steps (P or Escape)");
     ghost.setClickingTogglesState(true);
     ghost.onClick = [this] { grid.repaint(); };

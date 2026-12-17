@@ -116,6 +116,7 @@ void Machine::hit(int row, Step step) noexcept {
     auto t = lanes[row].tone();
     if (step.lockA >= 0) t.pitch = (step.lockA * 24 + 50) / 100 - 12;
     if (step.lockB >= 0) t.decay = 20 + (step.lockB * 180 + 50) / 100;
+    if (step.lockC >= 0) t.level = step.lockC;
     const auto& spec = sound(row);
     const double pitch = std::exp2(t.pitch / 12.0);
     v.left = std::max(1, int(rate * 0.001 * spec.decay * (t.decay * 0.01)));

@@ -1,4 +1,5 @@
 #include "export/Wave.h"
+#include <memory>
 #include <doctest/doctest.h>
 #include <bit>
 #include <fstream>
@@ -117,7 +118,8 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
     fs::create_directory(folder);
     auto file = folder / "Song.fbproj";
     auto kit = folder / "Custom.fbkit";
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto project = Project::capture(engine);
     project.samples[0] = drums::factory(1);
     project.samples[1][4] = project.samples[0][4];
@@ -173,7 +175,8 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
 }
 
 TEST_CASE("preview is independent of transport, follows mute and stops on panic") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     const auto s = testSound();
     e.listen.play(s);

@@ -1,4 +1,5 @@
 #include "midi/SequenceFile.h"
+#include <memory>
 #include "sequencer/NoteBank.h"
 #include "export/Wave.h"
 #include <doctest/doctest.h>
@@ -51,7 +52,8 @@ TEST_CASE("two producers schedule timestamped notes at exact offsets and safely 
 }
 
 TEST_CASE("audition leaves transport stopped, ignores unrelated releases and panic silences held notes") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.player.select(1);
     e.render(nullptr, 0, 200, -1, 100000);
@@ -83,7 +85,8 @@ TEST_CASE("capture follows swung track time at every resolution across uneven bl
         for (int resolution = 0; resolution < 4; ++resolution) {
             CAPTURE(rate);
             CAPTURE(resolution);
-            Engine e;
+            auto eStorage = std::make_unique<Engine>();
+            Engine& e = *eStorage;
             e.prepare(rate);
             e.player.select(0);
             e.swing.store(65);
@@ -115,7 +118,8 @@ TEST_CASE("capture follows swung track time at every resolution across uneven bl
 }
 
 TEST_CASE("count in spans one bar, excludes notes and click from the saved project and captures ties") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.player.select(0);
     NoteBank bank(e);
@@ -155,7 +159,8 @@ TEST_CASE("count in spans one bar, excludes notes and click from the saved proje
 }
 
 TEST_CASE("replace and overdub record independent drum rows and undo the whole pass safely") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.player.select(2);
     e.selectSlot(2, 1);
@@ -194,16 +199,17 @@ TEST_CASE("replace and overdub record independent drum rows and undo the whole p
 TEST_CASE("MIDI song export keeps channel assignments, carry, partial scenes, swing and bar offsets") {
     Folder folder;
     auto file = folder.dir / "arrangement.mid";
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     auto p = Project::capture(e);
     for (auto& t : p.tracks)
         for (auto& b : t.banks) for (auto& lane : b.lanes) lane = {};
     p.swing = 63;
     p.song.enabled = true;
     p.song.length = 3;
-    p.song.scenes[0] = {{0, 4, 0, 4}, 1, 5};
-    p.song.scenes[1] = {{0, 4, 0, 4}, 1, 11, true};
-    p.song.scenes[2] = {{1, 0, 4, 0}, 1, 8};
+    p.song.scenes[0] = {{0, Scene::rest, 0, Scene::rest}, 1, 5};
+    p.song.scenes[1] = {{0, Scene::rest, 0, Scene::rest}, 1, 11, true};
+    p.song.scenes[2] = {{1, 0, Scene::rest, 0}, 1, 8};
     p.tracks[0].banks[0].lanes[0][7] = {53, 96, 42, true};
     p.tracks[0].banks[0].lanes[0][7].shift = -7;
     p.tracks[0].banks[1].lanes[0][0] = {66, 104, 100, true, false, true};
@@ -229,6 +235,32 @@ TEST_CASE("MIDI song export keeps channel assignments, carry, partial scenes, sw
         std::ofstream(file, std::ios::binary).write(data.data(), std::streamsize(size));
         CHECK_THROWS(part(0, 1));
     }
+}
+
+TEST_CASE("MIDI export uses pattern slots above three in pattern and carried song mode") {
+    Folder folder;
+    auto file = folder.dir / "pages.mid";
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
+    auto p = Project::capture(e);
+    for (auto& t : p.tracks)
+        for (auto& bank : t.banks)
+            for (auto& lane : bank.lanes) lane = {};
+    p.tracks[0].banks[5].lanes[0][0] = {60, 110, 80, true};
+    p.tracks[0].selected = 5;
+    midi::exportSequence(file, p, 1);
+    auto pattern = midi::importPart(file, 0, midi::channels[0], 1, 16, 0, 50, 0).bank;
+    CHECK(pattern.lanes[0][0].note == 60);
+    p.tracks[0].banks[15].lanes[0][0] = {72, 105, 80, true};
+    p.tracks[0].banks[4].lanes[0][0] = {65, 100, 80, true};
+    p.song.enabled = true;
+    p.song.length = 3;
+    p.song.scenes[0] = {{15, Scene::rest, 0, 0}, 1, 8, false};
+    p.song.scenes[1] = {{15, Scene::rest, 0, 0}, 1, 8, true};
+    p.song.scenes[2] = {{4, Scene::rest, 0, 0}, 1, 8, false};
+    midi::exportSequence(file, p, 1);
+    CHECK(midi::importPart(file, 0, midi::channels[0], 1, 16, 0, 50, 0).bank.lanes[0][0].note == 72);
+    CHECK(midi::importPart(file, 0, midi::channels[0], 2, 16, 0, 50, 0).bank.lanes[0][0].note == 65);
 }
 
 TEST_CASE("format zero MIDI accepts running status and rejects overlong deltas and SMPTE") {

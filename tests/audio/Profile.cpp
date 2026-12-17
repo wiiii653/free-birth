@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include <memory>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -83,8 +84,9 @@ namespace {
 using Timer = std::chrono::steady_clock;
 constexpr int blocks = 512;
 
-bool profile(std::ostream& out, int rate, int frames) {
-    fb::Engine e;
+bool profile(std::ostream& out, int rate, int frames, bool sendsActive) {
+    auto eStorage = std::make_unique<fb::Engine>();
+    fb::Engine& e = *eStorage;
     e.prepare(rate);
     e.setTempo(193);
     e.swing.store(64);
@@ -99,7 +101,13 @@ bool profile(std::ostream& out, int rate, int frames) {
             for (int i = 0; i < 16; ++i)
                 kit.lanes[row].pattern.set(i, {36, 100, 60, true, true, false, 100, 4});
     for (int i = 0; i < fb::fx::count; ++i) e.effects.values[i].store(fb::fx::ranges[i].high);
-    for (int i = 0; i < 4; ++i) e.tracks[i].resolution.store(i);
+    for (int i = 0; i < 4; ++i) {
+        e.tracks[i].resolution.store(i);
+        if (sendsActive) {
+            e.tracks[i].delaySend.store(100);
+            e.tracks[i].reverbSend.store(100);
+        }
+    }
     e.effects.sound.apply({24, 81, 70, 31, 95, 80, -24, 8, 3, 240, 6, 90, 2});
     for (auto& synth : e.bass) {
         synth.synth.set(fb::acid::layer, 90);
@@ -163,7 +171,7 @@ bool profile(std::ostream& out, int rate, int frames) {
 #else
     out << "unmeasured";
 #endif
-    out << ',' << peak << '\n';
+    out << ',' << peak << ',' << (sendsActive ? 1 : 0) << '\n';
     return peak > 0 && !heapCalls && !lockCalls;
 }
 }
@@ -203,10 +211,11 @@ int main(int argc, char** argv) {
     std::ofstream file;
     if (argc == 2) file.open(argv[1]);
     std::ostream& out = argc == 2 ? static_cast<std::ostream&>(file) : std::cout;
-    out << "version,rate_hz,frames,blocks,budget_us,median_us,p99_us,max_us,late_blocks,heap_calls,mutex_calls,peak\n";
-    for (int rate : {44100, 48000, 96000})
-        for (int frames : {128, 256, 512})
-            if (!profile(out, rate, frames)) return 1;
+    out << "version,rate_hz,frames,blocks,budget_us,median_us,p99_us,max_us,late_blocks,heap_calls,mutex_calls,peak,sends\n";
+    for (bool sendsActive : {false, true})
+        for (int rate : {44100, 48000, 96000})
+            for (int frames : {128, 256, 512})
+                if (!profile(out, rate, frames, sendsActive)) return 1;
     out.flush();
     return out ? 0 : 1;
 }

@@ -2,6 +2,7 @@
 #include "AtomicFile.h"
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <fstream>
 #include <set>
 #include <nlohmann/json.hpp>
@@ -20,6 +21,59 @@ bool hasExtension(const std::filesystem::path& file, const char* wanted) {
 }
 constexpr int laneCounts[] = {1, 1, drums::Machine::laneCount(drums::Kit::round),
                               drums::Machine::laneCount(drums::Kit::punch)};
+constexpr size_t projectLimit = 4 * 1024 * 1024;
+constexpr size_t kitLimit = 1024 * 1024;
+
+bool defaultBank(const Bank& bank, int rows) {
+    if (bank.length != 16 || int(bank.lanes.size()) != rows) return false;
+    for (const auto& lane : bank.lanes)
+        for (const auto& step : lane)
+            if (!(step == Step{})) return false;
+    return true;
+}
+
+bool usesPatternPages(const Project& p) {
+    for (int i = 0; i < 4; ++i) {
+        const auto& t = p.tracks[i];
+        if (t.selected >= Pattern::pageSize) return true;
+        const int rows = t.voicing ? Poly::count : laneCounts[i];
+        for (int b = Pattern::pageSize; b < Pattern::slots; ++b)
+            if (!defaultBank(t.banks[b], rows)) return true;
+    }
+    for (const auto& scene : p.song.scenes)
+        for (int clip : scene.clips)
+            if (clip != Scene::rest && clip >= Pattern::pageSize) return true;
+    return false;
+}
+
+bool usesSongExtension(const Project& p) {
+    if (p.song.length > 16) return true;
+    for (int i = 16; i < Song::capacity; ++i)
+        if (!(p.song.scenes[i] == Scene{})) return true;
+    return false;
+}
+
+bool usesNewLocks(const Project& p) {
+    for (const auto& track : p.tracks)
+        for (const auto& bank : track.banks)
+            for (const auto& lane : bank.lanes)
+                for (const auto& step : lane)
+                    if (step.lockC >= 0 || step.lockD >= 0 || step.lockE >= 0) return true;
+    return false;
+}
+
+bool usesSends(const Project& p) {
+    for (const auto& track : p.tracks)
+        if (track.delaySend > 0 || track.reverbSend > 0) return true;
+    return false;
+}
+
+bool hasReferences(const Project& p) {
+    for (const auto& kit : p.samples)
+        for (const auto& s : kit)
+            if (s.assigned()) return true;
+    return false;
+}
 
 void check(bool valid, const char* message) {
     if (!valid) throw std::runtime_error(message);
@@ -87,65 +141,313 @@ void resolve(const std::filesystem::path& file, drums::Samples& samples) {
     }
 }
 
-Json encode(const Project& p) {
-    Json j = {{"schemaVersion", 5}, {"appVersion", FREEBIRTH_VERSION},
-              {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
-              {"effects", {{"values", p.effects.values}, {"division", p.effects.division},
-                           {"bypass", p.effects.bypass}}},
-              {"automation", p.effects.lanes}, {"assetReferences", Json::array()},
-              {"mixer", {{"masterDb", p.master}, {"mute", p.mute}}}};
-    for (int i = 0; i < 2; ++i) references(j["assetReferences"], i, p.samples[i]);
-    if (!j["assetReferences"].empty()) j["schemaVersion"] = 6;
-    j["song"] = {{"enabled", p.song.enabled}, {"length", p.song.length}};
-    for (auto& scene : p.song.scenes)
-        j["song"]["scenes"].push_back({{"clips", scene.clips}, {"bars", scene.bars},
-                                       {"steps", scene.duration}, {"carry", scene.carry}});
-    j["midiCC"] = p.mapping.keys;
-    j["sound"]["bus"] = p.effects.sound;
-    for (const auto& patch : p.synths) {
-        Json values = Json::array();
-        for (int i = 0; i < acid::sub; ++i) values.push_back(int(patch[i]));
-        Json layers = Json::array();
-        for (int i = acid::sub; i < acid::count; ++i) layers.push_back(int(patch[i]));
-        j["sound"]["voices"].push_back(std::move(layers));
-        j["instruments"]["acid"].push_back(std::move(values));
-    }
-    for (const auto& kit : p.kits) {
-        Json tones = Json::array();
-        for (auto t : kit)
-            tones.push_back(Json::array({t.pitch, t.decay, t.level, t.trim, t.reverse}));
-        j["instruments"]["kits"].push_back(std::move(tones));
-    }
-    const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
-    if (expanded) j["schemaVersion"] = 7;
-    for (const auto& t : p.tracks) {
-        j["mixer"]["tracks"].push_back({{"gainDb", t.gain}, {"pan", t.pan}, {"mute", t.mute}, {"solo", t.solo}});
-        Json track = {{"selected", t.selected}, {"resolution", t.resolution}};
-        if (expanded) track["voicing"] = t.voicing;
-        for (const auto& bank : t.banks) {
-            Json slot = {{"length", bank.length}};
-            for (const auto& lane : bank.lanes) {
-                Json steps = Json::array();
-                for (auto s : lane)
-                    steps.push_back(Json::array({s.note, s.velocity, s.gate, s.enabled, s.accent, s.slide,
-                                                 s.probability, s.ratchets, s.lockA, s.lockB, s.shift, s.protect}));
-                slot["lanes"].push_back(std::move(steps));
-            }
-            track["banks"].push_back(std::move(slot));
+void validateProject(const Project& p) {
+    check(p.tempo >= Clock::minBpm && p.tempo <= Clock::maxBpm, "Invalid tempo.");
+    check(p.master >= Engine::minGain && p.master <= Engine::maxGain, "Invalid master gain.");
+    check(p.swing >= 50 && p.swing <= 75, "Invalid swing.");
+    check(p.seed >= 1 && p.seed <= 99999, "Invalid seed.");
+    check(p.effects.division >= 1 && p.effects.division <= 4, "Invalid effect division.");
+    for (int i = 0; i < fx::count; ++i) {
+        const auto& range = fx::ranges[i];
+        check(p.effects.values[i] >= range.low && p.effects.values[i] <= range.high, "Invalid effect value.");
+        for (int s = 0; s < Clock::steps; ++s) {
+            const int value = p.effects.lanes[i][s];
+            check(value == fx::manual || (value >= range.low && value <= range.high), "Invalid automation point.");
         }
-        j["patterns"].push_back(std::move(track));
     }
-    return j;
+    for (int i = 0; i < fx::bus::count; ++i) {
+        const auto& spec = fx::bus::specs[i];
+        check(p.effects.sound[i] >= spec.low && p.effects.sound[i] <= spec.high, "Invalid sound control.");
+    }
+    for (int i = 0; i < 2; ++i) {
+        for (int k = 0; k < acid::count; ++k) {
+            const auto& range = acid::ranges[k];
+            check(p.synths[i][k] >= range.low && p.synths[i][k] <= range.high, "Invalid synth control.");
+        }
+        check(p.kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
+        for (const auto& tone : p.kits[i]) {
+            check(tone.pitch >= -12 && tone.pitch <= 12 && tone.decay >= 20 && tone.decay <= 200
+                  && tone.level >= 0 && tone.level <= 100 && tone.trim >= 0 && tone.trim <= 90,
+                  "Invalid drum tone.");
+        }
+        for (int row = 0; row < drums::rows; ++row) {
+            const auto& s = p.samples[i][row];
+            if (!s.assigned()) continue;
+            check(row < laneCounts[i + 2], "Invalid sample row.");
+            check(!s.name.empty() && s.name.size() <= 255
+                  && s.name.find_first_of("\r\n\0", 0, 3) == s.name.npos, "Invalid sample name or key.");
+            check(s.start >= 0 && s.start <= 9999 && s.end > s.start && s.end <= 10000
+                  && s.attack >= 1 && s.attack <= 500 && s.fade >= 1 && s.fade <= 1000
+                  && s.gain >= -36 && s.gain <= 12, "Invalid sample assignment.");
+        }
+    }
+    std::set<int> used;
+    for (int i = 0; i < midi::Mapping::targets; ++i) {
+        const int key = p.mapping.keys[i];
+        check(key >= -1 && key <= 2047, "Invalid MIDI assignment.");
+        check(key == -1 || used.insert(key).second, "Duplicate MIDI assignment.");
+    }
+    check(p.song.length >= 1 && p.song.length <= Song::capacity, "Invalid song length.");
+    for (const auto& scene : p.song.scenes) {
+        check(scene.bars >= 1 && scene.bars <= 8, "Invalid scene length.");
+        check(scene.duration >= 0 && scene.duration <= 128, "Invalid scene duration.");
+        for (int clip : scene.clips)
+            check(clip == Scene::rest || (clip >= 0 && clip < Pattern::slots), "Invalid pattern clip.");
+    }
+    for (int i = 0; i < 4; ++i) {
+        const auto& t = p.tracks[i];
+        check(t.gain >= -60 && t.gain <= 6 && t.pan >= -100 && t.pan <= 100
+              && t.delaySend >= 0 && t.delaySend <= 100
+              && t.reverbSend >= 0 && t.reverbSend <= 100, "Invalid mixer setting.");
+        check(t.resolution >= 0 && t.resolution <= 3, "Invalid resolution.");
+        check(t.voicing >= 0 && t.voicing <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
+        check(t.selected >= 0 && t.selected < Pattern::slots, "Invalid selected bank.");
+        const int rows = t.voicing ? Poly::count : laneCounts[i];
+        for (const auto& bank : t.banks) {
+            check(bank.length >= 1 && bank.length <= Pattern::capacity, "Invalid pattern length.");
+            check(int(bank.lanes.size()) == rows, "Incomplete bank.");
+            for (const auto& lane : bank.lanes)
+                for (const auto& s : lane) {
+                    check(s.note >= Pattern::minNote && s.note <= Pattern::maxNote, "Invalid step note.");
+                    check(s.velocity >= 1 && s.velocity <= 127 && s.gate >= 1 && s.gate <= 100,
+                          "Invalid step level.");
+                    check(s.probability >= 0 && s.probability <= 100, "Invalid step probability.");
+                    check(s.ratchets >= 1 && s.ratchets <= 4, "Invalid step ratchets.");
+                    check(s.lockA >= -1 && s.lockA <= 100 && s.lockB >= -1 && s.lockB <= 100
+                          && s.lockC >= -1 && s.lockC <= 100 && s.lockD >= -1 && s.lockD <= 100
+                          && s.lockE >= -1 && s.lockE <= 100, "Invalid step lock.");
+                    check(i < 2 || (s.lockD == -1 && s.lockE == -1), "Invalid drum step lock.");
+                    check(s.shift >= -12 && s.shift <= 12, "Invalid step shift.");
+                }
+        }
+    }
+}
+
+void appendNumber(std::string& out, auto value) {
+    char buffer[32];
+    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+    out.append(buffer, result.ptr);
+}
+
+void appendBool(std::string& out, bool value) { out += value ? "true" : "false"; }
+
+void appendKey(std::string& out, const char* name) {
+    out.push_back('"');
+    out += name;
+    out += "\":";
+}
+
+void appendIntList(std::string& out, const auto& values) {
+    out.push_back('[');
+    bool first = true;
+    for (auto value : values) {
+        if (!first) out.push_back(',');
+        first = false;
+        appendNumber(out, int(value));
+    }
+    out.push_back(']');
+}
+
+void appendSteps(std::string& out, const Pattern::Steps& steps, bool synth, bool schema8) {
+    out.push_back('[');
+    for (int i = 0; i < Pattern::capacity; ++i) {
+        if (i) out.push_back(',');
+        const auto& s = steps[i];
+        out.push_back('[');
+        appendNumber(out, s.note); out.push_back(',');
+        appendNumber(out, s.velocity); out.push_back(',');
+        appendNumber(out, s.gate); out.push_back(',');
+        appendBool(out, s.enabled); out.push_back(',');
+        appendBool(out, s.accent); out.push_back(',');
+        appendBool(out, s.slide); out.push_back(',');
+        appendNumber(out, s.probability); out.push_back(',');
+        appendNumber(out, s.ratchets); out.push_back(',');
+        appendNumber(out, s.lockA); out.push_back(',');
+        appendNumber(out, s.lockB); out.push_back(',');
+        appendNumber(out, s.shift); out.push_back(',');
+        appendBool(out, s.protect);
+        if (schema8 && (s.lockC >= 0 || s.lockD >= 0 || s.lockE >= 0)) {
+            out.push_back(',');
+            appendNumber(out, s.lockC);
+            if (synth) {
+                out.push_back(','); appendNumber(out, s.lockD);
+                out.push_back(','); appendNumber(out, s.lockE);
+            }
+        }
+        out.push_back(']');
+    }
+    out.push_back(']');
+}
+
+std::string encode(const Project& p) {
+    const bool sendData = usesSends(p);
+    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p) || sendData;
+    const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
+    const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
+    std::string out;
+    out.reserve(128 * 1024);
+    out.push_back('{');
+    appendKey(out, "appVersion"); out += Json(std::string(FREEBIRTH_VERSION)).dump(); out.push_back(',');
+    appendKey(out, "assetReferences"); out.push_back('[');
+    bool first = true;
+    for (int kit = 0; kit < 2; ++kit)
+        for (int row = 0; row < drums::rows; ++row) {
+            const auto& s = p.samples[kit][row];
+            if (!s.assigned()) continue;
+            if (!first) out.push_back(',');
+            first = false;
+            out.push_back('{');
+            appendKey(out, "attack"); appendNumber(out, s.attack); out.push_back(',');
+            appendKey(out, "end"); appendNumber(out, s.end); out.push_back(',');
+            appendKey(out, "fade"); appendNumber(out, s.fade); out.push_back(',');
+            appendKey(out, "gain"); appendNumber(out, s.gain); out.push_back(',');
+            appendKey(out, "id"); appendNumber(out, s.id); out.push_back(',');
+            appendKey(out, "kit"); appendNumber(out, kit); out.push_back(',');
+            appendKey(out, "name"); out += Json(s.name).dump(); out.push_back(',');
+            appendKey(out, "normalize"); appendBool(out, s.normalize); out.push_back(',');
+            appendKey(out, "row"); appendNumber(out, row); out.push_back(',');
+            appendKey(out, "start"); appendNumber(out, s.start);
+            out.push_back('}');
+        }
+    out += "],";
+    appendKey(out, "automation"); out.push_back('[');
+    for (int i = 0; i < fx::count; ++i) {
+        if (i) out.push_back(',');
+        appendIntList(out, p.effects.lanes[i]);
+    }
+    out += "],";
+    appendKey(out, "effects"); out += "{\"bypass\":"; appendBool(out, p.effects.bypass);
+    out += ",\"division\":"; appendNumber(out, p.effects.division);
+    out += ",\"values\":"; appendIntList(out, p.effects.values); out.push_back('}'); out.push_back(',');
+    appendKey(out, "instruments"); out += "{\"acid\":[";
+    for (int i = 0; i < 2; ++i) {
+        if (i) out.push_back(',');
+        out.push_back('[');
+        for (int k = 0; k < acid::sub; ++k) {
+            if (k) out.push_back(',');
+            appendNumber(out, int(p.synths[i][k]));
+        }
+        out.push_back(']');
+    }
+    out += "],\"kits\":[";
+    for (int i = 0; i < 2; ++i) {
+        if (i) out.push_back(',');
+        out.push_back('[');
+        for (int k = 0; k < int(p.kits[i].size()); ++k) {
+            if (k) out.push_back(',');
+            const auto& tone = p.kits[i][k];
+            out.push_back('[');
+            appendNumber(out, tone.pitch); out.push_back(',');
+            appendNumber(out, tone.decay); out.push_back(',');
+            appendNumber(out, tone.level); out.push_back(',');
+            appendNumber(out, tone.trim); out.push_back(',');
+            appendBool(out, tone.reverse);
+            out.push_back(']');
+        }
+        out.push_back(']');
+    }
+    out += "]},\"midiCC\":"; appendIntList(out, p.mapping.keys); out.push_back(',');
+    appendKey(out, "mixer");
+    out += "{\"masterDb\":"; appendNumber(out, p.master);
+    out += ",\"mute\":"; appendBool(out, p.mute);
+    out += ",\"tracks\":[";
+    for (int i = 0; i < 4; ++i) {
+        if (i) out.push_back(',');
+        const auto& t = p.tracks[i];
+        out += "{\"gainDb\":"; appendNumber(out, t.gain);
+        out += ",\"mute\":"; appendBool(out, t.mute);
+        out += ",\"pan\":"; appendNumber(out, t.pan);
+        out += ",\"solo\":"; appendBool(out, t.solo);
+        if (sendData) {
+            out += ",\"delaySend\":"; appendNumber(out, t.delaySend);
+            out += ",\"reverbSend\":"; appendNumber(out, t.reverbSend);
+        }
+        out.push_back('}');
+    }
+    out += "]},\"patterns\":[";
+    const int bankCount = pages ? Pattern::slots : Pattern::pageSize;
+    for (int i = 0; i < 4; ++i) {
+        if (i) out.push_back(',');
+        const auto& t = p.tracks[i];
+        const int rows = t.voicing ? Poly::count : laneCounts[i];
+        out += "{\"banks\":[";
+        for (int b = 0; b < bankCount; ++b) {
+            if (b) out.push_back(',');
+            const auto& bank = t.banks[b];
+            if (pages && defaultBank(bank, rows)) {
+                out += "null";
+                continue;
+            }
+            out += "{\"lanes\":[";
+            for (int r = 0; r < int(bank.lanes.size()); ++r) {
+                if (r) out.push_back(',');
+                appendSteps(out, bank.lanes[r], i < 2, pages);
+            }
+            out += "],\"length\":"; appendNumber(out, bank.length); out.push_back('}');
+        }
+        out += "],\"resolution\":"; appendNumber(out, t.resolution);
+        out += ",\"selected\":"; appendNumber(out, t.selected);
+        if (schema >= 7) {
+            out += ",\"voicing\":"; appendNumber(out, t.voicing);
+        }
+        out.push_back('}');
+    }
+    out += "],\"routing\":\"stereo\",\"schemaVersion\":";
+    appendNumber(out, schema);
+    out += ",\"song\":{\"enabled\":";
+    appendBool(out, p.song.enabled);
+    out += ",\"length\":"; appendNumber(out, p.song.length);
+    int sceneCount = 16;
+    if (pages)
+        for (int i = 0; i < Song::capacity; ++i)
+            if (i < p.song.length || !(p.song.scenes[i] == Scene{}))
+                sceneCount = std::max(sceneCount, i + 1);
+    out += ",\"scenes\":[";
+    for (int i = 0; i < sceneCount; ++i) {
+        if (i) out.push_back(',');
+        const auto& scene = p.song.scenes[i];
+        out += "{\"bars\":"; appendNumber(out, scene.bars);
+        out += ",\"carry\":"; appendBool(out, scene.carry);
+        out += ",\"clips\":[";
+        for (int k = 0; k < 4; ++k) {
+            if (k) out.push_back(',');
+            const int clip = scene.clips[k];
+            appendNumber(out, clip == Scene::rest ? (pages ? -1 : 4) : clip);
+        }
+        out += "],\"steps\":"; appendNumber(out, scene.duration);
+        out.push_back('}');
+    }
+    out += "]},\"sound\":{\"bus\":"; appendIntList(out, p.effects.sound);
+    out += ",\"voices\":[";
+    for (int i = 0; i < 2; ++i) {
+        if (i) out.push_back(',');
+        out.push_back('[');
+        for (int k = acid::sub; k < acid::count; ++k) {
+            if (k > acid::sub) out.push_back(',');
+            appendNumber(out, int(p.synths[i][k]));
+        }
+        out.push_back(']');
+    }
+    out += "]},\"transport\":{\"bpm\":"; appendNumber(out, p.tempo);
+    out += ",\"seed\":"; appendNumber(out, p.seed);
+    out += ",\"swing\":"; appendNumber(out, p.swing);
+    out += "}}";
+    return out;
 }
 
 Project decode(const Json& j) {
-    const bool expanded = j.at("schemaVersion") == 7;
-    const bool sampler = expanded || j.at("schemaVersion") == 6;
-    const bool sound = sampler || j.at("schemaVersion") == 5;
-    const bool live = sound || j.at("schemaVersion") == 4;
-    const bool legacy = j.at("schemaVersion") == 1;
-    check(j.at("schemaVersion").is_number_integer() && (live || legacy || j.at("schemaVersion") == 2 || j.at("schemaVersion") == 3),
-          "Unsupported project version. Open this file with its original version of FreeBirth.");
+    const auto& numberVersion = j.at("schemaVersion");
+    const bool supported = numberVersion.is_number_unsigned()
+        ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 8
+        : numberVersion.is_number_integer() && numberVersion.get<int64_t>() >= 1 && numberVersion.get<int64_t>() <= 8;
+    check(supported, "Unsupported project version. Open this file with its original version of FreeBirth.");
+    const int schema = numberVersion.get<int>();
+    const bool pages = schema == 8;
+    const bool expanded = pages || schema == 7;
+    const bool sampler = expanded || schema == 6;
+    const bool sound = sampler || schema == 5;
+    const bool live = sound || schema == 4;
+    const bool legacy = schema == 1;
     const auto& version = j.at("appVersion");
     check(version.is_string() && !version.get_ref<const std::string&>().empty()
           && version.get_ref<const std::string&>().size() <= 64, "Invalid application version.");
@@ -175,13 +477,21 @@ Project decode(const Json& j) {
             }
         }
     }
-    if (live || j.at("schemaVersion") == 3) {
+    if (live || schema == 3) {
         const auto& song = j.at("song");
         p.song.enabled = song.at("enabled").get<bool>();
-        p.song.length = number(song.at("length"), 1, Song::capacity);
-        arraySize(song.at("scenes"), Song::capacity);
-        for (int i = 0; i < Song::capacity; ++i) {
-            auto& data = song.at("scenes")[i];
+        const int sceneLimit = pages ? Song::capacity : 16;
+        p.song.length = number(song.at("length"), 1, sceneLimit);
+        const auto& storedScenes = song.at("scenes");
+        if (pages) {
+            check(storedScenes.is_array() && storedScenes.size() >= 16
+                  && storedScenes.size() <= size_t(Song::capacity),
+                  "Wrong number of tracks, patterns, rows or steps.");
+            check(p.song.length <= int(storedScenes.size()), "Invalid song length.");
+        } else arraySize(storedScenes, 16);
+        const int storedCount = int(storedScenes.size());
+        for (int i = 0; i < storedCount; ++i) {
+            auto& data = storedScenes[i];
             auto& scene = p.song.scenes[i];
             scene.bars = number(data.at("bars"), 1, 8);
             if (live) {
@@ -189,8 +499,14 @@ Project decode(const Json& j) {
                 scene.carry = data.at("carry").get<bool>();
             }
             arraySize(data.at("clips"), 4);
-            for (int k = 0; k < 4; ++k)
-                scene.clips[k] = number(data.at("clips")[k], 0, Scene::rest);
+            for (int k = 0; k < 4; ++k) {
+                if (pages)
+                    scene.clips[k] = number(data.at("clips")[k], -1, Pattern::slots - 1);
+                else {
+                    const int clip = number(data.at("clips")[k], 0, 4);
+                    scene.clips[k] = clip == 4 ? Scene::rest : clip;
+                }
+            }
         }
         const auto& cc = j.at("midiCC");
         arraySize(cc, midi::Mapping::targets);
@@ -255,23 +571,41 @@ Project decode(const Json& j) {
         t.pan = number(m.at("pan"), -100, 100);
         t.mute = m.at("mute").get<bool>();
         t.solo = m.at("solo").get<bool>();
+        if (schema == 8) {
+            if (m.contains("delaySend")) t.delaySend = number(m.at("delaySend"), 0, 100);
+            if (m.contains("reverbSend")) t.reverbSend = number(m.at("reverbSend"), 0, 100);
+        }
         const auto& pat = j.at("patterns")[i];
         if (expanded) t.voicing = number(pat.at("voicing"),0,i < 2 ? Poly::solo : Poly::mono);
         if (live) t.resolution = number(pat.at("resolution"), 0, 3);
-        t.selected = number(pat.at("selected"), 0, Pattern::slots - 1);
+        const int count = pages ? Pattern::slots : Pattern::pageSize;
+        t.selected = number(pat.at("selected"), 0, count - 1);
         const auto& banks = pat.at("banks");
-        arraySize(banks, Pattern::slots);
+        arraySize(banks, count);
+        const int rows = t.voicing ? Poly::count : laneCounts[i];
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = t.banks[b];
+            if (b >= count || (pages && banks[b].is_null())) {
+                bank.length = 16;
+                bank.lanes.assign(rows, Pattern::Steps{});
+                continue;
+            }
+            check(banks[b].is_object(), "Invalid pattern entry.");
             bank.length = number(banks[b].at("length"), 1, Pattern::capacity);
             const auto& lanes = banks[b].at("lanes");
-            arraySize(lanes, t.voicing ? Poly::count : laneCounts[i]);
+            arraySize(lanes, rows);
             for (const auto& lane : lanes) {
                 arraySize(lane, Pattern::capacity);
                 auto& row = bank.lanes.emplace_back();
                 int col = 0;
                 for (const auto& s : lane) {
-                    arraySize(s, legacy ? 6 : live ? 12 : 10);
+                    bool longStep = false;
+                    if (pages) {
+                        const size_t full = i < 2 ? 15 : 13;
+                        check(s.is_array() && (s.size() == 12 || s.size() == full),
+                              "Wrong number of tracks, patterns, rows or steps.");
+                        longStep = s.size() == full;
+                    } else arraySize(s, legacy ? 6 : live ? 12 : 10);
                     auto& step = row[col++];
                     step = {number(s[0], Pattern::minNote, Pattern::maxNote),
                             number(s[1], 1, 127), number(s[2], 1, 100),
@@ -285,6 +619,13 @@ Project decode(const Json& j) {
                         step.ratchets = number(s[7], 1, 4);
                         step.lockA = number(s[8], -1, 100);
                         step.lockB = number(s[9], -1, 100);
+                        if (longStep) {
+                            step.lockC = number(s[12], -1, 100);
+                            if (i < 2) {
+                                step.lockD = number(s[13], -1, 100);
+                                step.lockE = number(s[14], -1, 100);
+                            }
+                        }
                     }
                 }
             }
@@ -321,6 +662,8 @@ Project Project::capture(const Engine& e) {
         c.pan = t.pan.load();
         c.mute = t.muted.load();
         c.solo = t.solo.load();
+        c.delaySend = t.delaySend.load();
+        c.reverbSend = t.reverbSend.load();
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = c.banks[b];
             bank.length = t.lengths[b].load();
@@ -339,6 +682,9 @@ Project Project::capture(const Engine& e) {
 void Project::apply(Engine& e) const {
     for (int i = 0; i < 2; ++i)
         check(kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
+    for (const auto& scene : song.scenes)
+        for (int clip : scene.clips)
+            check(clip == Scene::rest || (clip >= 0 && clip < Pattern::slots), "Invalid pattern clip.");
     for (int i = 0; i < 4; ++i) {
         check(tracks[i].selected >= 0 && tracks[i].selected < Pattern::slots, "Invalid selected bank.");
         const int mode = tracks[i].voicing;
@@ -374,6 +720,8 @@ void Project::apply(Engine& e) const {
         t.pan.store(c.pan);
         t.muted.store(c.mute);
         t.solo.store(c.solo);
+        t.delaySend.store(c.delaySend);
+        t.reverbSend.store(c.reverbSend);
         for (int b = 0; b < Pattern::slots; ++b) {
             t.lengths[b].store(c.banks[b].length);
             const auto& lanes = c.banks[b].lanes;
@@ -386,11 +734,11 @@ void Project::apply(Engine& e) const {
     }
 }
 
-static Json readDocument(const std::filesystem::path& file) {
+static Json readDocument(const std::filesystem::path& file, size_t limit, const char* tooLarge) {
     std::ifstream input(file, std::ios::binary | std::ios::ate);
     const auto size = input.tellg();
     check(size > 0, "Cannot read project or file is empty.");
-    check(size <= 1024 * 1024, "Project exceeds 1 MiB.");
+    check(size <= std::streamoff(limit), tooLarge);
     std::string data(size_t(size), '\0');
     input.seekg(0);
     check(bool(input.read(data.data(), std::streamsize(data.size()))), "Incomplete project.");
@@ -410,9 +758,10 @@ static Json readDocument(const std::filesystem::path& file) {
     }
 }
 
-static void saveDocument(const Json& document, const std::filesystem::path& file) {
+static void saveDocument(const Json& document, const std::filesystem::path& file,
+                         size_t limit, const char* tooLarge) {
     const auto data = document.dump();
-    check(data.size() <= 1024 * 1024, "Project exceeds 1 MiB.");
+    check(data.size() <= limit, tooLarge);
     AtomicFile output(file);
     output.write(data.data(), data.size());
     output.commit(true);
@@ -420,7 +769,7 @@ static void saveDocument(const Json& document, const std::filesystem::path& file
 
 Project Project::load(const std::filesystem::path& file) {
     try {
-        auto state = decode(readDocument(file));
+        auto state = decode(readDocument(file, projectLimit, "Project exceeds 4 MiB."));
         for (auto& kit : state.samples) resolve(file, kit);
         return state;
     } catch (const Json::exception& error) {
@@ -435,11 +784,14 @@ bool Project::missing() const {
 }
 
 void Project::save(const std::filesystem::path& file) const {
-    const auto document = encode(*this);
-    decode(document);
+    validateProject(*this);
+    const auto data = encode(*this);
+    check(data.size() <= projectLimit, "Project exceeds 4 MiB.");
     for (const auto& kit : samples)
         for (const auto& s : kit) s.collect(file.parent_path() / "FreeBirth Samples");
-    saveDocument(document, file);
+    AtomicFile output(file);
+    output.write(data.data(), data.size());
+    output.commit(true);
 }
 
 std::filesystem::path projectSavePath(const std::filesystem::path& current) {
@@ -506,7 +858,7 @@ static DrumPreset readPreset(const Json& doc, int rows) {
 }
 
 DrumPreset DrumPreset::load(const std::filesystem::path& file, int rows) {
-    auto result = readPreset(readDocument(file), rows);
+    auto result = readPreset(readDocument(file, kitLimit, "Kit exceeds 1 MiB."), rows);
     resolve(file, result.samples);
     return result;
 }
@@ -520,7 +872,7 @@ void DrumPreset::save(const std::filesystem::path& file) const {
         check(!s.missing(), "Relink missing samples before saving a kit.");
         s.collect(file.parent_path() / "FreeBirth Samples");
     }
-    saveDocument(doc, file);
+    saveDocument(doc, file, kitLimit, "Kit exceeds 1 MiB.");
 }
 
 // Populate only the startup performance. File loads and New remain independent.

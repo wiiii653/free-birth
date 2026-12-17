@@ -8,15 +8,15 @@ This guide covers the instrument views beyond the [quick start](../README.md). F
 
 1. Choose Acid A or B and check **Audio** at low volume. Press **R** for Keys. Click **Mono** to switch to **Poly / 4**. Hold **A D G J** together for a major seventh chord. Choose **Pattern** and press **Record** to capture chords with independent note lengths.
 2. Press **P** to open the piano roll. Click a note to edit its voice. Choose **Voice 1–4** or press **J** and **K** with the grid focused to cycle through voices. Each has a separate colour. In Poly, click a new pitch above an existing note to use a free voice.
-3. For a quick harmony, start with an empty bank, draw a note and choose **Minor 7**. Click **Build chord**. This switches on Poly and copies the selected notes and their expression to the other voices. Pick from 12 shapes, with inversions for the first nine. If a target is occupied or out of range, the entire edit is skipped. **Hear** previews the chord at the cursor while stopped.
+3. For a quick harmony, start with an empty pattern, draw a note and choose **Minor 7**. Click **Build chord**. This switches on Poly and copies the selected notes and their expression to the other voices. Pick from 12 shapes, with inversions for the first nine. If a target is occupied or out of range, the entire edit is skipped. **Hear** previews the chord at the cursor while stopped.
 4. Switch back to **Mono** to hear voice 1 alone. The extra voices stay in your project. The step editor edits voice 1. The roll edits the selected voice. Switching modes is separate from undo.
 
 ## Draw a bassline
 
-1. Check **Audio** at low volume. Pick Acid A or B and press **P**. For a blank pattern, use **New** first. Click an empty step to draw. Drag right to sustain, drag a note to move it, or drag its right edge to resize. In Mono, clicking another pitch in an occupied column retunes that note. Right-click a note to erase it.
-2. A long note uses same-pitch slides across consecutive steps. **End gate** adjusts its last step. Shift-drag across a range or Ctrl/Cmd-click notes to build a selection. **Repeat** copies the phrase directly after itself. For **Paste**, click the numbered ruler to place the cursor first. Moves and copies need free space. The sidebar has separate controls for whole banks.
+1. Check **Audio** at low volume. Pick Acid A or B and press **P**. For a blank pattern, use **New** first; it clears all 16 patterns per track. Choose a pattern on any of the four pattern pages before editing. Click an empty step to draw. Drag right to sustain, drag a note to move it, or drag its right edge to resize. In Mono, clicking another pitch in an occupied column retunes that note. Right-click a note to erase it.
+2. A long note uses same-pitch slides across consecutive steps. **End gate** adjusts its last step. Shift-drag across a range or Ctrl/Cmd-click notes to build a selection. **Repeat** copies the phrase directly after itself. For **Paste**, click the numbered ruler to place the cursor first. Moves and copies need free space. The sidebar has separate controls for whole patterns.
 3. Pick a root and scale to guide new notes. **Snap** tunes the selection. **Quantize** clears timing shifts. Drag in the velocity strip or use the controls below for selected steps. **Accent** and **Slide** change emphasis and outgoing glide. Click a piano key or **Hear** to preview dry notes while stopped.
-4. **Ghost** outlines the other synth's selected bank. **Follow** tracks playback in the current bank. Show 16, 32 or 64 steps at once. The sidebar pages jump in groups of 16. Scroll vertically for pitches. **P** or **Escape** returns to the step editor. Both views share pattern history.
+4. **Ghost** outlines the other synth's selected pattern. **Follow** tracks playback in the current pattern. Show 16, 32 or 64 steps at once. The step-view buttons 1–16 through 49–64 show groups of 16 steps. Scroll vertically for pitches. **P** or **Escape** returns to the step editor. Both views share pattern history.
 
 With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note from the selection and **G** clears the selection. With nothing selected, arrows move the cursor and **Enter** draws or selects a note. With notes selected, arrows move them in time and pitch. Shift+Up/Down moves an octave and Shift+Left/Right resizes a single note. Use Ctrl/Cmd+A, C, V or D to select all, copy, paste or repeat. **Delete** removes the selection.
 
@@ -27,7 +27,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 1. Check **Audio** at low volume. Press **B** for Sampler, or click **Sampler** in either drum grid. Choose **3** for Drum 08 or **4** for Drum 09. Use **Factory kits** to try Ember or Prism without changing the rhythm.
 2. Select a pad. **Folder** lists up to 4,096 WAV files in one directory. Type to filter, click to audition, then double-click or press **Assign** to replace the pad. **Star** saves a favorite locally. **Stars** recalls favorites across folders. Drop a WAV directly on a pad here or in **Keys**.
 3. Drag the orange markers to trim. Zoom with **+** and **−**. Pan with the wheel or focus the waveform and use Left and Right. Edit pitch, decay, gain, level, attack, fade and reverse. **Normalize** uses the full file peak. **Hear** auditions the edit through master volume and mute, outside the track mix and effects.
-4. Use **Undo** or **Redo** for up to 24 sampler changes. **Restore built-in** clears one assignment. **Save kit** writes a reusable `.fbkit` for the same Drum 08 or Drum 09 layout. The kit applies across banks A–D.
+4. Use **Undo** or **Redo** for up to 24 sampler changes. **Restore built-in** clears one assignment. **Save kit** writes a reusable `.fbkit` for the same Drum 08 or Drum 09 layout. The kit applies across every pattern on all four pattern pages.
 5. Keep **FreeBirth Samples** beside the project or kit when moving it. Use **Save as** in an empty folder to collect one song. A red pad indicates missing audio. **Relink** checks the original content and keeps edits. **Assign** replaces it with a different sound. Relink or restore missing pads before exporting audio.
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
@@ -40,10 +40,10 @@ Extract the whole demo pack. Open **01 Glass Harbor.fbproj** for a 16-bar arrang
 
 1. Check **Audio** at low volume and press **R** for **Keys**. Press **1** or **2** for a synth, **3** or **4** for a kit. You can play with the transport stopped.
 2. Use **A W S E D F T G Y H U J K** for one chromatic octave or the marked drum hits. Click higher on a key or pad for a louder strike. **Key velocity** sets the computer keyboard level. **Oct −/+** shifts the piano.
-3. Choose a bank. Use **Pattern** with internal tempo to record. **Overdub** keeps untouched steps. **Replace** clears this loop on the first new hit. Save a copy first if you want to keep both versions.
+3. Choose a pattern on the visible pattern page (banks A–D, pages 1–4). Use **Pattern** with internal tempo to record. **Overdub** keeps untouched steps. **Replace** clears this loop on the first new hit. Save a copy first if you want to keep both versions.
 4. Press **Record**. From stopped, **Count in** plays four beats before recording. During playback recording starts immediately. Choose **Off**, **Recording** or **Always** for the metronome. Count-in clicks still sound in Off mode. The click never appears in exports.
 5. Play the part. **100%** snaps to the nearest local step. **50%** keeps half the timing difference. **Groove** keeps as much as the grid allows, up to 12% of the step in either direction. A held synth note writes ties for up to one loop. The most recent note on a step wins within its voice.
-6. Press **Finish** to continue playback or **Panic** to stop and release held notes. Changing track, changing bank, saving or leaving Keys finishes a take. Press **R** or **Esc** to return to the editor. **Undo** and **Redo** in Keys recall up to 32 whole passes or imports. They refuse to overwrite unrelated later changes to the loop.
+6. Press **Finish** to continue playback or **Panic** to stop and release held notes. Changing track, changing pattern, saving or leaving Keys finishes a take. Press **R** or **Esc** to return to the editor. **Undo** and **Redo** in Keys recall up to 32 whole passes or imports. They refuse to overwrite unrelated later changes to the loop.
 
 ![Performing with the Drum 08 pads](images/pads.png)
 
@@ -61,15 +61,15 @@ All three Sound effect mixes start at zero. Sound changes are saved with the pro
 
 ## Perform a set
 
-![Live performance with two banks queued and a snare roll held](images/live.png)
+![Live performance with two patterns queued and a snare roll held](images/live.png)
 
-1. Check **Audio** at low volume. Press **L** for Live and **Space** to play. The opening set has four playable banks on each instrument. **New** clears all 16 banks.
-2. Choose **Step**, **Beat**, **Bar** or **4 bars**. Press **2** then **B** to launch the second synth’s B pattern. **NEXT** shows the queued bank. **LIVE** marks the sounding one. Click the sounding pad again to cancel a pending switch. Buttons on the right sidebar keep their immediate editor behavior.
+1. Check **Audio** at low volume. Press **L** for Live and **Space** to play. The opening set has four playable patterns per track on the first pattern page; pages 2–4 start empty. **New** clears all 16 patterns per track.
+2. Choose **Step**, **Beat**, **Bar** or **4 bars**. Pick a pattern page with the sidebar page control, comma and full stop, or choose the page shown on the pad labels. Pads show that visible pattern page for all four tracks. Press **2** then **B** to launch the second synth’s B pattern on the visible page. **NEXT** shows the queued pattern and **LIVE** marks the sounding one. If a track sounds or is queued on another page, the status line below the pads names it. Click the sounding pad again to cancel a pending switch. Buttons on the right sidebar keep their immediate editor behavior.
 3. Choose 1/8, 1/16, 1/16 triplet or 1/32 beside each track. Changing speed restarts that track on the next sixteenth. Hold **Tom fill**, **Snare roll**, **Echo** or **Reverb** for a temporary variation. The two effects follow the rack bypass.
-4. In Pattern mode with internal tempo, press **Record song**. Playback starts immediately from stopped. During playback the take starts on the next bar and restarts the four patterns. Queue banks with **1–4** and **A–D** or click pads. **Finish take** keeps playback going and switches to the recorded song at the next bar. Stop, leaving Live or saving also finishes the take.
-5. Press **T** to edit the result. A take replaces the arrangement. Use **Undo** in Song to restore it. Each of the 16 scenes can hold up to eight bars. At capacity the app keeps the recorded prefix. Save the project to keep it on disk.
+4. In Pattern mode with internal tempo, press **Record song**. Playback starts immediately from stopped. During playback the take starts on the next bar and restarts the four patterns. Queue patterns with **1–4** and **A–D** or click pads on the visible pattern page. **Finish take** keeps playback going and switches to the recorded song at the next bar. Stop, leaving Live or saving also finishes the take.
+5. Press **T** to edit the result. A take replaces the arrangement. Use **Undo** in Song to restore it. Each of the 64 scenes can hold up to eight bars. At capacity the app keeps the recorded prefix. Save the project to keep it on disk.
 
-The recorder captures bank launches and their timing. It references the current patterns and settings. Hold gestures, tempo changes and knob movements are not recorded as events. Finish before relying on recovery.
+The recorder captures pattern launches and their timing. It references the current patterns and settings. Hold gestures, tempo changes and knob movements are not recorded as events. Finish before relying on recovery.
 
 ### Shape the groove
 
@@ -77,17 +77,31 @@ In Live, pick a track by its row name. Use Up and Down for drum rows, brackets f
 
 ## Make a variation
 
-Choose **Copy** on Acid A, select bank **B**, then **Paste**. Press **Double** and select **17–32** to edit the second half. Each instrument has four slots, A–D. Switching slots starts the new pattern on the next sixteenth. Page buttons change only the view. Double repeats the current loop over the following steps and extends its length, up to 64.
+Each instrument has 16 patterns: banks **A–D** on pattern pages 1–4. Page 1 shows **A**–**D**; other pages show **A2**–**D4**. The page control beside the letter buttons changes only the view, and picking a letter selects the pattern on that visible page. **, / .** change the pattern page in the step editor and Live. Selecting a track shows the page of its selected pattern. Switching patterns starts the new pattern on the next sixteenth. The **1–16**, **17–32**, **33–48** and **49–64** buttons are step-view pages and do not change the pattern page.
 
-Bank Copy includes length and every active voice or drum row, including inactive steps. Paste works between synths in matching modes or within the same kit. Undo restores step edits per row and bank. Length and sound changes stay in place. **Load preset** changes the selected instrument's sound while keeping its patterns.
+Choose **Copy** on Acid A, select pattern **B**, then **Paste**. Press **Double** and select **17–32** to edit the second half. Double repeats the current loop over the following steps and extends its length, up to 64.
+
+Pattern Copy includes length and every active voice or drum row, including inactive steps. Paste works between synths in matching modes or within the same kit. Undo restores step edits per row and pattern. Length and sound changes stay in place. **Load preset** changes the selected instrument's sound while keeping its patterns.
 
 ## Add movement
 
 Select a note or drum step. The four controls below the editor belong to that step. A purple mark shows which steps have custom settings.
 
 - **Chance** makes a single decision for the entire group of hits. **Ratchet** fits one to four equally spaced hits inside the step.
-- **Cut lock** and **Res lock** set cutoff and resonance for one synth step. On drums, **Pitch lock** spans −12 to +12 semitones and **Decay lock** spans 20–200% of the original decay. The sliders show position within these ranges. Double-click to return to **Off**.
+- On synths, **Cut lock** and **Res lock** set cutoff and resonance for one step. **Decay lock** spans 20 ms to 1200 ms, **Env lock** sets filter env mod 0–100%, and **Acc lock** sets accent 0–100% on accented steps. On drums, **Pitch lock** spans −12 to +12 semitones, **Decay lock** spans 20–200% of the original decay, and **Level lock** sets 0–100% for that hit, including samples.
+- The two buttons in front of the lock sliders name the lock each slider edits. Click one to choose any lock for the current track type: Cut, Res, Decay, Env and Acc lock on synths, Pitch, Decay and Level lock on drums. Picking the other slider's lock swaps them. The synth and drum choices are remembered separately while the app runs and are not saved in the project. A lock set on the selected step but hidden from both sliders shows a lilac dot on the buttons and its value in the menu.
+- The sliders show position within the chosen ranges or **Off**. Double-click to return to **Off**. Titles and tooltips name the chosen lock, range and Off gesture. Locks hold for the step's ratchets and never change the manual knob or row level. The drum **Level lock** changes only local audio; external MIDI velocity and exported MIDI files do not carry locks.
 - Press **F** for **FX + Swing**. Swing at 50% is straight. Try 58% to delay alternate sixteenths. Change **Seed** to generate another sequence of probability decisions. Keep it unchanged to repeat the same performance from the start.
+
+## Mix the tracks
+
+![The mixer showing Delay and Reverb sends](images/sends.png)
+
+The mixer panel on the right shows each track's stereo meter and its **M** and **S** buttons. The compact button at its top reads **Mixer** while each track shows **Gain** and **Pan**. Click it to switch the two sliders to **Delay** and **Reverb** sends and its label becomes **Sends**; click again to return. Controls stay in the same places, the starting view is **Mixer**, and the view choice is not saved in the project.
+
+Each track has a Delay send and a Reverb send from 0% to 100%, default 0%. Sends are post-fader: they follow track gain, pan, mute and solo. They feed a shared stereo delay and reverb separate from the master rack. The send delay follows **Time** and **Feedback**, and the send reverb follows **Decay**, including Feedback and Decay automation. The master **Delay** and **Reverb** amount knobs and the held **Echo** and **Reverb** gestures affect only the master rack, not the sends. There is no separate return level.
+
+The send returns join the mix before the master rack, so master EQ, drive, distortion, chorus, compression and master tanh apply to them. **Bypass** switches off the master rack only; the sends stay audible. Turning a send down stops new input and lets its echoes ring out. Restarting clears both send effects. While **Mixer** is shown, a small lilac dot on the button marks any send above zero and its tooltip explains the dot. Send changes are part of the shared song and mixer undo, mark the project changed, and **New** resets them to zero. Sends have no MIDI mapping, automation lane or step lock.
 
 ## Automate the mix
 
@@ -95,17 +109,24 @@ Select a note or drum step. The four controls below the editor belong to that st
 
 1. Open **FX + Swing**. Choose **Delay** below its knob. **Time** sets the interval for the stereo ping-pong repeats. **Feedback** controls their decay.
 2. Drag the bars for steps 4, 8, 12 and 16 above the manual delay amount. Purple numbers mark automated steps. Click a number to return that step to the knob. Each lane repeats every bar, even when individual tracks have different lengths.
-3. Try another lane for distortion, three-band EQ or reverb. **Undo**, **Redo** and **Clear lane** work on automation in this view. **Bypass** lets you hear the dry mix. Press **F** to return to the patterns.
+3. Try another lane for distortion, three-band EQ or reverb. **Undo**, **Redo** and **Clear lane** work on automation in this view. **Bypass** lets you hear the dry mix, with track sends still audible. Feedback and Decay automation also drives the track send effects; the master Delay and Reverb amount knobs still act only on the rack. Press **F** to return to the patterns.
 
 ## Arrange a song
 
-1. Prepare patterns in banks A–D. Press **T** or click **Song**. Each column is a scene. Choose the number of scenes, then click **Pattern** to switch to **Song on**.
-2. Click a scene number to select it. **Capture** writes the four editor banks into that scene. Click a clip to cycle through A, B, C, D and rest. Shift-click cycles backwards. Ctrl/Cmd-click a bank to edit it. Each scene referencing it will hear the change.
-3. **Duplicate** inserts a copy using the first inactive slot. Drag the scene number or use **Left** and **Right** to reorder. **Delete** closes the gap and parks the removed scene in the first inactive slot. Shortening a song hides the remaining scenes. Use **Steps** for exact durations of 1–128 sixteenths. The **Length** row shows whole bars or sixteenths with an **s** suffix.
-4. Press **Space**. Each track repeats at its own length. **Carry** keeps unchanged banks running into the selected scene. The first scene always restarts. A mint outline marks selection and an amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
-5. The song loops after its last scene. Editing a clip or its duration affects the next visit. Edit a bank in the step editor to change every scene that references it. **Live** identifies the sounding bank when you return to the editor.
+1. Prepare patterns on pattern pages 1–4. Press **T** or click **Song**. Each column is a scene; a song has up to 64 scenes of up to eight bars, so the longest arrangement is 512 bars. Choose the number of scenes (up to 64), then click **Pattern** to switch to **Song on**.
+2. The 16 columns show one scene range at a time: **Scenes 1-16**, **Scenes 17-32**, **Scenes 33-48** or **Scenes 49-64**. Use the compact scene range control at the left of the scene number row or **Page Up** and **Page Down** to browse ranges. Browsing another range does not change the selection; the mint selection outline appears only when the selected scene is in the visible range. Selecting a scene from the list, **Duplicate**, **Delete**, **Left**, **Right**, undo and redo bring the selected scene into view. Playback does not move the view; if the playing scene is in another range, the range control shows **Playing** and that range.
+3. Click a scene number to select it. Scene numbers, titles and tooltips use the real scene number, 1–64. **Capture** writes each track’s selected pattern into that scene. With the visible pattern page, click a clip to cycle through its A–D patterns and then rest. If a clip is on another pattern page, the first click moves it to A of the visible page. Shift-click cycles backwards. Ctrl/Cmd-click a clip to edit its pattern and show its pattern page. Each scene referencing that pattern will hear the change.
+4. **Duplicate** inserts a copy using the first inactive slot. Drag a scene number to reorder inside the visible range, or use **Left** and **Right**, which carry on into the next range. **Delete** closes the gap and parks the removed scene in the first inactive slot. Shortening a song hides the remaining scenes but keeps their contents when you lengthen it again, including across ranges and saved files. Use **Steps** for exact durations of 1–128 sixteenths. The **Length** row shows whole bars or sixteenths with an **s** suffix.
+5. Press **Space**. Each track repeats at its own length. **Carry** keeps unchanged patterns running into the selected scene. The first scene always restarts. A mint outline marks selection and an amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
+6. The song loops after its last scene. Editing a clip or its duration affects the next visit. Edit a pattern in the step editor to change every scene that references it. **Live** identifies the sounding pattern when you return to the editor.
 
-Sound and Song share a 128-entry history for synth settings, scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Drum presets, track length, resolution and global mute are outside these histories.
+Sound and Song share a 128-entry history for synth settings, scenes, MIDI assignments, channel gain, pan, solo, mute, delay send, reverb send, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Drum presets, track length, resolution and global mute are outside these histories.
+
+## Export
+
+**Export WAV** renders the mix from step one, including mutes, solos, track sends and the master rack. **Tail** keeps ringing delay, reverb, send and release tails, up to 30 seconds.
+
+**Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. A stem contains no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
 
 ## Shortcuts and controls
 
@@ -118,9 +139,11 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 | Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
 | Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
 | 1 through 4 | Choose Acid A, Acid B, Drum 08 or Drum 09 |
+| , / . | Previous or next pattern page in the step editor and Live |
 | B | Sampler, browser and kits from the step editor |
 | V | Sound, voice presets and master dynamics |
 | R | Keys, pads, recording and MIDI files. The marked letters play notes in this view. |
+| Page Up / Page Down | Previous or next scene range in Song view |
 | L | Live launch pads, recording and groove tools |
 | P | Open or close the piano roll |
 | T | Open or close Song and MIDI controls |
@@ -140,7 +163,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 Use **Clear** to start with rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
-The white outline marks keyboard focus. Use **F6** to jump to tempo, the editor, Song, Save, the selected bank and the track fader. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
+The white outline marks keyboard focus. Use **F6** to jump to tempo, the editor, Song, Save, the selected pattern and the track fader. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
 
 ![Keyboard shortcuts and audio diagnostics](images/help.png)
 

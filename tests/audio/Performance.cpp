@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include <memory>
 #include "sequencer/PatternEditor.h"
 #include <doctest/doctest.h>
 #include <algorithm>
@@ -126,7 +127,8 @@ std::vector<float> capture(Engine& e, int frames, int block) {
 }
 
 TEST_CASE("ratchet onsets occur in actual drum output at exact swung triplet frames") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.tracks[2].solo.store(1);
     e.selectSlot(2, 1);
     auto& rim = e.kits[0].lanes[drums::rim];
@@ -143,7 +145,8 @@ TEST_CASE("ratchet onsets occur in actual drum output at exact swung triplet fra
 }
 
 TEST_CASE("acid locks are audible for one step and never change the manual patch") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.tracks[0].solo.store(1);
     auto& pattern = e.bass[0].pattern;
     auto note = pattern.get(0);
@@ -165,7 +168,8 @@ TEST_CASE("acid locks are audible for one step and never change the manual patch
 }
 
 TEST_CASE("automated full mix repeats across block sizes and stop clears effect history") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.swing.store(71);
     e.setTempo(239);
     e.tracks[1].setLength(13);

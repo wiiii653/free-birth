@@ -63,14 +63,21 @@ private:
     std::optional<Project> previousCopy;
     void setupStepTools();
     void syncStepTools();
+    void showLockMenu(int);
+    void selectLock(int, int);
     void showEffects(bool);
     void setupWorkspace();
     void paintWorkspace(juce::Graphics&);
     void pollWorkspace();
     void syncWorkspace();
+    void applyMixerView();
+    void refreshMixerButton();
     void syncPages();
+    void syncPatternPage();
+    void changePatternPage(int);
     void selectPage(int);
     int page() { return isKit() ? grid().page() : selected / Clock::steps; }
+    int patternPage = 0;
     void copyBank();
     void pasteBank(bool duplicate);
     void confirmDiscard(std::function<void()>);
@@ -84,7 +91,12 @@ private:
     juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
     juce::ComboBox rate, depth, bars, patches;
     std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
-    std::array<juce::Slider, 4> channelGain, pan;
+    juce::TextButton patternPrev{"<"}, patternNext{">"};
+    juce::Label patternPageLabel;
+    std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;
+    juce::TextButton mixerButton{"Mixer"};
+    bool sendView = false;
+    int mixerButtonState = -1;
     std::array<float, 4> peaks{};
     Bank clipboard;
     Project saved, blank;
@@ -111,11 +123,13 @@ private:
     void setupVoice();
     void addButton(juce::TextButton&, juce::Rectangle<int>, juce::Colour on);
     void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
-                   int low, int high, int initial, const juce::String& unit, bool rotary = false);
+                   int low, int high, int initial, const juce::String& unit, bool rotary = false,
+                   const juce::String& tooltipText = {});
     struct Style final : juce::LookAndFeel_V4 {
         void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&,
                                   bool, bool) override;
         void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
+        juce::Font getComboBoxFont(juce::ComboBox&) override;
         void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float,
                               juce::Slider&) override;
         juce::Label* createSliderTextBox(juce::Slider&) override;
@@ -146,6 +160,8 @@ private:
     juce::TextButton showRack{"FX + Swing"}, showSong{"Song"};
     std::unique_ptr<TimelineView> timelineView;
     std::array<juce::Slider, 4> tools;
+    std::array<juce::TextButton, 2> lockButtons;
+    std::array<int, 2> synthLockChoice{0, 1}, drumLockChoice{0, 1};
     std::unique_ptr<Performance> performance;
     juce::TextButton soundButton{"Sound"};
     std::unique_ptr<SoundView> sound;

@@ -36,6 +36,42 @@ void Panel::Style::drawButtonBackground(Graphics& g, Button& b, const Colour& co
 
 void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     const auto text = b.getButtonText();
+    if (b.getName() == "Scene range") {
+        const auto playing = b.getProperties()["playing"].toString();
+        if (playing.isEmpty()) {
+            g.setColour(b.isEnabled() ? bright : dim);
+            g.setFont(FontOptions(12.f, Font::bold));
+            g.drawFittedText(text, 4, 0, b.getWidth() - 8, b.getHeight(), Justification::centred, 1);
+        } else {
+            g.setColour(bright);
+            g.setFont(FontOptions(11.f, Font::bold));
+            g.drawFittedText(text, 1, 1, b.getWidth() - 2, 15, Justification::centred, 1);
+            g.setColour(amber);
+            g.setFont(FontOptions(10.f, Font::bold));
+            g.drawFittedText(playing, 1, 15, b.getWidth() - 2, 16, Justification::centred, 1);
+        }
+        return;
+    }
+    if (b.getName() == "Lock selector") {
+        g.setColour(b.isEnabled() ? bright : dim);
+        g.setFont(FontOptions(12.f, Font::bold));
+        g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
+        if (bool(b.getProperties()["hiddenLock"])) {
+            g.setColour(lilac);
+            g.fillEllipse(float(b.getWidth() - 9), 3.f, 5.f, 5.f);
+        }
+        return;
+    }
+    if (b.getName() == "Mixer view") {
+        g.setColour(b.getToggleState() ? ink : b.isEnabled() ? bright : dim);
+        g.setFont(FontOptions(15.f, Font::bold));
+        g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
+        if (bool(b.getProperties()["sendDot"])) {
+            g.setColour(lilac);
+            g.fillEllipse(float(b.getWidth() - 10), 4.f, 5.f, 5.f);
+        }
+        return;
+    }
     const bool isPlay = text == "Play";
     const bool icon = isPlay || text == "Stop";
     const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
@@ -50,6 +86,17 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     }
     label(g, text, icon ? 20 : 0, 0, b.getWidth() - (icon ? 20 : 0), b.getHeight(),
           icon ? 18.f : 15.f, colour, Justification::centred);
+}
+
+Font Panel::Style::getComboBoxFont(ComboBox& box) {
+    auto font = LookAndFeel_V4::getComboBoxFont(box);
+    if (box.getName() != "Duration in 4/4 bars") return font;
+    const auto text = box.getText();
+    if (text.isEmpty()) return font;
+    const float available = float(jmax(1, box.getWidth() - 30));
+    const float width = GlyphArrangement::getStringWidth(font, text);
+    if (width <= available * 1.17f) return font;
+    return font.withHeight(jmax(9.f, font.getHeight() * available / width));
 }
 
 Label* Panel::Style::createSliderTextBox(Slider& s) {
@@ -92,10 +139,14 @@ void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
 }
 
 void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
-                      int low, int high, int initial, const String& unit, bool rotary) {
+                      int low, int high, int initial, const String& unit, bool rotary,
+                      const String& tooltipText) {
     addAndMakeVisible(s);
     s.setName(name);
     s.setTitle(name);
+    s.setTooltip(tooltipText.isNotEmpty() ? tooltipText
+        : name + "   " + String(low) + " to " + String(high) + unit
+          + ". Type a value or double-click the control to reset.");
     s.setLookAndFeel(&style);
     s.setSliderStyle(rotary ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
     s.setWantsKeyboardFocus(true);
@@ -111,8 +162,6 @@ void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
     s.setDoubleClickReturnValue(true, initial);
     s.setValue(initial, dontSendNotification);
     s.setBounds(bounds);
-    s.setTooltip(name + "   " + String(low) + " to " + String(high) + unit
-                 + ". Type a value or double-click the control to reset.");
 }
 
 Panel::Panel(Device& d) : device(d),
@@ -250,6 +299,7 @@ void Panel::selectTrack(int i, bool stay) {
     if (!isKit())
         selections[track] = selected;
     track = i;
+    patternPage = device.engine.tracks[track].selected() / Pattern::pageSize;
     group = -1;
     for (int j = 0; j < 4; ++j)
         tabs[j].setToggleState(track == j, dontSendNotification);
@@ -282,6 +332,7 @@ void Panel::selectTrack(int i, bool stay) {
     if (sampling) sampler->sync(grid().selectedRow());
     if (editingSound) sound->sync();
     if (playing) playingView->sync();
+    if (live && live->isVisible()) live->poll();
 }
 
 void Panel::refreshEditor() {
@@ -549,6 +600,16 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (letter == 'M')
         mute.triggerClick();
     else if (live->isVisible()) return live->shortcut(key);
+    else if (timelineView->isVisible() && (key == KeyPress::pageUpKey || key == KeyPress::pageDownKey)) {
+        timelineView->changeRange(key == KeyPress::pageUpKey ? -1 : 1);
+        return true;
+    }
+    else if (key.isKeyCode(',') || key.isKeyCode('.')) {
+        if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
+            || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+        changePatternPage(key.isKeyCode(',') ? -1 : 1);
+        return true;
+    }
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
     else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
@@ -658,9 +719,9 @@ void Panel::paint(Graphics& g) {
     } else if (performance->isVisible()) {
         label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 676, 32, 15, dim);
     } else {
-        const char* names[]{"Chance", "Ratchet", isKit() ? "Pitch lock" : "Cut lock", isKit() ? "Decay lock" : "Res lock"};
-        for (int i = 0; i < 4; ++i)
-            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, i < 2 ? dim : lilac);
+        const char* names[]{"Chance", "Ratchet"};
+        for (int i = 0; i < 2; ++i)
+            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, dim);
     }
     box(g, {20, 66, 920, 82}, surface, rim);
     label(g, "BPM", 410, 88, 48, 38, 14, dim);

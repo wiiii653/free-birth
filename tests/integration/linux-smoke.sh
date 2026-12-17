@@ -868,6 +868,271 @@ PY
 wait_app
 pid=
 
+launch
+# Change the pattern page, edit page 2 and put that pattern in a song scene.
+xdotool windowfocus "$win" key period
+sleep .35
+click 1045 225 # A2 on pattern page 2.
+sleep .3
+click 139 475 # Enable step 01 in A2.
+sleep .3
+xdotool windowfocus "$win" key t
+sleep .4
+click 123 280 # First scene, Acid A: other page moves to A2.
+sleep .35
+xdotool windowfocus "$win" key l
+sleep .45
+click 525 416 # Drum 09 C2 pad on pattern page 2.
+sleep .4
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/pages.fbproj"
+python3 - "$tmp/pages.fbproj" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d['schemaVersion']==8, d['schemaVersion']
+a=d['patterns'][0]
+assert len(a['banks'])==16 and a['selected']==4
+assert a['banks'][4] is not None and a['banks'][4]['lanes'][0][0][3]
+assert d['song']['scenes'][0]['clips'][0]==4
+assert d['patterns'][3]['selected']==6, d['patterns'][3]['selected']
+print('Pattern page 2 edit, song scene, Live page 2 pad and schema 8 save passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
+launch
+# Song range 17-32: edit scene 18 by mouse, including number, length and drag.
+xdotool windowfocus "$win" key t
+sleep .4
+click 302 190 # Length combo: 4 scenes -> 20 scenes.
+sleep .35
+for i in {1..16}; do xdotool key Down; done
+xdotool key Return
+sleep .35
+click 75 241 # Scene range control, then choose scenes 17-32.
+sleep .35
+xdotool key Down Return
+sleep .4
+click 192 241 # Scene 18 number in range 17-32.
+sleep .2
+click 600 478 # Carry on the selected scene.
+sleep .2
+click 192 280 # Scene 18 Acid A clip: A -> B.
+sleep .25
+click 192 438 # Scene 18 length cell: 1 bar -> 2 bars.
+sleep .25
+xdotool mousemove --window "$win" 192 241 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 241 241
+sleep .25
+xdotool mouseup 1
+sleep .3
+xdotool mousemove --window "$win" 241 241 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 192 241
+sleep .25
+xdotool mouseup 1
+sleep .3
+xdotool key Next
+sleep .2
+xdotool key Prior
+sleep .25
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/songrange.fbproj"
+python3 - "$tmp/songrange.fbproj" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d['schemaVersion'] == 8, d['schemaVersion']
+song = d['song']
+assert song['length'] == 20, song['length']
+scenes = song['scenes']
+assert len(scenes) == 20, len(scenes)
+default = {'bars': 1, 'carry': False, 'steps': 0, 'clips': [0, 0, 0, 0]}
+changed = {'bars': 2, 'carry': True, 'steps': 0, 'clips': [1, 0, 0, 0]}
+for i, scene in enumerate(scenes):
+    assert scene == (changed if i == 17 else default), (i, scene)
+print('Scene range 17-32 mouse edits, drag, Page keys and scene 18 save passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
+launch
+# Pick the new locks by mouse only, set them, revisit steps and save.
+click 400 668
+sleep .3
+click 441 762 # First synth lock menu: Env lock.
+sleep .3
+click 450 668
+sleep .2
+click 572 668
+sleep .3
+click 613 784 # Second synth lock menu: Acc lock.
+sleep .3
+click 622 668
+sleep .2
+xdotool windowfocus "$win" key 3
+sleep .4
+click 400 668
+sleep .3
+click 441 740 # First drum lock menu: Level lock.
+sleep .3
+click 450 668
+sleep .2
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/locks-first"
+sleep .4
+xdotool windowfocus "$win" key bracketright
+sleep .25
+xdotool windowfocus "$win" key bracketleft
+sleep .25
+click 465 668
+sleep .2
+xdotool windowfocus "$win" key 1
+sleep .4
+click 189 440 # Select synth step 02 by its page column.
+sleep .25
+click 139 440 # Return to step 01.
+sleep .25
+click 465 668
+sleep .2
+click 637 668
+sleep .2
+xdotool windowfocus "$win" key ctrl+shift+s
+choose_file 'Save project' "$tmp/locks-final"
+python3 - "$tmp/locks-first.fbproj" "$tmp/locks-final.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+first = json.loads(Path(sys.argv[1]).read_bytes())
+final = json.loads(Path(sys.argv[2]).read_bytes())
+assert first['schemaVersion'] == 8 and final['schemaVersion'] == 8
+def lengths(doc):
+    synth, drum = [], []
+    for t, track in enumerate(doc['patterns']):
+        for bank in track['banks']:
+            if bank is None: continue
+            for lane in bank['lanes']:
+                for idx, step in enumerate(lane):
+                    if len(step) != 12:
+                        (synth if t < 2 else drum).append((t, idx, len(step)))
+                    assert len(step) in ((12, 15) if t < 2 else (12, 13)), (t, idx, len(step))
+    return synth, drum
+assert lengths(first) == ([(0, 0, 15)], [(2, 0, 13)]), lengths(first)
+assert lengths(final) == ([(0, 0, 15)], [(2, 0, 13)]), lengths(final)
+s1 = first['patterns'][0]['banks'][0]['lanes'][0][0]
+s2 = final['patterns'][0]['banks'][0]['lanes'][0][0]
+d1 = first['patterns'][2]['banks'][0]['lanes'][0][0]
+d2 = final['patterns'][2]['banks'][0]['lanes'][0][0]
+assert s1[8:10] == [-1, -1] and s1[12] == -1 and s1[13] > 0 and s1[14] > 0, s1
+assert s2[8:10] == [-1, -1] and s2[12] == -1 and s2[13] > s1[13] and s2[14] > s1[14], (s1, s2)
+assert d1[8:10] == [-1, -1] and d1[12] > 0, d1
+assert d2[8:10] == [-1, -1] and d2[12] > d1[12], (d1, d2)
+def diff(a, b, path=()):
+    if type(a) != type(b): return [path]
+    out = []
+    if isinstance(a, dict):
+        assert a.keys() == b.keys(), (path, a.keys() ^ b.keys())
+        for k in a: out += diff(a[k], b[k], path + (k,))
+    elif isinstance(a, list):
+        assert len(a) == len(b), (path, len(a), len(b))
+        for i, (x, y) in enumerate(zip(a, b)): out += diff(x, y, path + (i,))
+    elif a != b: out.append(path)
+    return out
+expected = {('patterns',0,'banks',0,'lanes',0,0,13),
+            ('patterns',0,'banks',0,'lanes',0,0,14),
+            ('patterns',2,'banks',0,'lanes',0,0,12)}
+assert set(diff(first, final)) == expected, diff(first, final)
+print('Mouse lock choice, step revisit and exact saved lock fields passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
+launch
+# Per-track sends by mouse only: open a schema 8 project, switch to Sends,
+# drag both sends, switch back, change gain, save and undo in Song.
+click 1054 57
+choose_file 'Open project' "$tmp/locks-final.fbproj"
+sleep .5
+cp "$tmp/locks-final.fbproj" "$tmp/sends-before.fbproj"
+click 1006 371 # Mixer -> Sends.
+sleep .35
+xdotool mousemove --window "$win" 972 437 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 1000 437
+sleep .2
+xdotool mouseup 1
+sleep .3
+xdotool mousemove --window "$win" 1119 674 mousedown 1
+sleep .15
+xdotool mousemove --window "$win" 1140 674
+sleep .2
+xdotool mouseup 1
+sleep .3
+click 1006 371 # Sends -> Mixer.
+sleep .35
+click 1000 437 # Acid A gain.
+sleep .35
+click 1116 57 # Save.
+sleep .8
+cp "$tmp/locks-final.fbproj" "$tmp/sends-after.fbproj"
+python3 - "$tmp/sends-before.fbproj" "$tmp/sends-after.fbproj" <<'PY'
+import copy, json, sys
+from pathlib import Path
+before = json.loads(Path(sys.argv[1]).read_bytes())
+after = json.loads(Path(sys.argv[2]).read_bytes())
+assert before['schemaVersion'] == 8 and after['schemaVersion'] == 8
+normalized = copy.deepcopy(before)
+assert 'delaySend' not in json.dumps(normalized) and 'reverbSend' not in json.dumps(normalized)
+for track in normalized['mixer']['tracks']:
+    track.setdefault('delaySend', 0)
+    track.setdefault('reverbSend', 0)
+for track in after['mixer']['tracks']:
+    assert 'delaySend' in track and 'reverbSend' in track
+def diff(a, b, path=()):
+    if type(a) != type(b): return [path]
+    out = []
+    if isinstance(a, dict):
+        assert a.keys() == b.keys(), (path, a.keys() ^ b.keys())
+        for k in a: out += diff(a[k], b[k], path + (k,))
+    elif isinstance(a, list):
+        assert len(a) == len(b), (path, len(a), len(b))
+        for i, (x, y) in enumerate(zip(a, b)): out += diff(x, y, path + (i,))
+    elif a != b: out.append(path)
+    return out
+expected = {('mixer', 'tracks', 0, 'gainDb'),
+            ('mixer', 'tracks', 0, 'delaySend'),
+            ('mixer', 'tracks', 3, 'reverbSend')}
+found = set(diff(normalized, after))
+assert found == expected, found
+assert after['mixer']['tracks'][0]['delaySend'] > 0
+assert after['mixer']['tracks'][3]['reverbSend'] > 0
+for t, track in enumerate(after['mixer']['tracks']):
+    assert track['pan'] == normalized['mixer']['tracks'][t]['pan'], (t, track['pan'])
+    if t != 0: assert track['delaySend'] == 0 and track['gainDb'] == normalized['mixer']['tracks'][t]['gainDb'], t
+    if t != 3: assert track['reverbSend'] == 0, t
+print('Mouse send view, dragged sends, gain change and exact saved fields passed')
+PY
+click 821 669 # Open Song.
+sleep .5
+for _ in {1..6}; do click 638 190; sleep .15; done # Song Undo restores the mixer and sends.
+sleep .4
+click 1116 57 # Save the undone project.
+sleep .8
+cmp "$tmp/sends-before.fbproj" "$tmp/locks-final.fbproj"
+python3 - "$tmp/locks-final.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+doc = json.loads(Path(sys.argv[1]).read_bytes())
+for track in doc['mixer']['tracks']:
+    assert track.get('delaySend', 0) == 0 and track.get('reverbSend', 0) == 0
+print('Song undo returned the sends to zero')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

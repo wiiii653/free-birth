@@ -75,25 +75,35 @@ Each phase is a small, demonstrable slice with its own exit evidence, following 
 
 Status: A1 is implemented on `improve/a1-macos-packaging` (automatic ad-hoc seal, macOS launch check, universal2 build and archive suffix). A2 is implemented on `improve/a2-ci-hardening` (ASan/UBSan, ThreadSanitizer stress test, Xvfb UI smoke and warnings-as-errors CI jobs plus `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` options). Both are verified in GitHub CI: A1 in [PR #1](https://github.com/wiiii653/free-birth/pull/1) and A2 in [PR #2](https://github.com/wiiii653/free-birth/pull/2), [run 49938126062](https://github.com/wiiii653/free-birth/actions/runs/49938126062). A3 is merged in [PR #3](https://github.com/wiiii653/free-birth/pull/3) and verified in [run 49943112390](https://github.com/wiiii653/free-birth/actions/runs/49943112390): the product keeps the name "FreeBirth", projects use `.fbproj` with legacy `.rbnext` compatibility and visible drum tracks are Drum 08 and Drum 09. Public name clearance for "FreeBirth" itself remains open and is the user's call; see [ADR 023](ADR/023-project-extension.md). A4 is merged in [PR #5](https://github.com/wiiii653/free-birth/pull/5) and verified in [run 49956201914](https://github.com/wiiii653/free-birth/actions/runs/49956201914) (one clamped integer quantizer, optional 16-bit TPDF dither, optional effect tail up to 30 seconds with matching stems, UI options and tests); see [ADR 024](ADR/024-export-quality.md). A5 is merged in [PR #6](https://github.com/wiiii653/free-birth/pull/6) and verified in [run 49963154720](https://github.com/wiiii653/free-birth/actions/runs/49963154720): README split into the landing page plus `docs/GUIDE.md` and `docs/MIDI.md`, both guides packaged and verified, all 15 screenshots retaken from the 1.0.0-rc.1 Release build with `packaging/screenshots.sh`, and macOS signing and release checks documented in `docs/RELEASE.md`. Local checks passed: Markdown links/anchors, `bash -n`, full 15-image capture from a clean output folder, 10-image partial capture with MIDI skip exit 3, Release build, `ctest` 3/3, local Linux package and `check.py`. The Developer ID/notarization path with a real certificate and hands-on macOS first launch remain untested here; A6 needs real hardware.
 
-Then tag `1.0.0`.
+Then tag `1.0.0`. `main` moved on to 1.1 before this tag. The 1.0 candidate is commit `c5a49d2`, so 1.0.0 needs a short branch from there with the final version number and screenshots, not the tip of `main`. The public name, the signing key and the release itself are the owner's decisions.
 
 ### Phase B: M21 groove depth (1.1)
 
-- 16 patterns per track using banks A–D × 4 pages. Requires schema 8 with migration.
-- Raise the song cap to 64 scenes.
-- More lock destinations: acid decay, env mod and accent; drum pitch, decay and level per row.
-- Per-track delay and reverb sends, while keeping the master rack. Document stem semantics (dry or with sends).
+Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.0 candidate. Each slice is its own pull request into that branch. Schema 8 is unreleased until 1.1, so later slices may extend it.
+
+| ID | Change | Acceptance |
+| --- | --- | --- |
+| B1 **done** | 16 patterns per track using banks A–D × 4 pages. Requires schema 8 with migration. Implemented on `improve/b1-sixteen-patterns`; see [ADR 025](ADR/025-pattern-pages.md). | Schema 5–7 projects load and render unchanged. All 16 patterns play, launch, arrange, save and export. |
+| B2 **done** | Raise the song cap to 64 scenes. Implemented on `improve/b2-long-songs`; see [ADR 026](ADR/026-long-songs.md). | Long songs edit, record, save and export. Older songs are unchanged. |
+| B3 **done** | More lock destinations: acid decay, env mod and accent; drum pitch, decay and level per row. Implemented on `improve/b3-more-locks`; see [ADR 027](ADR/027-more-locks.md). | Each lock has tests and existing locks sound the same. |
+| B4 **done** | Per-track delay and reverb sends, while keeping the master rack. Sends are post-fader, return before the master rack, and stems stay dry. Implemented on `improve/b4-sends`; see [ADR 028](ADR/028-track-sends.md). | Sends at zero give unchanged audio. Stem behavior is documented and tested. |
 
 Exit evidence: old projects load unchanged and render identical WAVs. Tests cover locks, sends and bank switching. A create → save → reopen → export round trip passes.
 
-### Phase C: M22 robustness
+Status: B1 is implemented on `improve/b1-sixteen-patterns` with schema 8, pattern-page UI and controls, 4 MiB project limit and compatibility checks against `c5a49d2`; see [ADR 025](ADR/025-pattern-pages.md). B2 is implemented on `improve/b2-long-songs` with 64-scene songs, four scene ranges, extended schema 8 and long-song export; see [ADR 026](ADR/026-long-songs.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). B3 is implemented on `improve/b3-more-locks` with synth decay, env mod and accent locks, drum level locks, the lock-selector menu and schema 8 long steps; see [ADR 027](ADR/027-more-locks.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). B4 is implemented on `improve/b4-sends` with post-fader track Delay and Reverb sends, a shared send bus before the master rack, dry stems, the Mixer/Sends view toggle and optional schema 8 send fields; see [ADR 028](ADR/028-track-sends.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
 
-- Stepwise schema migrations, with golden fixtures for v1–v8.
-- Fuzz harnesses for project, WAV, MIDI and routes files. Run them in CI with clang/libFuzzer for a bounded time, and add crash cases to the corpus.
-- One worker per MIDI output, so one stalled driver cannot block the other.
-- Double-buffered slot publication for multi-step edits.
+### Phase C: M22 robustness (1.2)
 
-Exit evidence: fuzzing runs clean for N minutes per target. A test proves an edit is never torn. A stalled-port test passes.
+Phase C is developed on `develop/1.2`, so `main` stays the 1.1 test version. Each slice is its own pull request into that branch. Crashes or data loss found here that also affect 1.1 are fixed on `main` first.
+
+| ID | Change | Acceptance |
+| --- | --- | --- |
+| C1 | Golden fixtures for schemas 1–8 and stepwise migrations: each step upgrades one version, then one decoder reads the current form. | Every fixture loads to the same project and saves the same bytes as before the change. Malformed and unknown-version files still fail with their current messages. |
+| C2 | Fuzz harnesses for project, kit, WAV, MIDI and routing files, built with clang/libFuzzer. CI runs each for a bounded time; crash cases join the corpus and the normal tests. | Each target runs clean for its time limit under ASan and UBSan. |
+| C3 | One worker per MIDI output, so a stalled driver cannot block the other port or shutdown. | A stalled-port test passes: the other port keeps its timing, Panic still works and the app closes in bounded time. |
+| C4 | Publish multi-step edits (paste, clear, mutate, undo) as whole patterns. | A concurrent test proves that a block never mixes old and new steps. Unedited projects render identically. |
+
+Exit evidence: fuzzing runs clean for the stated time per target. A test proves an edit is never torn. A stalled-port test passes.
 
 ### Phase D: M23 UI and accessibility
 
@@ -109,4 +119,4 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-**A1 + A2:** fold macOS signing into packaging and add the missing CI jobs. These are small, and they stop the macOS launch problem from coming back.
+Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md), and continue Phase C with C1.

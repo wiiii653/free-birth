@@ -8,6 +8,7 @@ namespace fb {
 // a new recording never observes the unused tail of the previous performance.
 class Take {
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+    static_assert(sizeof(unsigned) == 4);
     std::array<std::atomic<std::uint64_t>, Song::capacity> scenes{};
     std::atomic<unsigned> armed{0}, full{0};
     unsigned id = 0; // message thread
@@ -15,7 +16,17 @@ class Take {
     Scene current;
     int index = -1;
 public:
-    void arm() noexcept { armed.store(++id); }
+    void arm() noexcept {
+        unsigned next = id + 1;
+        if (!next) {
+            // Take ids are 32 bits. On wrap, clear old words on the message thread
+            // before reusing id 1 so no older take can match the new one.
+            for (auto& scene : scenes) scene.store(0);
+            next = 1;
+        }
+        id = next;
+        armed.store(id);
+    }
     void end() noexcept { armed.store(0); }
     bool complete() const noexcept { return id && full.load() == id; }
     bool begin(bool downbeat) noexcept {
@@ -31,7 +42,7 @@ public:
         s.length = 0;
         for (auto& scene : scenes) {
             const auto word = scene.load();
-            if (!word || (word >> 32) != id) break;
+            if (!word || unsigned(word >> 32) != id) break;
             s.scenes[s.length++] = Scene::unpack(unsigned(word));
         }
         s.enabled = s.length > 0;

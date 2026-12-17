@@ -32,7 +32,7 @@ void Engine::selectSlot(int track, int slot, int quantum) noexcept {
         for (auto& lane : kits[track - 2].lanes)
             lane.pattern.editing = slot;
     if (quantum != 4 && quantum != 16 && quantum != 64) quantum = 1;
-    tracks[track].slot.store((quantum << 2) | slot);
+    tracks[track].slot.store((quantum << Track::slotBits) | slot);
 }
 
 void Engine::resetTracks() noexcept {
@@ -58,11 +58,14 @@ void Engine::updatePatch(size_t index, int row) noexcept {
     if (group.enabled) {
         if (group.lockA >= 0) patch[acid::cutoff] = 40 * std::pow(250.0, group.lockA * 0.01);
         if (group.lockB >= 0) patch[acid::resonance] = group.lockB;
+        if (group.lockC >= 0) patch[acid::decay] = 20 * std::pow(60.0, group.lockC * 0.01);
+        if (group.lockD >= 0) patch[acid::depth] = group.lockD;
+        if (group.lockE >= 0) patch[acid::accent] = group.lockE;
     }
     voices[index][row].setPatch(patch);
 }
 
-void Engine::advanceTracks() noexcept {
+void Engine::advanceTracks(int stem) noexcept {
     const bool sceneStart = timeline.advance(edge == 0, clock.step() == 0);
     const bool starting = take.begin(clock.step() == 0);
     const bool reset = sceneStart || starting;
@@ -73,9 +76,9 @@ void Engine::advanceTracks() noexcept {
     const auto now = Groove::Time(edge) * Clock::ticks;
     for (size_t i = 0; i < tracks.size(); ++i) {
         const int request = tracks[i].slot.load();
-        const int quantum = request >> 2;
+        const int quantum = std::max(1, request >> Track::slotBits);
         const int slot = song ? timeline.clip(int(i), 0)
-                              : reset || elapsed % quantum == 0 ? request & 3 : playingSlot[i];
+                              : reset || elapsed % quantum == 0 ? request & Track::slotMask : playingSlot[i];
         const int span = Groove::period(tracks[i].resolution.load());
         auto& s = seq[i];
         if (edge == 0 || reset || slot != playingSlot[i] || span != s.span) {
@@ -102,12 +105,14 @@ void Engine::advanceTracks() noexcept {
     }
     take.capture(playingSlot);
     rack.edge(effects, clock.step(), edge == 0);
+    if (stem < 0) sends.edge(effects, clock.step(), edge == 0);
     ++edge;
 }
 
 unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     auto& s = seq[i];
     const int slot = playingSlot[i];
+    if (slot < 0 || slot >= Pattern::slots) return 0;
     const bool acidTrack = i < 2;
     const int count = acidTrack ? parts[i] : kits[i - 2].size();
     if (now >= s.preview) {
@@ -241,6 +246,7 @@ void Engine::prepare(int sampleRate) noexcept {
     audition = false;
     preroll = 0;
     rack.prepare(rate);
+    sends.prepare(rate);
     for (size_t i = 0; i < voices.size(); ++i) {
         parts[i] = bass[i].voices();
         for (auto& v : voices[i]) v.prepare(rate, bass[i].synth.read());
@@ -409,7 +415,18 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     clock.setSwing(swing.load());
     const int held = offlineTail ? 0 : gestures.load();
     rack.block(effects, bpm, held & echo, held & space);
-    if (firstPreview || (starting && preroll)) rack.edge(effects, 0, true);
+    if (stem < 0) {
+        std::array<int, fx::Sends::tracks> delayLevels{}, reverbLevels{};
+        for (size_t i = 0; i < tracks.size(); ++i) {
+            delayLevels[i] = tracks[i].delaySend.load();
+            reverbLevels[i] = tracks[i].reverbSend.load();
+        }
+        sends.block(effects, delayLevels, reverbLevels, bpm);
+    }
+    if (firstPreview || (starting && preroll)) {
+        rack.edge(effects, 0, true);
+        if (stem < 0) sends.edge(effects, 0, true);
+    }
     const bool silent = muted.load();
     midiOut.block(outputEpoch,micros,rate,frames,silent || monitorMix ? 0u : audible,
                   running && !sync.enabled && stem < 0,parts);
@@ -438,7 +455,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
         if (!offlineTail && midiOut.enabled()) midiOut.frame(i,bpm,preroll > 0);
         if (tick) {
             if (clock.step() % 4 == 0) player.beat(clock.step() / 4, preroll > 0);
-            if (!preroll) advanceTracks();
+            if (!preroll) advanceTracks(stem);
             if (edge) player.sustain(Groove::Time(edge - 1) * Clock::ticks + clock.offset(), false);
         }
         const auto now = running && edge ? Groove::Time(edge - 1) * Clock::ticks + clock.offset() : 0;
@@ -478,6 +495,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             const float stepSize = 1.f / rampLength;
             blend += std::clamp(monitorMix - blend, -stepSize, stepSize);
             Stereo mix{};
+            std::array<fx::Stereo, fx::Sends::tracks> post{};
             for (size_t j = 0; j < gains.size(); ++j) {
                 const float source = j < 2 ? synthSample(j) : kits[j - 2].next() * 0.85f;
                 for (int side = 0; side < 2; ++side) {
@@ -487,9 +505,17 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
                     peaks[j] = std::max(peaks[j], std::abs(sample));
                     mix[side] += sample;
                     if (stem == int(j)) value[side] = sample;
+                    if (stem < 0) post[j][side] = sample;
                 }
             }
-            if (stem < 0) mix = rack.process(mix);
+            if (stem < 0) {
+                fx::Stereo sendMix{};
+                if (sends.process(post, sendMix)) {
+                    mix[0] += sendMix[0];
+                    mix[1] += sendMix[1];
+                }
+                mix = rack.process(mix);
+            }
             const float click = running ? player.click() : 0;
             if (click != 0) for (auto& side : mix) side += click;
             const float sine = blend > 0 ? float(std::sin(phase * 2 * std::numbers::pi)) : 0.f;

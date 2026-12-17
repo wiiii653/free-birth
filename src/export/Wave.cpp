@@ -21,6 +21,14 @@ constexpr float tailSilence = 3.16227766e-5f; // -90 dBFS
 constexpr int tailCapSeconds = 30;
 constexpr int tailQuietSeconds = 2; // longer than the 1.5 s maximum delay interval
 
+bool seekFile(std::FILE* file, std::int64_t offset, int origin) {
+#ifdef _WIN32
+    return _fseeki64(file, offset, origin) == 0;
+#else
+    return fseeko(file, static_cast<off_t>(offset), origin) == 0;
+#endif
+}
+
 void padWave(const std::filesystem::path& path, std::int64_t fromFrames, std::int64_t toFrames) {
     if (toFrames <= fromFrames) return;
 #ifdef _WIN32
@@ -33,20 +41,21 @@ void padWave(const std::filesystem::path& path, std::int64_t fromFrames, std::in
         std::fclose(file);
         throw std::runtime_error("Cannot extend stem file.");
     };
-    if (std::fseek(file, 0, SEEK_END) != 0) fail();
+    if (!seekFile(file, 0, SEEK_END)) fail();
     std::array<unsigned char, 4096> zeros{};
     for (std::int64_t left = (toFrames - fromFrames) * 8; left > 0;) {
         const size_t count = size_t(std::min<std::int64_t>(left, std::int64_t(zeros.size())));
         if (std::fwrite(zeros.data(), 1, count, file) != count) fail();
         left -= std::int64_t(count);
     }
-    const uint32_t dataBytes = uint32_t(uint64_t(toFrames) * 8);
-    auto patch = [&](long offset, uint32_t value) {
+    const auto sizes = waveSizes(toFrames, 32);
+    auto patch = [&](std::uint64_t offset, uint32_t value) {
         unsigned char bytes[4]{};
         for (int i = 0; i < 4; ++i) bytes[i] = static_cast<unsigned char>(value >> (8 * i));
-        return std::fseek(file, offset, SEEK_SET) == 0 && std::fwrite(bytes, 1, 4, file) == 4;
+        return seekFile(file, std::int64_t(offset), SEEK_SET) && std::fwrite(bytes, 1, 4, file) == 4;
     };
-    if (!patch(4, dataBytes + 50) || !patch(46, uint32_t(toFrames)) || !patch(54, dataBytes)) fail();
+    if (!patch(4, uint32_t(sizes.riffBytes)) || !patch(46, uint32_t(toFrames))
+        || !patch(54, uint32_t(sizes.dataBytes))) fail();
     if (std::fflush(file) != 0) fail();
 #ifdef _WIN32
     const int synced = _commit(_fileno(file));
@@ -56,6 +65,21 @@ void padWave(const std::filesystem::path& path, std::int64_t fromFrames, std::in
     const int closed = std::fclose(file);
     if (synced || closed) throw std::runtime_error("Cannot sync stem file.");
 }
+}
+
+std::int64_t waveFrames(int steps, int swing, int tempo, int rate) noexcept {
+    const auto units = std::int64_t(steps / 2) * 100 + (steps % 2) * swing;
+    return (units * 15 * rate + std::int64_t(50) * tempo - 1) / (std::int64_t(50) * tempo);
+}
+
+WaveSizes waveSizes(std::int64_t totalFrames, int bits) noexcept {
+    WaveSizes result;
+    const bool floating = bits == 32;
+    const int bytes = bits / 8;
+    result.headerBytes = floating ? 58 : 44;
+    result.dataBytes = std::uint64_t(totalFrames) * std::uint64_t(2 * bytes);
+    result.riffBytes = result.dataBytes + std::uint64_t(result.headerBytes - 8);
+    return result;
 }
 
 int quantizeSample(float value, int bits) noexcept {
@@ -120,27 +144,27 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
                  std::atomic<int>* progress, int stem, std::int64_t* framesOut) const {
     if (p.missing()) throw std::runtime_error("Relink or clear missing samples in Sampler before exporting.");
     const int duration = p.song.enabled ? p.song.bars() : bars;
+    const int maxDuration = p.song.enabled ? Song::capacity * 8 : 128;
     if ((rate != 44100 && rate != 48000 && rate != 96000) || (bits != 16 && bits != 24 && bits != 32)
-        || duration < 1 || duration > 128 || p.tempo < Clock::minBpm || p.tempo > Clock::maxBpm)
+        || duration < 1 || duration > maxDuration || p.tempo < Clock::minBpm || p.tempo > Clock::maxBpm)
         throw std::invalid_argument("Invalid render settings.");
     auto engine = std::make_unique<Engine>();
     p.apply(*engine);
     engine->prepare(rate);
     engine->play();
     const int steps = p.song.enabled ? p.song.steps() : 16 * bars;
-    const auto units = int64_t(steps / 2) * 100 + (steps % 2) * p.swing;
-    const int frames = int((units * 15 * rate + 50 * p.tempo - 1) / (50 * p.tempo));
+    const std::int64_t frames = waveFrames(steps, p.swing, p.tempo, rate);
     const int stride = bits / 4;
     const bool floating = bits == 32;
     const bool dither16 = dither && bits == 16;
-    const int headerBytes = floating ? 58 : 44;
+    const int headerBytes = waveSizes(frames, bits).headerBytes;
     auto report = [&](int value) {
         if (!progress) return;
         const int scaled = stem < 0 ? value : (100 * stem + value) / 4;
         int current = progress->load();
         while (current < scaled && !progress->compare_exchange_weak(current, scaled)) {}
     };
-    auto makeHeader = [&](std::array<unsigned char, 64>& header, int64_t totalFrames) {
+    auto makeHeader = [&](std::array<unsigned char, 64>& header, std::int64_t totalFrames) {
         size_t at = 0;
         auto put = [&](uint32_t value, int bytes) {
             for (int i = 0; i < bytes; ++i)
@@ -149,9 +173,9 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
         auto tag = [&](const char* chunk) {
             for (int i = 0; i < 4; ++i) header[at++] = static_cast<unsigned char>(chunk[i]);
         };
-        const uint32_t size = uint32_t(uint64_t(totalFrames) * uint64_t(stride));
+        const auto sizes = waveSizes(totalFrames, bits);
         tag("RIFF");
-        put(size + (floating ? 50 : 36), 4);
+        put(uint32_t(sizes.riffBytes), 4);
         tag("WAVE");
         tag("fmt ");
         put(floating ? 18 : 16, 4);
@@ -168,11 +192,11 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
             put(uint32_t(totalFrames), 4);
         }
         tag("data");
-        put(size, 4);
+        put(uint32_t(sizes.dataBytes), 4);
         return int(at);
     };
     const int fade = (rate + 100) / 200;
-    const int tailCap = tailCapSeconds * rate;
+    const std::int64_t tailCap = std::int64_t(tailCapSeconds) * rate;
     AtomicFile out(file);
     std::array<unsigned char, 4096> buffer{};
     size_t index = 0;
@@ -196,15 +220,15 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
     out.write(header.data(), headerSize);
     float left[512], right[512];
     float* channels[] = {left, right};
-    for (int start = 0; start < frames; start += 512) {
+    for (std::int64_t start = 0; start < frames; start += 512) {
         if (cancel && cancel->load()) return false;
-        const int count = std::min(frames - start, 512);
+        const int count = int(std::min<std::int64_t>(frames - start, 512));
         engine->render(channels, 2, count, stem);
         index = 0;
         for (int i = 0; i < count; ++i) {
-            const int pos = start + i;
-            const float fadeOut = std::min(1.f, float(frames - pos - 1) / fade);
-            const float fadeIn = std::min(1.f, float(pos) / fade);
+            const std::int64_t pos = start + i;
+            const float fadeOut = std::min(1.f, float(frames - pos - 1) / float(fade));
+            const float fadeIn = std::min(1.f, float(pos) / float(fade));
             float outLeft, outRight;
             if (stem >= 0) {
                 const float gain = tail ? fadeIn : std::min(fadeOut, fadeIn);
@@ -225,14 +249,14 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
     if (cancel && cancel->load()) return false;
     std::int64_t totalFrames = frames;
     if (tail) {
-        const int quietFrames = tailQuietSeconds * rate;
+        const std::int64_t quietFrames = std::int64_t(tailQuietSeconds) * rate;
         std::vector<float> ring;
         engine->ringOut();
-        int lastAudible = -1, quiet = 0, rendered = 0;
+        std::int64_t lastAudible = -1, quiet = 0, rendered = 0;
         bool ended = false;
         while (rendered < tailCap) {
             if (cancel && cancel->load()) return false;
-            const int count = std::min(tailCap - rendered, 512);
+            const int count = int(std::min<std::int64_t>(tailCap - rendered, 512));
             engine->render(channels, 2, count, stem);
             const size_t base = ring.size();
             ring.resize(base + size_t(count) * 2);
@@ -248,13 +272,13 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
                 }
             }
             rendered += count;
-            report(50 + int(int64_t(rendered) * 49 / tailCap));
+            report(50 + int(rendered * 49 / tailCap));
             if (quiet >= quietFrames) {
                 ended = true;
                 break;
             }
         }
-        int tailFrames;
+        std::int64_t tailFrames;
         bool longFade = false;
         if (ended) {
             tailFrames = lastAudible < 0 ? fade : lastAudible + 1 + fade;
@@ -266,15 +290,15 @@ bool Wave::write(const Project& p, const std::filesystem::path& file, const std:
             tailFrames = tailCap;
             longFade = true;
         }
-        const int fadeLength = longFade ? rate : fade;
-        const int fadeStart = longFade ? tailCap - rate : lastAudible + 1;
-        for (int start = 0; start < tailFrames; start += 512) {
-            const int count = std::min(tailFrames - start, 512);
+        const std::int64_t fadeLength = longFade ? rate : fade;
+        const std::int64_t fadeStart = longFade ? tailCap - rate : lastAudible + 1;
+        for (std::int64_t start = 0; start < tailFrames; start += 512) {
+            const int count = int(std::min<std::int64_t>(tailFrames - start, 512));
             index = 0;
             for (int i = 0; i < count; ++i) {
-                const int pos = start + i;
+                const std::int64_t pos = start + i;
                 const float gain = pos < fadeStart ? 1.f
-                                                   : float(int64_t(fadeStart + fadeLength - 1) - pos)
+                                                   : float(fadeStart + fadeLength - 1 - pos)
                                                          / float(fadeLength);
                 const float l = ring[size_t(pos) * 2];
                 const float r = ring[size_t(pos) * 2 + 1];

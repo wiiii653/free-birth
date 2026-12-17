@@ -38,6 +38,9 @@ Step randomStep(unsigned& state, bool drum, int index) {
     step.ratchets = range(state, 1, 4);
     step.lockA = next(state) % 3 == 0 ? range(state, -1, 100) : -1;
     step.lockB = next(state) % 3 == 0 ? range(state, -1, 100) : -1;
+    step.lockC = next(state) % 3 == 0 ? range(state, -1, 100) : -1;
+    step.lockD = drum || next(state) % 3 != 0 ? -1 : range(state, -1, 100);
+    step.lockE = drum || next(state) % 3 != 0 ? -1 : range(state, -1, 100);
     step.shift = next(state) % 4 == 0 ? range(state, -12, 12) : 0;
     step.protect = next(state) % 10 == 0 && index % 2 == 0;
     return step;
@@ -47,7 +50,8 @@ Step randomStep(unsigned& state, bool drum, int index) {
 int main() {
     constexpr int rate = 48000;
     constexpr auto duration = std::chrono::milliseconds(2500);
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.prepare(rate);
     for (auto& synth : engine.bass) {
         synth.mode.store(Poly::poly);
@@ -58,13 +62,15 @@ int main() {
             for (int i = 0; i < Clock::steps; ++i)
                 synth.lane(row).set(i, {36 + (i + row * 3) % 24, 90 + int((i * 7) % 35),
                                         60 + int((i * 11) % 35), i % 2 == 0 || row == 0,
-                                        i % 4 == 0, i % 7 == 0, 100, 1 + int((i + row) % 3)});
+                                        i % 4 == 0, i % 7 == 0, 100, 1 + int((i + row) % 3),
+                                        -1, -1, 0, false, 50, 50, 50});
     }
     for (auto& kit : engine.kits)
         for (int row = 0; row < kit.size(); ++row)
             for (int i = 0; i < Clock::steps; ++i)
                 kit.lanes[row].pattern.set(i, {36, 80 + int((i * 5) % 40), 60,
-                                              (i + row) % 3 == 0, row == 0 && i % 4 == 0, false});
+                                              (i + row) % 3 == 0, row == 0 && i % 4 == 0, false,
+                                              100, 1, -1, -1, 0, false, 50});
     for (int i = 0; i < fx::count; ++i)
         engine.effects.values[i].store(fx::ranges[i].high / (i % 3 == 0 ? 4 : 2));
     engine.effects.sound.apply({18, 72, 65, 12, 45, 35, -20, 4, 8, 180, 4, 55, 1});
@@ -75,6 +81,20 @@ int main() {
     engine.midiOut.route(midi::Output::all | midi::Output::clockBit, initial);
     engine.setTempo(240);
     engine.setGain(-22);
+    {
+        Song song;
+        song.enabled = true;
+        song.length = Song::capacity;
+        for (int scene = 0; scene < Song::capacity; ++scene) {
+            for (int part = 0; part < 4; ++part) {
+                const int value = (scene * 4 + part) % (Pattern::slots + 1);
+                song.scenes[scene].clips[part] = value == Pattern::slots ? Scene::rest : value;
+            }
+            song.scenes[scene].duration = scene % 9 + 1;
+            song.scenes[scene].carry = scene % 2 == 0;
+        }
+        engine.timeline.apply(song);
+    }
     engine.play();
 
     std::atomic<bool> audioDone{false};
@@ -232,6 +252,8 @@ int main() {
                 t.muted.store(int(next(rng) & 1u));
                 t.solo.store(next(rng) % 7 == 0 ? 1 : 0);
                 t.resolution.store(int(next(rng) % 4));
+                t.delaySend.store(int(next(rng) % 101));
+                t.reverbSend.store(int(next(rng) % 101));
                 if (iteration % 15 == 0) engine.bass[track % 2].toggle();
             }
             if (iteration % 5 == 0) engine.setTempo(60 + int(next(rng) % 241));
@@ -281,6 +303,21 @@ int main() {
                                            midi::Output::clockBit};
                 const unsigned selection = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
                 engine.midiOut.route(selection, setup);
+            }
+            if (iteration % 17 == 0) {
+                auto song = engine.timeline.read();
+                song.enabled = ((iteration / 17) % 2) == 0;
+                song.length = 1 + int(next(rng) % Song::capacity);
+                for (int scene = 0; scene < Song::capacity; ++scene) {
+                    song.scenes[scene].bars = 1 + scene % 3;
+                    song.scenes[scene].duration = scene % 2 ? 1 + int(next(rng) % 23) : 0;
+                    song.scenes[scene].carry = (next(rng) & 1u) != 0;
+                    for (int part = 0; part < 4; ++part) {
+                        const int value = int((iteration / 17 + scene * 4 + part) % (Pattern::slots + 1));
+                        song.scenes[scene].clips[part] = value == Pattern::slots ? Scene::rest : value;
+                    }
+                }
+                engine.timeline.apply(song);
             }
             if (iteration % 1009 == 0) {
                 engine.stop();

@@ -1,4 +1,5 @@
 #include "project/Project.h"
+#include <memory>
 #include "sequencer/Session.h"
 #include <doctest/doctest.h>
 #include <cmath>
@@ -131,7 +132,8 @@ TEST_CASE("pulse is DC corrected and sub adds the lower octave") {
 }
 
 TEST_CASE("voice and bus edits share history without touching patterns") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     SessionHistory history;
     history.reset(engine);
     auto original = Project::capture(engine);
