@@ -21,7 +21,7 @@ Output starts disconnected. Opening a project disconnects both devices and disar
 3. Choose **Output 1**, **Output 2** or **Both** for transport and clock. Click **Apply**. **Cancel** leaves the previous setup untouched. In Song, **Acid A / 1** means output 1. The number underneath is the MIDI channel. **Clk 1+2** sends clock to both devices when enabled. Leave it off for notes alone.
 4. To return to a single device, choose **Off** for output 2 and apply. This moves all enabled parts to output 1 and turns Clock off. **Scan** disconnects both immediately. Losing either connection closes the pair without redirecting the missing parts.
 
-Both outputs start with linked timing. A slow driver can delay either one. Changing channels, resetting or recalling a routing preset keeps each part on its chosen output. Device choices and the split are temporary. See [dual MIDI outputs](ADR/020-dual-output.md).
+Both outputs start with linked timing. Each output has its own worker, so a stalled device does not delay the other one. Changing channels, resetting or recalling a routing preset keeps each part on its chosen output. Device choices and the split are temporary. See [dual MIDI outputs](ADR/020-dual-output.md) and [per-output workers](ADR/031-midi-workers.md).
 
 ![Glass Harbor split between two virtual MIDI receivers](images/song.png)
 
@@ -43,7 +43,7 @@ Routing presets store the primary offset. Recall leaves an independent second of
 3. While stopped, click **Timing check** next to **Split MIDI**. Choose the input connected to output 1 under **Return 1**, then the other under **Return 2**. Check levels. **Play & measure** plays the current mix and sends enabled MIDI parts. It stops automatically after collecting 96 pulses per return. **Stop check** cancels early.
 4. A positive median means return 2 arrived later. For example, if it is consistently 5 ms late, try reducing output 2's offset by 5 ms in **Split MIDI**. Repeat the check. Offset changes are always manual. **Copy report** copies the measurements, tempo, offsets and audio settings without port names.
 
-The graph shows how each pulse pair differs from the median gap. **Jitter p95** is the deviation that covers 95% of the pairs. The result includes both return paths and driver scheduling. It cannot tell you when a synth produces audio. If the check reports an irregular clock, check for missing or doubled pulses and try a slower tempo. See [measurement details](ADR/022-midi-loopback.md).
+The graph shows how each pulse pair differs from the median gap. **Jitter p95** is the deviation that covers 95% of the pairs. The result includes both return paths and driver scheduling. Each output has its own worker, so the median measures the difference between the two paths and does not subtract worker polling or repair a stalled device. It cannot tell you when a synth produces audio. If the check reports an irregular clock, check for missing or doubled pulses and try a slower tempo. See [measurement details](ADR/022-midi-loopback.md).
 
 ![Timing check showing two virtual clock returns with a 65 ms offset](images/timing.png)
 

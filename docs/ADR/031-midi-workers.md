@@ -1,0 +1,31 @@
+# ADR 031 · One worker per MIDI output
+
+Accepted for 1.2. Replaces the shared-worker parts of [ADR 020](020-dual-output.md) and [ADR 021](021-independent-midi-timing.md).
+
+## Decision
+
+Give each of the two MIDI outputs its own single-producer, single-consumer ring and its own worker thread. The audio producer applies the immutable destination map when it writes an event: a note enters only its track's output queue, while Start, clock and Stop enter each selected output queue with that output's own deadline. Output 1's deadline still uses the route offset and the actual first-block lookahead. Output 2's deadline is computed at production time with the same effective-lead difference ADR 021 used, so each worker simply pops its own queue by deadline. Producer order is preserved in each queue. One output reads its queue without waiting for the other.
+
+A full queue sets only its own fault flag and advances only its own generation. That output stops and its worker flushes what it delivered; the other output keeps running. Its parts never move to the other device. Generation cancellation (Stop, Panic, route changes and direct sync changes) still advances both queues so both workers drop stale events and release only notes they sent, on the actual wire channel and through the device they used. Each worker rechecks its queue generation immediately after a driver send returns, including after a blocked send.
+
+The audio callback stays bounded: two atomic pointer loads, per-port ring loads and stores, and at most two queue writes for a clock event sent to both outputs. There is no lock, wait, allocation, logging or system call in the callback. A shared ring with two consumers was rejected because a blocked reader would eventually fill the shared space or force the other reader to wait, and because retiring an entry read by one port while the other might still copy it would race. One ring per port keeps every slot's single-writer/single-reader ownership intact.
+
+## Lifetime, bounded wait and abandonment
+
+`Ports` owns device selection, split and route changes on the message thread. `WorkerBank` owns the worker handles. Healthy close or restart signals the worker, wakes its poll sleep and joins it quickly; the healthy device handle is moved back to `Ports` and reused for a restarted worker, or closed on the message thread.
+
+A thread blocked inside a driver call cannot be joined or killed safely. Every stop therefore uses one deadline for all active workers: **500 ms in total**, not 500 ms per output (`WorkerBank::stopBound`). At the deadline the unfinished worker is abandoned. Its thread is detached only after ownership of everything it can still touch transfers to a self-contained shared state: the device handle, its queue reference, its immutable destination map and its sent-note ledger. The thread closure holds that state; it never refers to `Port`, `Ports`, `Output`, the engine, the UI or a newer worker's queue. When the driver call returns, the worker records what was sent, observes the stop flag, flushes its own ledger (Stop only if it received Start, and a release for each active note on the wire channel it sent), and destroys its state on the worker thread, which closes the device once. `Ports` renews that port's producer queue before any newer worker can use it, and the engine keeps old queue storage alive for the engine's lifetime so an in-flight audio callback cannot touch freed memory.
+
+An abandoned device identifier is held in a weak record. Opening the same device again is refused while that record is alive, with a message naming the output and device. Active plus abandoned workers are limited to four (`WorkerBank::maxWorkers`); once the limit is reached, new connections are refused with a clear message instead of accumulating blocked threads. Records disappear when the abandoned thread exits, freeing both the device and the budget. Loss of a device that has disappeared from the system still closes both outputs, as before.
+
+No static destructor can race with an abandoned worker. Its state is a heap `shared_ptr` held by the thread closure, not by a static object; the bank stores only a `weak_ptr`. On Linux and macOS, process exit terminates all threads (including one blocked in a driver call) and the kernel closes descriptors; detached thread stack unwinding and static destructors do not wait for it. On Windows, process termination likewise ends the other threads and closes their handles without running their thread-local C++ destructors. An abandoned worker still inside the process keeps its state and device until its call returns, then cleans up itself; process exit does not need to join it and cannot race with a static destructor.
+
+## UI and failure reporting
+
+`Ports` reports a stopped worker, a refused reopen or the abandoned-worker limit as an existing `TimelineView` error message, naming the output number and device name. A queue overflow is checked per output and reported in the same error style, including which output overflowed and its device name. The Song layout, split dialog and timing check layout are unchanged; no new dialog window is added. Healthy close remains immediate.
+
+The timing check (ADR 022) still uses the same clock, queue and delivery paths. Its median remains a measurement of the return-path difference; the old shared worker could delay both returns in one stalled call, which pairing rejected rather than compensated. With separate workers each return is scheduled independently, so the median does not subtract worker polling latency either.
+
+## Alternatives and limits
+
+One shared ring with two cursors and one worker was the ADR 020/021 design; it cannot isolate a blocked device or a full queue and can delay shutdown. One ring per port with one worker per port is the chosen design. Spawning a worker per event was rejected as unbounded overhead. Killing a blocked thread is not portable or safe. Keeping the device open forever and refusing to stop was rejected because opening a project or quitting would hang. Waiting indefinitely on the message thread was rejected for the same reason. The remaining limit is that an abandoned driver call holds its device handle until the driver returns; reopening that identifier is blocked and the number of such handles is capped.
