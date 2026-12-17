@@ -1,4 +1,5 @@
 #include "export/Wave.h"
+#include <memory>
 #include "midi/SequenceFile.h"
 #include "sequencer/Harmony.h"
 #include "sequencer/NoteBank.h"
@@ -27,7 +28,8 @@ void playChord(Engine& e) {
 }
 
 TEST_CASE("poly audition allocates distinct held voices, steals oldest and ignores stale releases") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.bass[1].toggle();
     e.prepare(48000);
     e.player.select(1);
@@ -65,7 +67,8 @@ TEST_CASE("poly audition allocates distinct held voices, steals oldest and ignor
 }
 
 TEST_CASE("recorded voices have independent gates, ties and history across mode switches") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.bass[0].toggle();
     e.prepare(8000);
     e.player.select(0);
@@ -141,7 +144,8 @@ TEST_CASE("harmonizing a phrase is one reversible edit with no partial collision
 }
 
 TEST_CASE("four independent voices render the sum of their isolated stems at every block size") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.bass[0].toggle();
     e.tracks[0].resolution.store(3);
     e.swing.store(64);
@@ -178,7 +182,8 @@ TEST_CASE("four independent voices render the sum of their isolated stems at eve
 }
 
 TEST_CASE("schema seven retains muted harmony, samples, hidden notes and a deterministic mix") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     Folder f;
     auto old = Project::capture(e);
     e.bass[0].toggle();
@@ -215,7 +220,8 @@ TEST_CASE("schema seven retains muted harmony, samples, hidden notes and a deter
 }
 
 TEST_CASE("MIDI export and import preserve four concurrent pitches and separate releases") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     Folder f;
     e.bass[0].toggle();
     for (int r = 0; r < 4; ++r) {
@@ -242,7 +248,8 @@ TEST_CASE("MIDI export and import preserve four concurrent pitches and separate 
 }
 
 TEST_CASE("poly MIDI folds overlapping unisons and reports a fifth simultaneous pitch") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     Folder f;
     e.bass[0].toggle();
     for (int r = 0; r < 4; ++r) {

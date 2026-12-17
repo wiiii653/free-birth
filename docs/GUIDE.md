@@ -88,7 +88,9 @@ Pattern Copy includes length and every active voice or drum row, including inact
 Select a note or drum step. The four controls below the editor belong to that step. A purple mark shows which steps have custom settings.
 
 - **Chance** makes a single decision for the entire group of hits. **Ratchet** fits one to four equally spaced hits inside the step.
-- **Cut lock** and **Res lock** set cutoff and resonance for one synth step. On drums, **Pitch lock** spans −12 to +12 semitones and **Decay lock** spans 20–200% of the original decay. The sliders show position within these ranges. Double-click to return to **Off**.
+- On synths, **Cut lock** and **Res lock** set cutoff and resonance for one step. **Decay lock** spans 20 ms to 1200 ms, **Env lock** sets filter env mod 0–100%, and **Acc lock** sets accent 0–100% on accented steps. On drums, **Pitch lock** spans −12 to +12 semitones, **Decay lock** spans 20–200% of the original decay, and **Level lock** sets 0–100% for that hit, including samples.
+- The two buttons in front of the lock sliders name the lock each slider edits. Click one to choose any lock for the current track type: Cut, Res, Decay, Env and Acc lock on synths, Pitch, Decay and Level lock on drums. Picking the other slider's lock swaps them. The synth and drum choices are remembered separately while the app runs and are not saved in the project. A lock set on the selected step but hidden from both sliders shows a lilac dot on the buttons and its value in the menu.
+- The sliders show position within the chosen ranges or **Off**. Double-click to return to **Off**. Titles and tooltips name the chosen lock, range and Off gesture. Locks hold for the step's ratchets and never change the manual knob or row level. The drum **Level lock** changes only local audio; external MIDI velocity and exported MIDI files do not carry locks.
 - Press **F** for **FX + Swing**. Swing at 50% is straight. Try 58% to delay alternate sixteenths. Change **Seed** to generate another sequence of probability decisions. Keep it unchanged to repeat the same performance from the start.
 
 ## Automate the mix

@@ -1,4 +1,5 @@
 #include "sequencer/Roll.h"
+#include <memory>
 #include "sequencer/Arrangement.h"
 #include "sequencer/PatternEditor.h"
 #include "sequencer/Session.h"
@@ -123,7 +124,8 @@ TEST_CASE("one phrase edit shares step history while leaving hidden steps and ot
 }
 
 TEST_CASE("scene insertion and reordering preserve captured transitions and history") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     SessionHistory history;
     history.reset(engine);
     Arrangement a{engine.timeline.read(),1};
@@ -269,7 +271,8 @@ TEST_CASE("a roll phrase and fractional scene survive save, reopen, WAV and MIDI
         ~Folder() { std::error_code ec; fs::remove_all(dir,ec); }
     } tmp;
     REQUIRE(fs::create_directory(tmp.dir));
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     Roll r;
     REQUIRE(r.draw(1,47));
     REQUIRE(r.resize(1,4,43));

@@ -1,5 +1,6 @@
 // Run without a device. Check 30 minutes of frame time for both clock sources.
 #include "audio/Engine.h"
+#include <memory>
 #include <iostream>
 #include <cmath>
 
@@ -7,7 +8,8 @@ using namespace fb;
 int main() {
     constexpr int rate = 48000, buffer = 128, frames = 1800 * rate, tempo = 137;
     for (bool external : {false, true}) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         e.prepare(rate);
         e.setTempo(tempo);
         e.swing.store(64);

@@ -9,7 +9,8 @@ using namespace fb;
 
 TEST_CASE("queued banks latch on the chosen boundary, coalesce and cancel") {
     for (int q : {1, 4, 16, 64}) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         e.prepare(8000);
         e.play();
         e.render(nullptr, 0, 57);
@@ -30,7 +31,8 @@ TEST_CASE("queued banks latch on the chosen boundary, coalesce and cancel") {
 }
 
 TEST_CASE("pattern launch quantization and lengths work above slot three") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.play();
     e.render(nullptr, 0, 57);
@@ -54,7 +56,8 @@ TEST_CASE("pattern launch quantization and lengths work above slot three") {
 }
 
 TEST_CASE("a recorded take stores pattern launches above slot three") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.selectSlot(0, 12);
     e.selectSlot(2, 15);
@@ -76,7 +79,8 @@ TEST_CASE("a recorded take stores pattern launches above slot three") {
 
 TEST_CASE("four resolutions retain phase at uneven block boundaries and independent loop lengths") {
     for (int rate : {44100, 48000, 96000}) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         e.prepare(rate);
         e.setTempo(197);
         for (int i = 0; i < 4; ++i) {
@@ -100,7 +104,8 @@ TEST_CASE("four resolutions retain phase at uneven block boundaries and independ
 TEST_CASE("signed offsets place drum hits at exact frames and clamp the first early hit") {
     for (int shift : {-12, 0, 12}) {
         for (int index : {0, 1}) {
-            Engine e;
+            auto eStorage = std::make_unique<Engine>();
+            Engine& e = *eStorage;
             e.prepare(48000);
             auto& kit = e.kits[0];
             Step hit{36, 90, 60, true};
@@ -117,7 +122,8 @@ TEST_CASE("signed offsets place drum hits at exact frames and clamp the first ea
 }
 
 TEST_CASE("a launch take replays every sample including carried triplets and seeded ratchets") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.tracks[1].resolution.store(2);
     e.tracks[1].setLength(11);
@@ -157,7 +163,8 @@ TEST_CASE("a launch take replays every sample including carried triplets and see
 }
 
 TEST_CASE("arming mid-play waits for a bar, stop cancels arming and full takes never overwrite") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.play();
     e.render(nullptr, 0, 321);
@@ -190,7 +197,8 @@ TEST_CASE("arming mid-play waits for a bar, stop cancels arming and full takes n
 }
 
 TEST_CASE("a shorter take after a full take never exposes older scenes") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     REQUIRE(e.record());
     for (int n = 0; n <= Song::capacity; ++n) {
@@ -237,7 +245,8 @@ TEST_CASE("mutation is repeatable and leaves protected steps and hidden pages in
 }
 
 TEST_CASE("hold gestures do not edit the project and stop clears all overrides") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     auto state = Project::capture(e);
     e.play();
@@ -251,7 +260,8 @@ TEST_CASE("hold gestures do not edit the project and stop clears all overrides")
 }
 
 TEST_CASE("all sixteen startup pads play and preserve the original A banks") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     const auto original = Project::capture(e);
     loadLaunchBanks(e);
     const auto banks = Project::capture(e);

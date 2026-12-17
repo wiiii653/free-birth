@@ -63,6 +63,8 @@ private:
     std::optional<Project> previousCopy;
     void setupStepTools();
     void syncStepTools();
+    void showLockMenu(int);
+    void selectLock(int, int);
     void showEffects(bool);
     void setupWorkspace();
     void paintWorkspace(juce::Graphics&);
@@ -152,6 +154,8 @@ private:
     juce::TextButton showRack{"FX + Swing"}, showSong{"Song"};
     std::unique_ptr<TimelineView> timelineView;
     std::array<juce::Slider, 4> tools;
+    std::array<juce::TextButton, 2> lockButtons;
+    std::array<int, 2> synthLockChoice{0, 1}, drumLockChoice{0, 1};
     std::unique_ptr<Performance> performance;
     juce::TextButton soundButton{"Sound"};
     std::unique_ptr<SoundView> sound;

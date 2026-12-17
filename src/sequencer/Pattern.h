@@ -12,8 +12,10 @@ struct Step {
     int probability = 100, ratchets = 1, lockA = -1, lockB = -1;
     int shift = 0; // signed percent of a local step
     bool protect = false;
+    int lockC = -1, lockD = -1, lockE = -1;
     bool customized() const noexcept {
-        return shift || protect || probability < 100 || ratchets > 1 || lockA >= 0 || lockB >= 0;
+        return shift || protect || probability < 100 || ratchets > 1 || lockA >= 0 || lockB >= 0
+            || lockC >= 0 || lockD >= 0 || lockE >= 0;
     }
     bool fires(int slice) const noexcept { return enabled && slice * ratchets % 12 == 0; }
     Step decide(unsigned seed, std::uint64_t edge, int track, int row) const noexcept {
@@ -72,11 +74,19 @@ public:
     void set(int i, Step s, int slot) noexcept {
         if (i < 0 || i >= capacity || slot < 0 || slot >= slots)
             return;
-        data[slot][i].store(pack(s), std::memory_order_relaxed);
+        const auto packed = pack(s);
+        lockData[slot][i].store(packed.locks, std::memory_order_release);
+        data[slot][i].store(packed.word, std::memory_order_release);
     }
 
     using Word = std::uint64_t;
-    static Word pack(Step s) noexcept {
+    using LockWord = std::uint32_t;
+    struct Packed {
+        Word word = 0;
+        LockWord locks = 0;
+        bool operator==(const Packed&) const = default;
+    };
+    static Word packWord(Step s) noexcept {
         return std::clamp(s.note, minNote, maxNote)
             | (std::clamp(s.velocity, 1, 127) << 8) | (std::clamp(s.gate, 1, 100) << 16)
             | (s.enabled << 24) | (s.accent << 25) | (s.slide << 26)
@@ -86,12 +96,20 @@ public:
             | (Word(std::clamp(s.lockB, -1, 100) + 1) << 43)
             | (Word(std::clamp(s.shift, -12, 12) + 12) << 50) | (Word(s.protect) << 55);
     }
+    static LockWord packLocks(Step s) noexcept {
+        return LockWord(std::clamp(s.lockC, -1, 100) + 1)
+            | (LockWord(std::clamp(s.lockD, -1, 100) + 1) << 7)
+            | (LockWord(std::clamp(s.lockE, -1, 100) + 1) << 14);
+    }
+    static Packed pack(Step s) noexcept { return {packWord(s), packLocks(s)}; }
 
     Step get(int i) const noexcept { return get(i, editing); }
     Step get(int i, int slot) const noexcept {
         if (i < 0 || i >= capacity || slot < 0 || slot >= slots)
             return {};
-        return unpack(data[slot][i].load(std::memory_order_relaxed));
+        const auto word = data[slot][i].load(std::memory_order_acquire);
+        const auto locks = lockData[slot][i].load(std::memory_order_acquire);
+        return unpack({word, locks});
     }
 
     static Step unpack(Word w) noexcept {
@@ -100,10 +118,19 @@ public:
                 int(w >> 27 & 127), int(w >> 34 & 3) + 1, int(w >> 36 & 127) - 1,
                 int(w >> 43 & 127) - 1, int(w >> 50 & 31) - 12, bool(w >> 55 & 1)};
     }
+    static Step unpack(Packed p) noexcept {
+        auto s = unpack(p.word);
+        s.lockC = int(p.locks & 127) - 1;
+        s.lockD = int(p.locks >> 7 & 127) - 1;
+        s.lockE = int(p.locks >> 14 & 127) - 1;
+        return s;
+    }
 
 private:
     Steps initial{};
-    static_assert(std::atomic<Word>::is_always_lock_free && sizeof(unsigned) == 4);
+    static_assert(std::atomic<Word>::is_always_lock_free
+                  && std::atomic<LockWord>::is_always_lock_free && sizeof(unsigned) == 4);
     std::array<std::array<std::atomic<Word>, capacity>, slots> data{};
+    std::array<std::array<std::atomic<LockWord>, capacity>, slots> lockData{};
 };
 }

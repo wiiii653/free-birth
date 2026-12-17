@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include <memory>
 #include "midi/Split.h"
 #include <doctest/doctest.h>
 #include <vector>
@@ -24,7 +25,8 @@ void emptyAcid(Engine& e) {
 
 TEST_CASE("MIDI out stays opt-in, follows straight clock at uneven block sizes and ignores swing") {
     for (int rate : {44100,48000,96000}) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         e.prepare(rate);
         e.setTempo(137);
         e.swing.store(68);
@@ -58,7 +60,8 @@ TEST_CASE("MIDI out stays opt-in, follows straight clock at uneven block sizes a
 }
 
 TEST_CASE("MIDI out preserves tied pitches, independent gates, shifts, chance and ratchets") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.midiOut.route(1,{});
     emptyAcid(e);
@@ -86,7 +89,8 @@ TEST_CASE("MIDI out preserves tied pitches, independent gates, shifts, chance an
 }
 
 TEST_CASE("MIDI out balances unisons, drops disabled voices and restores a route after stop") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     emptyAcid(e);
     e.bass[1].toggle();
     e.prepare(48000);
@@ -113,7 +117,8 @@ TEST_CASE("MIDI out balances unisons, drops disabled voices and restores a route
 }
 
 TEST_CASE("MIDI out silences notes on mute and solo and cancels future sends without another callback") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.midiOut.route(3|Out::clockBit,{});
     emptyAcid(e);
@@ -142,7 +147,8 @@ TEST_CASE("MIDI out silences notes on mute and solo and cancels future sends wit
 }
 
 TEST_CASE("MIDI out uses drum channels, closed hat priority, choke and a finite drum gate") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.midiOut.route(12,{});
     for (auto& kit : e.kits)
@@ -173,7 +179,8 @@ TEST_CASE("MIDI out uses drum channels, closed hat priority, choke and a finite 
 }
 
 TEST_CASE("MIDI out skips count-in, external clock, audition and stem rendering") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.midiOut.route(31,{});
     Receiver r;
@@ -228,7 +235,8 @@ TEST_CASE("MIDI out overflow flushes delivered notes and rejects stale events af
 }
 
 TEST_CASE("MIDI out stops on direct sync changes and cancellation during device send") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.midiOut.route(1|Out::clockBit,{});
     e.play();
@@ -263,7 +271,8 @@ TEST_CASE("MIDI out rejects invalid pitches and releases a zero velocity step") 
 }
 
 TEST_CASE("MIDI out absorbs uneven callback arrival and reanchors after a stall") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.midiOut.route(Out::clockBit,{});
     e.play();
@@ -435,7 +444,8 @@ TEST_CASE("Delayed messages cannot leak into a restarted session after Panic or 
 }
 
 TEST_CASE("Engine restart uses the new MIDI map and releases the previous destination") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     Receiver r;
     e.prepare(48000);
     midi::Routing setup;
