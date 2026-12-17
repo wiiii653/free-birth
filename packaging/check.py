@@ -131,7 +131,8 @@ def check(path):
             "Incorrect build metadata")
     require(manifest["files"] == {k: digest(v) for k, v in files.items()}, "Archive checksum mismatch")
     require(commit.encode() in files["BUILD.txt"], "Missing build revision")
-    for doc in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "packaging/FreeBirth.svg"):
+    for doc in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "docs/GUIDE.md", "docs/MIDI.md",
+                "packaging/FreeBirth.svg"):
         require(files[Path(doc).name].replace(b"\r\n", b"\n") == (ROOT / doc).read_bytes().replace(b"\r\n", b"\n"),
                 "Missing or stale " + doc)
     for doc, sha in LICENSES.items():

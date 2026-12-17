@@ -58,16 +58,16 @@ void Panel::setupWorkspace() {
     depth.addItem("16-bit dithered", 17);
     depth.setSelectedId(24, dontSendNotification);
     depth.setTooltip("Export resolution. 16-bit dithered adds TPDF dither.");
-    combo(bars, {967, 111, 92, 28}, "Duration in 4/4 bars");
+    combo(bars, {967, 111, 110, 28}, "Duration in 4/4 bars");
     for (int n : {1, 2, 4, 8, 16, 32, 64, 128}) bars.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
     bars.setSelectedId(4, dontSendNotification);
-    addButton(tail, {1063, 111, 46, 28}, mint);
+    addButton(tail, {1081, 111, 44, 28}, mint);
     tail.setButtonText("Tail");
     tail.setClickingTogglesState(true);
     tail.setName("Export tail");
     tail.setTitle("Export ringing effect tail");
     tail.setTooltip("Keep delay, reverb and release tails, up to 30 seconds.");
-    addButton(bounce, {1113, 109, 115, 32}, mint);
+    addButton(bounce, {1129, 109, 99, 32}, mint);
     bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
     bounce.setTooltip("Render from step one with the current mix, including mutes and solos.");
     bounce.onClick = [this] {
