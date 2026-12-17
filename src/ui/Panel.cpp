@@ -54,7 +54,7 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     }
     if (b.getName() == "Lock selector") {
         g.setColour(b.isEnabled() ? bright : dim);
-        g.setFont(FontOptions(11.f, Font::bold));
+        g.setFont(FontOptions(12.f, Font::bold));
         g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
         if (bool(b.getProperties()["hiddenLock"])) {
             g.setColour(lilac);

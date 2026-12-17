@@ -138,7 +138,8 @@ void Panel::syncStepTools() {
         button.setButtonText(info.name);
         button.setTitle(String(k == 0 ? "First lock: " : "Second lock: ") + info.name);
         button.setTooltip(String(k == 0 ? "First lock: " : "Second lock: ") + info.name
-                          + ". Click to choose another lock. " + info.range);
+                          + ". Click to choose another lock. " + info.range
+                          + (hidden ? " The dot means this step has a lock that neither slider shows." : ""));
         button.getProperties().set("hiddenLock", hidden);
         button.repaint();
     }
