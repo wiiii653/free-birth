@@ -3,6 +3,7 @@
 #include "instruments/drums/Drums.h"
 #include <atomic>
 #include "effects/Rack.h"
+#include "effects/Sends.h"
 #include "sequencer/Live.h"
 #include "midi/Input.h"
 #include "midi/Output.h"
@@ -65,7 +66,7 @@ public:
         Track() { for (auto& n : lengths) n.store(Clock::steps); }
         void setLength(int n) noexcept { lengths[selected()].store(std::clamp(n, 1, Pattern::capacity)); }
         std::array<std::atomic<int>, Pattern::slots> lengths{};
-        std::atomic<int> gain{0}, pan{0}, solo{0};
+        std::atomic<int> gain{0}, pan{0}, solo{0}, delaySend{0}, reverbSend{0};
         std::atomic<float> peak{0};
         int selected() const noexcept { return slot.load() & slotMask; }
         int steps() const noexcept { return lengths[selected()].load(); }
@@ -120,13 +121,14 @@ private:
     unsigned dispatch(size_t track, Groove::Time now) noexcept;
     std::array<acid::Patch, 2> manual{};
     fx::Rack rack;
+    fx::Sends sends;
     std::uint64_t edge = 0, origin = 0;
     void updatePatch(size_t index, int row) noexcept;
     std::array<int, 4> cursor{}, playingSlot{};
     using Stereo = std::array<float, 2>;
     std::array<Stereo, 4> gains{};
     void resetTracks() noexcept;
-    void advanceTracks() noexcept;
+    void advanceTracks(int stem) noexcept;
     std::atomic<int> testTone{0};
     int rate = 48000;
     float blend = 0;

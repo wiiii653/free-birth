@@ -252,6 +252,8 @@ int main() {
                 t.muted.store(int(next(rng) & 1u));
                 t.solo.store(next(rng) % 7 == 0 ? 1 : 0);
                 t.resolution.store(int(next(rng) % 4));
+                t.delaySend.store(int(next(rng) % 101));
+                t.reverbSend.store(int(next(rng) % 101));
                 if (iteration % 15 == 0) engine.bass[track % 2].toggle();
             }
             if (iteration % 5 == 0) engine.setTempo(60 + int(next(rng) % 241));

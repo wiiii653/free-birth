@@ -1259,3 +1259,134 @@ TEST_CASE("invalid UTF-8 sample names fail before replacing a project file") {
         CHECK(bytes(file) == "existing project");
     }
 }
+
+TEST_CASE("schema 8 round trips track sends and rejects malformed values") {
+    Folder folder;
+    auto file = folder.dir / "sends.fbproj";
+    auto p = defaultProject();
+    p.tracks[0].delaySend = 25;
+    p.tracks[1].reverbSend = 40;
+    p.tracks[2].delaySend = 100;
+    p.tracks[3].reverbSend = 1;
+    p.save(file);
+    const auto text = bytes(file);
+    REQUIRE(schemaVersion(text) == 8);
+    const auto doc = nlohmann::json::parse(text);
+    const int expectedDelay[]{25, 0, 100, 0};
+    const int expectedReverb[]{0, 40, 0, 1};
+    for (int t = 0; t < 4; ++t) {
+        const auto& track = doc.at("mixer").at("tracks")[t];
+        REQUIRE(track.contains("delaySend"));
+        REQUIRE(track.contains("reverbSend"));
+        CHECK(track.at("delaySend") == expectedDelay[t]);
+        CHECK(track.at("reverbSend") == expectedReverb[t]);
+    }
+    const auto loaded = Project::load(file);
+    CHECK(loaded == p);
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
+    loaded.apply(engine);
+    CHECK(engine.tracks[2].delaySend.load() == 100);
+    CHECK(engine.tracks[3].reverbSend.load() == 1);
+    CHECK(Project::capture(engine) == p);
+
+    auto reject = [&](const nlohmann::json& bad) {
+        std::ofstream(file, std::ios::binary) << bad.dump();
+        CHECK_THROWS(Project::load(file));
+    };
+    for (const char* key : {"delaySend", "reverbSend"}) {
+        for (const auto& value : {nlohmann::json(-1), nlohmann::json(101), nlohmann::json("50"),
+                                  nlohmann::json(true), nlohmann::json(nullptr), nlohmann::json(25.5)}) {
+            auto bad = doc;
+            bad["mixer"]["tracks"][0][key] = value;
+            reject(bad);
+        }
+    }
+    auto missing = doc;
+    missing["mixer"]["tracks"][0].erase("delaySend");
+    missing["mixer"]["tracks"][1].erase("reverbSend");
+    std::ofstream(file, std::ios::binary) << missing.dump();
+    const auto missingLoaded = Project::load(file);
+    CHECK(missingLoaded.tracks[0].delaySend == 0);
+    CHECK(missingLoaded.tracks[0].reverbSend == 0);
+    CHECK(missingLoaded.tracks[1].reverbSend == 0);
+    CHECK(missingLoaded.tracks[2].delaySend == 100);
+
+    auto invalid = p;
+    invalid.tracks[0].delaySend = -1;
+    CHECK_THROWS(invalid.save(file));
+    invalid.tracks[0].delaySend = 101;
+    CHECK_THROWS(invalid.save(file));
+    invalid = p;
+    invalid.tracks[0].reverbSend = -1;
+    CHECK_THROWS(invalid.save(file));
+    invalid.tracks[0].reverbSend = 101;
+    CHECK_THROWS(invalid.save(file));
+}
+
+TEST_CASE("sends select schema 8 and return to lower schemas byte-identically at zero") {
+    Folder folder;
+    auto file = folder.dir / "send-schema.fbproj";
+    auto base = defaultProject();
+    base.save(file);
+    const auto clean5 = bytes(file);
+    REQUIRE(schemaVersion(clean5) == 5);
+    auto wet = base;
+    wet.tracks[3].reverbSend = 1;
+    wet.save(file);
+    const auto wetText = bytes(file);
+    CHECK(schemaVersion(wetText) == 8);
+    CHECK(wetText.find("delaySend") != std::string::npos);
+    CHECK(wetText.find("reverbSend") != std::string::npos);
+    wet.tracks[3].reverbSend = 0;
+    wet.save(file);
+    CHECK(bytes(file) == clean5);
+
+    auto base8 = base;
+    base8.tracks[0].selected = 4;
+    base8.save(file);
+    const auto clean8 = bytes(file);
+    REQUIRE(schemaVersion(clean8) == 8);
+    CHECK(clean8.find("delaySend") == std::string::npos);
+    CHECK(clean8.find("reverbSend") == std::string::npos);
+    auto wet8 = base8;
+    wet8.tracks[1].delaySend = 50;
+    wet8.tracks[1].reverbSend = 60;
+    wet8.save(file);
+    CHECK(schemaVersion(bytes(file)) == 8);
+    CHECK(nlohmann::json::parse(bytes(file)).at("mixer").at("tracks")[1].at("delaySend") == 50);
+    CHECK(nlohmann::json::parse(bytes(file)).at("mixer").at("tracks")[0].at("delaySend") == 0);
+    wet8.tracks[1].delaySend = 0;
+    wet8.tracks[1].reverbSend = 0;
+    wet8.save(file);
+    CHECK(bytes(file) == clean8);
+
+    for (int schema : {5, 6, 7}) {
+        auto legacy = defaultProject();
+        if (schema == 6) assignSample(legacy);
+        if (schema == 7) expandSynth(legacy, 0, Poly::solo);
+        auto withSend = legacy;
+        withSend.tracks[2].delaySend = 30;
+        withSend.save(file);
+        CHECK(schemaVersion(bytes(file)) == 8);
+        withSend.tracks[2].delaySend = 0;
+        auto clean = legacy;
+        clean.save(file);
+        const auto lower = bytes(file);
+        CHECK(schemaVersion(lower) == schema);
+        CHECK(lower.find("delaySend") == std::string::npos);
+        CHECK(lower.find("reverbSend") == std::string::npos);
+        withSend.save(file);
+        CHECK(bytes(file) == lower);
+        auto doc = nlohmann::json::parse(lower);
+        for (auto& track : doc["mixer"]["tracks"]) {
+            track["delaySend"] = 44;
+            track["reverbSend"] = 55;
+        }
+        std::ofstream(file, std::ios::binary) << doc.dump();
+        const auto ignored = Project::load(file);
+        CHECK(ignored == legacy);
+        CHECK(ignored.tracks[0].delaySend == 0);
+        CHECK(ignored.tracks[0].reverbSend == 0);
+    }
+}
