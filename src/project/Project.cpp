@@ -1,5 +1,7 @@
 #include "Project.h"
 #include "AtomicFile.h"
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <set>
 #include <nlohmann/json.hpp>
@@ -7,6 +9,15 @@
 namespace fb {
 namespace {
 using Json = nlohmann::json;
+constexpr const char* recoveryNames[]{"Recovery.fbproj", "Recovery.fbproj.bak",
+                                      "Recovery.rbnext", "Recovery.rbnext.bak"};
+
+bool hasExtension(const std::filesystem::path& file, const char* wanted) {
+    auto extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return char(std::tolower(c)); });
+    return extension == wanted;
+}
 constexpr int laneCounts[] = {1, 1, drums::Machine::laneCount(drums::Kit::round),
                               drums::Machine::laneCount(drums::Kit::punch)};
 
@@ -431,6 +442,42 @@ void Project::save(const std::filesystem::path& file) const {
     saveDocument(document, file);
 }
 
+std::filesystem::path projectSavePath(const std::filesystem::path& current) {
+    if (!hasExtension(current, ".rbnext")) return current;
+    auto target = current;
+    target.replace_extension(".fbproj");
+    std::error_code error;
+    if (std::filesystem::exists(std::filesystem::symlink_status(target, error)))
+        throw std::runtime_error("A .fbproj file already exists beside this legacy project. Use Save as to choose another name.");
+    return target;
+}
+
+std::vector<std::filesystem::path> recoveryCandidates(const std::filesystem::path& directory) {
+    std::vector<std::filesystem::path> result;
+    for (const auto* name : recoveryNames) {
+        auto file = directory / name;
+        std::error_code error;
+        if (std::filesystem::exists(std::filesystem::symlink_status(file, error))) result.push_back(std::move(file));
+    }
+    return result;
+}
+
+std::optional<Project> loadRecovery(const std::filesystem::path& directory) {
+    for (const auto& file : recoveryCandidates(directory)) {
+        try {
+            return Project::load(file);
+        } catch (const std::exception&) {}
+    }
+    return std::nullopt;
+}
+
+void clearRecovery(const std::filesystem::path& directory) {
+    for (const auto* name : recoveryNames) {
+        std::error_code error;
+        std::filesystem::remove(directory / name, error);
+    }
+}
+
 DrumPreset DrumPreset::capture(const drums::Machine& kit) {
     DrumPreset preset;
     preset.samples = kit.custom();
@@ -447,7 +494,7 @@ void DrumPreset::apply(drums::Machine& kit) const {
 static DrumPreset readPreset(const Json& doc, int rows) {
     check((rows == 11 || rows == 13) && number(doc.at("freeBirthKit"), 1, 1) == 1, "Invalid kit version.");
     const auto& tones = doc.at("tones");
-    check(tones.is_array() && tones.size() == size_t(rows), "Kit layout differs. Select the matching 808 or 909 track.");
+    check(tones.is_array() && tones.size() == size_t(rows), "Kit layout differs. Select the matching Drum 08 or Drum 09 track.");
     DrumPreset preset;
     for (const auto& t : tones) {
         arraySize(t, 5);

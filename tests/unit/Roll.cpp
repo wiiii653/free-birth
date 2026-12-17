@@ -202,8 +202,8 @@ TEST_CASE("a roll phrase and fractional scene survive save, reopen, WAV and MIDI
     REQUIRE(a.duration(13));
     e.timeline.apply(a.song);
     auto p = Project::capture(e);
-    p.save(tmp.dir/"roll.rbnext");
-    const auto loaded = Project::load(tmp.dir/"roll.rbnext");
+    p.save(tmp.dir/"roll.fbproj");
+    const auto loaded = Project::load(tmp.dir/"roll.fbproj");
     REQUIRE(loaded == p);
     const Wave render{48000,24,1};
     REQUIRE(render.render(p,tmp.dir/"a.wav"));

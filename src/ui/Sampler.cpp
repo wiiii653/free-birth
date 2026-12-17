@@ -530,7 +530,7 @@ void Sampler::paint(Graphics& g) {
     g.drawText("SAMPLER", 16, 13, 135, 32, Justification::centredLeft);
     g.setFont(FontOptions(15.f, Font::bold));
     g.setColour(dim);
-    g.drawText(kit ? "KIT 909" : "KIT 808", 141, 13, 103, 32, Justification::centredRight);
+    g.drawText(kit ? "DRUM 09" : "DRUM 08", 141, 13, 103, 32, Justification::centredRight);
     const auto& s = current();
     g.setColour(s.missing() ? red : bright);
     g.drawText(s.missing() ? "Missing  /  " + title(s) : s.assigned() ? title(s) :

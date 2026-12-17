@@ -8,7 +8,7 @@ namespace {
 const Colour mint{0xff63ebc1}, amber{0xffffb24f}, dim{0xffa9b1bd}, bright{0xfff0f3f5},
              violet{0xffb7a4ff}, ink{0xff101316}, rim{0xff373b42}, surface{0xff202328};
 int xOf(int i) { return 101 + i * 49 + (i / 4) * 6; }
-const char* tracks[]{"Acid A", "Acid B", "Kit 808", "Kit 909"};
+const char* tracks[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
 }
 
 TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.engine) {
@@ -147,7 +147,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     outScan.setName("Scan for MIDI outputs");
     refreshPorts.setName("Scan for MIDI inputs");
     outScan.onClick = [this] { scanOutputs(); };
-    const char* names[]{"Acid A","Acid B","808","909"};
+    const char* names[]{"Acid A","Acid B","D08","D09"};
     for (int i = 0; i < 4; ++i) {
         auto& b = routes[i];
         b.setButtonText(names[i]);
@@ -376,7 +376,7 @@ void TimelineView::showRouting() {
 
 void TimelineView::showSplitLabels() {
     splitButton.setToggleState(output.dual(),dontSendNotification);
-    const char* names[]{"Acid A","Acid B","808","909"};
+    const char* names[]{"Acid A","Acid B","D08","D09"};
     for (int i = 0; i < 4; ++i) {
         const auto target = (output.split().second & (1u<<i)) ? "2" : "1";
         routes[i].setButtonText(String(names[i]) + (output.dual() ? String(" / ")+target : String{}));

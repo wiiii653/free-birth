@@ -1,10 +1,12 @@
 #include "export/Wave.h"
+#include "midi/SequenceFile.h"
 #include "project/AtomicFile.h"
 #include "sequencer/PatternEditor.h"
 #include <doctest/doctest.h>
 #include <bit>
 #include <fstream>
 #include <random>
+#include <set>
 
 using namespace fb;
 namespace fs = std::filesystem;
@@ -30,7 +32,7 @@ uint32_t little(const std::string& data, size_t offset, int width = 4) {
 
 TEST_CASE("create, save, close, reopen, play and export the same stereo mix") {
     Folder folder;
-    auto file = folder.dir / "new beat.rbnext";
+    auto file = folder.dir / "new beat.fbproj";
     Project saved;
     {
         Engine e;
@@ -130,7 +132,7 @@ TEST_CASE("all WAV rates and resolutions have exact frame count, stereo layout a
 
 TEST_CASE("invalid data is rejected before the session changes") {
     Folder folder;
-    auto file = folder.dir / "input.rbnext";
+    auto file = folder.dir / "input.fbproj";
     Engine e;
     auto state = Project::capture(e);
     state.save(file);
@@ -184,8 +186,8 @@ TEST_CASE("invalid data is rejected before the session changes") {
 
 TEST_CASE("backup and abandoned writes preserve the last committed version") {
     Folder folder;
-    auto file = folder.dir / "beat.rbnext";
-    auto backup = folder.dir / "beat.rbnext.bak";
+    auto file = folder.dir / "beat.fbproj";
+    auto backup = folder.dir / "beat.fbproj.bak";
     Engine e;
     auto first = Project::capture(e);
     first.save(file);
@@ -215,6 +217,104 @@ TEST_CASE("backup and abandoned writes preserve the last committed version") {
     CHECK_THROWS(first.save(file));
     CHECK(Project::load(file) == next);
     CHECK(std::distance(fs::directory_iterator(folder.dir), fs::directory_iterator{}) == 2);
+}
+
+TEST_CASE("legacy .rbnext and .rbnext.bak projects load without changing their bytes") {
+    Folder folder;
+    Engine engine;
+    auto state = Project::capture(engine);
+    state.tempo = 137;
+    auto current = folder.dir / "current.fbproj";
+    state.save(current);
+    const auto original = bytes(current);
+    auto legacy = folder.dir / "old song.rbnext";
+    auto backup = folder.dir / "old song.rbnext.bak";
+    std::ofstream(legacy, std::ios::binary) << original;
+    std::ofstream(backup, std::ios::binary) << original;
+    CHECK(Project::load(legacy) == state);
+    CHECK(Project::load(backup) == state);
+    CHECK(bytes(legacy) == original);
+    CHECK(bytes(backup) == original);
+}
+
+TEST_CASE("plain save on a legacy .rbnext targets its sibling .fbproj and refuses an existing one") {
+    Folder folder;
+    Engine engine;
+    auto state = Project::capture(engine);
+    auto legacy = folder.dir / "old song.rbnext";
+    state.save(legacy);
+    const auto legacyBytes = bytes(legacy);
+    const auto target = projectSavePath(legacy);
+    CHECK(target == folder.dir / "old song.fbproj");
+    CHECK_FALSE(fs::exists(target));
+    CHECK(projectSavePath(target) == target);
+    auto updated = state;
+    updated.tempo = 111;
+    updated.save(target);
+    CHECK(Project::load(target) == updated);
+    CHECK(bytes(legacy) == legacyBytes);
+    Folder conflict;
+    auto old = conflict.dir / "same.rbnext";
+    state.save(old);
+    auto existing = conflict.dir / "same.fbproj";
+    auto other = state;
+    other.tempo = 99;
+    other.save(existing);
+    const auto oldBytes = bytes(old);
+    const auto existingBytes = bytes(existing);
+    bool refused = false;
+    try {
+        (void)projectSavePath(old);
+    } catch (const std::runtime_error& e) {
+        refused = true;
+        CHECK(std::string(e.what()).find("Save as") != std::string::npos);
+    }
+    CHECK(refused);
+    CHECK(bytes(old) == oldBytes);
+    CHECK(bytes(existing) == existingBytes);
+}
+
+TEST_CASE("recovery checkpoints prefer .fbproj and fall back to legacy .rbnext files") {
+    Folder folder;
+    Engine engine;
+    auto older = Project::capture(engine);
+    older.tempo = 101;
+    auto olderBackup = older;
+    olderBackup.tempo = 102;
+    auto newer = older;
+    newer.tempo = 103;
+    auto legacy = folder.dir / "Recovery.rbnext";
+    auto legacyBackup = folder.dir / "Recovery.rbnext.bak";
+    auto current = folder.dir / "Recovery.fbproj";
+    auto currentBackup = folder.dir / "Recovery.fbproj.bak";
+    older.save(legacy);
+    olderBackup.save(legacyBackup);
+    CHECK(loadRecovery(folder.dir) == older);
+    newer.save(current);
+    CHECK(loadRecovery(folder.dir) == newer);
+    newer.save(currentBackup);
+    std::ofstream(current, std::ios::binary) << "corrupt";
+    CHECK(loadRecovery(folder.dir) == newer);
+    CHECK(recoveryCandidates(folder.dir) ==
+          std::vector<fs::path>{current, currentBackup, legacy, legacyBackup});
+    std::ofstream(currentBackup, std::ios::binary) << "corrupt";
+    CHECK(loadRecovery(folder.dir) == older);
+    clearRecovery(folder.dir);
+    CHECK(recoveryCandidates(folder.dir).empty());
+    Folder empty;
+    CHECK_FALSE(loadRecovery(empty.dir));
+}
+
+TEST_CASE("MIDI track names use Drum 08 and Drum 09") {
+    Folder folder;
+    Engine engine;
+    const auto file = folder.dir / "names.mid";
+    midi::exportSequence(file, Project::capture(engine), 1);
+    const auto data = bytes(file);
+    for (const auto* name : {"Acid A", "Acid B", "Drum 08", "Drum 09"}) {
+        const std::string marker = std::string("\0\xff\x03", 3) + char(std::string(name).size()) + name;
+        CHECK(data.find(marker) != std::string::npos);
+    }
 }
 
 TEST_CASE("slot switches latch at the next edge and preserve independent lengths and histories") {
@@ -290,7 +390,7 @@ TEST_CASE("mute wins over solo, hard pan settles, and a mono device folds down b
 
 TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
     Folder folder;
-    auto file = folder.dir / "legacy.rbnext";
+    auto file = folder.dir / "legacy.fbproj";
     Engine engine;
     auto state = Project::capture(engine);
     state.save(file);
@@ -316,7 +416,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
     CHECK(loaded == state);
     loaded.save(file);
     CHECK(Project::load(file) == state);
-    CHECK(bytes(folder.dir / "legacy.rbnext.bak") == text);
+    CHECK(bytes(folder.dir / "legacy.fbproj.bak") == text);
 }
 
 TEST_CASE("project automation and fixed seeds yield repeatable wet WAVs after reopen") {
@@ -337,7 +437,7 @@ TEST_CASE("project automation and fixed seeds yield repeatable wet WAVs after re
     state.effects.values[fx::reverb] = 33;
     state.effects.lanes[fx::mid][5] = -9;
     state.effects.lanes[fx::drive][7] = 98;
-    const auto file = folder.dir / "wet.rbnext";
+    const auto file = folder.dir / "wet.fbproj";
     state.save(file);
     const auto loaded = Project::load(file);
     REQUIRE(loaded == state);
@@ -370,7 +470,7 @@ TEST_CASE("song and mappings round trip and four headroom-preserving stems are c
     p.tracks[0].pan = -100;
     p.tracks[3].mute = true;
     p.effects.values[fx::drive] = 100;
-    const auto file = folder.dir / "song.rbnext";
+    const auto file = folder.dir / "song.fbproj";
     p.save(file);
     const auto loaded = Project::load(file);
     REQUIRE(loaded == p);
@@ -390,6 +490,7 @@ TEST_CASE("song and mappings round trip and four headroom-preserving stems are c
     REQUIRE(render.render(loaded, master));
     CHECK(fs::file_size(master) == 44 + 88200 * 4);
     int count = 0;
+    std::set<std::string> stemNames;
     for (const auto& entry : fs::directory_iterator(stems)) {
         const auto data = bytes(entry.path());
         REQUIRE(data.size() == 58 + 88200 * 8);
@@ -398,17 +499,19 @@ TEST_CASE("song and mappings round trip and four headroom-preserving stems are c
         for (auto offset : {size_t(58), size_t(62), data.size() - 8, data.size() - 4})
             CHECK(std::bit_cast<float>(little(data, offset)) == 0.f);
         const auto name = entry.path().filename().string();
+        stemNames.insert(name);
         float left = 0, right = 0;
         for (size_t i = 58; i < data.size(); i += 8) {
             left = std::max(left, std::abs(std::bit_cast<float>(little(data, i))));
             right = std::max(right, std::abs(std::bit_cast<float>(little(data, i + 4))));
         }
-        if (name == "04-Kit-909.wav") CHECK(left + right == 0);
+        if (name == "04-Drum-09.wav") CHECK(left + right == 0);
         else CHECK(left > 0);
         if (name == "01-Acid-A.wav") CHECK(right == 0);
         ++count;
     }
     CHECK(count == 4);
+    CHECK(stemNames == std::set<std::string>{"01-Acid-A.wav", "02-Acid-B.wav", "03-Drum-08.wav", "04-Drum-09.wav"});
     p.master = -55;
     p.effects.values[fx::drive] = 0;
     p.mute = true;
@@ -418,7 +521,7 @@ TEST_CASE("song and mappings round trip and four headroom-preserving stems are c
 
 TEST_CASE("schema 2 migrates with no song or mapped MIDI controls") {
     Folder folder;
-    auto file = folder.dir / "m4.rbnext";
+    auto file = folder.dir / "m4.fbproj";
     Engine engine;
     auto state = Project::capture(engine);
     state.save(file);
@@ -458,7 +561,7 @@ TEST_CASE("recorded scenes preserve nudges, protection and partial swung bars th
     e.timeline.apply(e.take.read());
     const auto state = Project::capture(e);
     REQUIRE(state.song.steps() == 5);
-    const auto file = folder.dir / "take.rbnext";
+    const auto file = folder.dir / "take.fbproj";
     state.save(file);
     const auto loaded = Project::load(file);
     CHECK(loaded == state);
@@ -474,7 +577,7 @@ TEST_CASE("recorded scenes preserve nudges, protection and partial swung bars th
 
 TEST_CASE("schema 4 opens dry and schema 5 retains layers on stems but master effects only on the mix") {
     Folder folder;
-    auto file = folder.dir / "sound.rbnext";
+    auto file = folder.dir / "sound.fbproj";
     Engine engine;
     auto state = Project::capture(engine);
     state.save(file);

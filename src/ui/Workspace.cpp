@@ -13,6 +13,13 @@ std::filesystem::path pathOf(const File& file) {
     return file.getFullPathName().toStdString();
 #endif
 }
+File fileOf(const std::filesystem::path& path) {
+#ifdef _WIN32
+    return File(String(path.c_str()));
+#else
+    return File(String::fromUTF8(path.c_str()));
+#endif
+}
 }
 
 void Panel::setupWorkspace() {
@@ -192,9 +199,9 @@ void Panel::pasteBank(bool duplicate) {
 }
 
 void Panel::paintWorkspace(Graphics& g) {
-    auto label = [&](const String& s, int x, int y, int w, Colour colour) {
+    auto label = [&](const String& s, int x, int y, int w, Colour colour, float size = 15.f) {
         g.setColour(colour);
-        g.setFont(FontOptions(15.f, Font::bold));
+        g.setFont(FontOptions(size, Font::bold));
         g.drawText(s, x, y, w, 26, Justification::centredLeft);
     };
     for (auto rect : {Rectangle<float>{952, 14, 288, 134}, {952, 160, 288, 182}, {952, 354, 288, 358}}) {
@@ -206,7 +213,7 @@ void Panel::paintWorkspace(Graphics& g) {
     label((dirty ? "*  " : "") + (currentFile == File{} ? String("Untitled") : currentFile.getFileName()),
           968, 15, 169, dirty ? amber : bright);
     label(message, 1138, 15, 91, mint);
-    label(tabs[track].getButtonText(), 968, 174, 72, mint);
+    label(tabs[track].getButtonText(), 968, 174, 72, mint, 14.f);
     const int sounding = device.engine.tracks[track].sounding.load();
     const bool inSong = device.engine.playing() && device.engine.timeline.position.load() >= 0;
     label(!inSong ? String("Bank") : sounding == Scene::rest ? String("Rest")
@@ -219,11 +226,11 @@ void Panel::paintWorkspace(Graphics& g) {
         const int y = 390 + i * 79;
         g.setColour(rim);
         g.drawHorizontalLine(y - 4, 968, 1225);
-        label(tabs[i].getButtonText(), 968, y, 68, track == i ? mint : bright);
+        label(tabs[i].getButtonText(), 968, y, 72, track == i ? mint : bright, 14.f);
         const float db = Decibels::gainToDecibels(peaks[i]);
         for (int j = 0; j < 18; ++j) {
             g.setColour(db < -54 + j * 3 ? ink : j >= 16 ? amber : mint);
-            g.fillRoundedRectangle(1035 + 6.f * j, float(y + 9), 4, 9, 1);
+            g.fillRoundedRectangle(1040 + 6.f * j, float(y + 9), 4, 9, 1);
         }
     }
 }
@@ -234,17 +241,16 @@ void Panel::setupRecovery() {
         return;
     }
     const auto dir = File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FreeBirth");
-    recovery = dir.getChildFile("Recovery.rbnext");
-    const auto backup = dir.getChildFile("Recovery.rbnext.bak");
-    if (!recovery.exists() && !backup.exists()) return;
-    for (auto file : {recovery, backup}) {
-        try {
-            auto loaded = Project::load(pathOf(file));
+    recovery = dir.getChildFile("Recovery.fbproj");
+    const auto folder = pathOf(dir);
+    if (recoveryCandidates(folder).empty()) return;
+    try {
+        if (auto loaded = loadRecovery(folder)) {
             recovered = true;
-            install(std::move(loaded), {});
+            install(std::move(*loaded), {});
             return;
-        } catch (const std::exception&) {}
-    }
+        }
+    } catch (const std::exception&) {}
     recoveryLock.exit();
     recovery = File{};
     showError("Cannot read the recovery files. Automatic recovery is paused to preserve them. Save manually.");
@@ -254,8 +260,7 @@ void Panel::discardRecovery() {
     recovered = false;
     previousCopy.reset();
     if (recovery == File{}) return;
-    recovery.getSiblingFile("Recovery.rbnext.bak").deleteFile();
-    recovery.deleteFile();
+    clearRecovery(pathOf(recovery.getParentDirectory()));
 }
 
 void Panel::checkpoint(const Project& state) {
@@ -360,20 +365,20 @@ void Panel::choose(Action action) {
     const bool reading = action == Action::open || action == Action::readMidi;
     const bool audio = action == Action::wave, stems = action == Action::stems;
     auto file = currentFile == File{} ? File::getSpecialLocation(File::userDocumentsDirectory)
-                                          .getChildFile("Untitled.rbnext") : currentFile;
+                                          .getChildFile("Untitled.fbproj") : currentFile;
     if (midi) file = file.withFileExtension(".mid");
     if (audio) file = file.withFileExtension(".wav");
     if (stems) file = file.withFileExtension(".stems");
     if (reading) file = file.getParentDirectory();
     chooser = std::make_unique<FileChooser>(midi ? (reading ? "Import MIDI" : "Export MIDI") : reading ? "Open project" : stems ? "Export stems" : audio ? "Export WAV" : "Save project",
-                                            file, midi ? "*.mid;*.midi" : stems ? "*.stems" : audio ? "*.wav" : reading ? "*.rbnext;*.bak" : "*.rbnext", false);
+                                            file, midi ? "*.mid;*.midi" : stems ? "*.stems" : audio ? "*.wav" : reading ? "*.fbproj;*.fbproj.bak;*.rbnext;*.rbnext.bak" : "*.fbproj", false);
     int browserFlags = FileBrowserComponent::canSelectFiles |
                 (reading ? FileBrowserComponent::openMode : FileBrowserComponent::saveMode);
     chooser->launchAsync(browserFlags, [safe = SafePointer<Panel>(this), action, reading, audio, stems, midi](const FileChooser& fc) {
         auto result = fc.getResult();
         if (!safe || result == File{}) return;
         if (!reading) {
-            result = result.withFileExtension(midi ? ".mid" : stems ? ".stems" : audio ? ".wav" : ".rbnext");
+            result = result.withFileExtension(midi ? ".mid" : stems ? ".stems" : audio ? ".wav" : ".fbproj");
             if (stems && result.exists()) {
                 safe->showError("Choose a new name. The stem folder already exists.");
                 return;
@@ -400,14 +405,17 @@ void Panel::processFile(Action action, const File& file) {
         else if (action == Action::wave || action == Action::stems) startExport(file, action == Action::stems);
         else if (action == Action::open) {
             auto project = Project::load(pathOf(file));
-            recovered = file == recovery || !file.hasFileExtension("rbnext");
+            recovered = file == recovery || !(file.hasFileExtension("fbproj") || file.hasFileExtension("rbnext"));
             install(std::move(project), recovered ? File{} : file);
         } else {
-            if (file == recovery) throw std::runtime_error("Choose a file outside the recovery location.");
+            auto destination = file;
+            if (action == Action::save) destination = fileOf(projectSavePath(pathOf(file)));
+            if (file == recovery || destination == recovery)
+                throw std::runtime_error("Choose a file outside the recovery location.");
             auto state = Project::capture(device.engine);
-            state.save(pathOf(file));
+            state.save(pathOf(destination));
             saved = std::move(state);
-            currentFile = file;
+            currentFile = destination;
             discardRecovery();
             dirty = false;
             message = "Saved";

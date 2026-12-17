@@ -144,7 +144,7 @@ TEST_CASE("count in spans one bar, excludes notes and click from the saved proje
     CHECK_FALSE(p.get(3).enabled);
     Folder f;
     auto captured = Project::capture(e);
-    auto file = f.dir / "keys.rbnext";
+    auto file = f.dir / "keys.fbproj";
     captured.save(file);
     auto loaded = Project::load(file);
     CHECK(loaded == captured);

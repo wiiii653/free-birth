@@ -133,7 +133,7 @@ private:
     }
     void refresh() {
         const bool dual = ports.getSelectedId()>1;
-        const char* names[]{"Acid A","Acid B","808","909"};
+        const char* names[]{"Acid A","Acid B","D08","D09"};
         for (int i = 0; i < 4; ++i) {
             const bool two = dual && (layout.second & (1u<<i));
             const auto title = String(names[i]) + (two ? "  /  Out 2" : "  /  Out 1");

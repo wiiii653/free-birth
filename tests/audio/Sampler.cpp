@@ -115,7 +115,7 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
     Temp t;
     auto folder = t.dir / "Original";
     fs::create_directory(folder);
-    auto file = folder / "Song.rbnext";
+    auto file = folder / "Song.fbproj";
     auto kit = folder / "Custom.fbkit";
     Engine engine;
     auto project = Project::capture(engine);
@@ -137,9 +137,9 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
     updated.save(file);
     fs::rename(folder,t.dir / "Moved");
     folder = t.dir / "Moved";
-    file = folder / "Song.rbnext";
+    file = folder / "Song.fbproj";
     CHECK(Project::load(file) == updated);
-    auto old = Project::load(folder / "Song.rbnext.bak");
+    auto old = Project::load(folder / "Song.fbproj.bak");
     CHECK(old == project);
     Wave wave{44100,24,1};
     REQUIRE(wave.render(project,t.dir / "old.wav"));
@@ -148,7 +148,7 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
     REQUIRE(wave.stems(old,t.dir / "stems"));
     old.samples = {};
     REQUIRE(wave.stems(old,t.dir / "builtin"));
-    for (const auto* f : {"01-Acid-A.wav","02-Acid-B.wav","03-Kit-808.wav"})
+    for (const auto* f : {"01-Acid-A.wav","02-Acid-B.wav","03-Drum-08.wav"})
         CHECK((bytes(t.dir / "stems" / f) == bytes(t.dir / "builtin" / f)) == (f[1] != '3'));
     const auto asset = folder / "FreeBirth Samples" / drums::Sample::filename(updated.samples[0][0].id);
     fs::rename(asset, t.dir / "away.wav");

@@ -21,7 +21,7 @@ FreeBirth is a standalone groovebox built in C++20 with JUCE. **1.0.0-rc.1** ope
 ## Send MIDI to a synth or DAW
 
 1. Press **T** and stop playback. Check the volume on both devices. In **MIDI out**, select the receiving device. The lower **Scan** disconnects the current output immediately, even during playback, and refreshes the list. If you have enabled **Follow clock**, press Stop first.
-2. Enable the parts you want to send. Choose a channel from **1–16** below each track. Picking an occupied channel swaps the two assignments, even if one part is off. For example, give the 808 channel 2 and Acid B moves to 10. Turn all four off for clock alone. The local mix still plays.
+2. Enable the parts you want to send. Choose a channel from **1–16** below each track. Picking an occupied channel swaps the two assignments, even if one part is off. For example, give the Drum 08 track channel 2 and Acid B moves to 10. Turn all four off for clock alone. The local mix still plays.
 3. Enable **Clock** if FreeBirth should start and stop the other device. Set that device to receive MIDI clock. Press **Space**. Notes follow your groove, while the clock ticks evenly at 24 pulses per quarter. Count-in stays local.
 4. To align a synth, play matching short notes on both devices. If the external synth sounds late, stop and try **Offset** at −3 ms. If it sounds early, try +3 ms. Repeat in small steps. By default this moves notes and clock together on both outputs. **Lead** estimates how far ahead FreeBirth schedules events. **Min lead** means you have reached the 1 ms floor.
 5. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. **Reset** restores channels 1, 2, 10 and 11 and links both offsets at zero while keeping the track and clock switches. Choose **Output off** to disconnect.
@@ -106,15 +106,15 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 ![Sampler with a trimmed Ember kick](docs/images/sampler.png)
 
-1. Check **Audio** at low volume. Press **B** for Sampler, or click **Sampler** in either drum grid. Choose **3** for Kit 808 or **4** for Kit 909. Use **Factory kits** to try Ember or Prism without changing the rhythm.
+1. Check **Audio** at low volume. Press **B** for Sampler, or click **Sampler** in either drum grid. Choose **3** for Drum 08 or **4** for Drum 09. Use **Factory kits** to try Ember or Prism without changing the rhythm.
 2. Select a pad. **Folder** lists up to 4,096 WAV files in one directory. Type to filter, click to audition, then double-click or press **Assign** to replace the pad. **Star** saves a favorite locally. **Stars** recalls favorites across folders. Drop a WAV directly on a pad here or in **Keys**.
 3. Drag the orange markers to trim. Zoom with **+** and **−**. Pan with the wheel or focus the waveform and use Left and Right. Edit pitch, decay, gain, level, attack, fade and reverse. **Normalize** uses the full file peak. **Hear** auditions the edit through master volume and mute, outside the track mix and effects.
-4. Use **Undo** or **Redo** for up to 24 sampler changes. **Restore built-in** clears one assignment. **Save kit** writes a reusable `.fbkit` for the same 808 or 909 layout. The kit applies across banks A–D.
+4. Use **Undo** or **Redo** for up to 24 sampler changes. **Restore built-in** clears one assignment. **Save kit** writes a reusable `.fbkit` for the same Drum 08 or Drum 09 layout. The kit applies across banks A–D.
 5. Keep **FreeBirth Samples** beside the project or kit when moving it. Use **Save as** in an empty folder to collect one song. A red pad indicates missing audio. **Relink** checks the original content and keeps edits. **Assign** replaces it with a different sound. Relink or restore missing pads before exporting audio.
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
-Extract the whole demo pack. Open **01 Glass Harbor.rbnext** for a 16-bar arrangement at 125 BPM or **02 Velvet Circuit.rbnext** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
+Extract the whole demo pack. Open **01 Glass Harbor.fbproj** for a 16-bar arrangement at 125 BPM or **02 Velvet Circuit.fbproj** for an eight-bar groove at 112 BPM. Both include WAV and MIDI renders.
 
 ![Playing a bassline in Keys](docs/images/keys.png)
 
@@ -129,12 +129,12 @@ Extract the whole demo pack. Open **01 Glass Harbor.rbnext** for a 16-bar arrang
 5. Play the part. **100%** snaps to the nearest local step. **50%** keeps half the timing difference. **Groove** keeps as much as the grid allows, up to 12% of the step in either direction. A held synth note writes ties for up to one loop. The most recent note on a step wins within its voice.
 6. Press **Finish** to continue playback or **Panic** to stop and release held notes. Changing track, changing bank, saving or leaving Keys finishes a take. Press **R** or **Esc** to return to the editor. **Undo** and **Redo** in Keys recall up to 32 whole passes or imports. They refuse to overwrite unrelated later changes to the loop.
 
-![Performing with the 808 pads](docs/images/pads.png)
+![Performing with the Drum 08 pads](docs/images/pads.png)
 
 ### Exchange MIDI files
 
 - **Import MIDI** reads a section of a format 0 or 1 PPQ file into the current bank. Select the destination instrument, length and resolution first. **From bar** chooses the first bar, starting at 1. **MIDI channel** filters live notes and file import. All channels merges parts. Use a single channel to isolate a part. The selected quantization and overdub settings apply. Enable Poly before importing chords. Notes that need a fifth voice are skipped and counted.
-- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose the number of bars in the WAV duration menu, or enable Song to export one arrangement. Acid A and B use channels 1 and 2. Each synth exports all active voices on its channel. Overlapping unisons share a final release. Kits 808 and 909 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
+- **Export MIDI** writes a tempo track and four parts, including muted parts. Choose the number of bars in the WAV duration menu, or enable Song to export one arrangement. Acid A and B use channels 1 and 2. Each synth exports all active voices on its channel. Overlapping unisons share a final release. Drum 08 and Drum 09 use 10 and 11. The demo has ten scenes over 16 bars at 125 BPM.
 - Files carry notes, timing and velocity. Import ignores tempo changes, controller data and unsupported notes. Use the native project for automation, synthesis and effects. See [timing and limitations](docs/ADR/011-recording.md).
 
 ## Shape a sound
@@ -182,7 +182,7 @@ In Live, pick a track by its row name. Use Up and Down for drum rows, brackets f
 | Enter / Backspace | Activate or type a value / reset the focused slider |
 | Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
 | Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
-| 1 through 4 | Choose Acid A, Acid B, Kit 808 or Kit 909 |
+| 1 through 4 | Choose Acid A, Acid B, Drum 08 or Drum 09 |
 | B | Sampler, browser and kits from the step editor |
 | V | Sound, voice presets and master dynamics |
 | R | Keys, pads, recording and MIDI files. The marked letters play notes in this view. |
@@ -213,11 +213,11 @@ Drag controls, click values to type or double-click the control to reset. **440 
 
 ## Program a beat
 
-![Kit 909 with the step editor and stereo mixer visible](docs/images/kit.png)
+![Drum 09 with the step editor and stereo mixer visible](docs/images/kit.png)
 
 - Select a track at the top. Each **M** mutes its track while playback advances. The transport's **Mute** silences all four.
 - Click a drum cell to add or remove a hit. Shift-click to accent it. Choose a row by name and use **[** and **]** to select a step without toggling it.
-- Velocity belongs to a hit. Pitch, decay and level apply to the selected drum from its next hit. The 909 hats, ride and crash also support trim and reverse of their built-in, originally synthesized samples.
+- Velocity belongs to a hit. Pitch, decay and level apply to the selected drum from its next hit. The Drum 09 hats, ride and crash also support trim and reverse of their built-in, originally synthesized samples.
 - Set **Length** independently for each track. Try 13 steps on Acid B against a 16-step kit. Shortening a pattern preserves the dimmed steps.
 
 ## Make a variation
@@ -255,7 +255,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 ## Connect a MIDI controller
 
 - Press **T** from the step editor or **MIDI setup** in Keys. Select an input and press **R** to play. Note input is active in Keys only. Velocity zero releases the note. Mono plays the latest note. Poly reuses a matching key and input channel, then a free voice, then the oldest held voice. **Panic** or **Backspace** outside a text field stops playback. A focused slider uses Backspace to reset.
-- Synth notes range from MIDI 24 to 84. Drum keys follow the printed pad numbers. Kick, snare, clap, closed hat and open hat use 36, 38, 39, 42 and 46. Low, mid and high toms use 41, 45 and 50. Rim, cowbell or ride, and cymbal or crash use 37, 56 and 49. The 808 also uses 75 and 70 for claves and maracas.
+- Synth notes range from MIDI 24 to 84. Drum keys follow the printed pad numbers. Kick, snare, clap, closed hat and open hat use 36, 38, 39, 42 and 46. Low, mid and high toms use 41, 45 and 50. Rim, cowbell or ride, and cymbal or crash use 37, 56 and 49. The Drum 08 also uses 75 and 70 for claves and maracas.
 
 - Press **T**, choose an input and select a gain, pan or effect under **Map to**. Press **Learn** and move one knob. Channel and CC number appear next to **Clear**. Reusing the same CC on the same channel moves its assignment. An active automation point takes priority over an effect knob.
 - Choose **Follow clock** to arm MIDI Start, Stop and Continue. Start rewinds and waits for clock. Stop pauses. Continue resumes. A lost clock pauses after about half a second. Send a new Start or Continue to resume. Local **Stop** or **Space** disarms sync and rewinds.
@@ -264,7 +264,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 ## Save and export
 
 1. Set each track's gain and pan. **S** solos one or more tracks. **M** always silences its track. Check the master level before exporting.
-2. **Save** creates a [FreeBirth project](docs/PROJECT_SCHEMA.md) with the tempo, sounds, bank selections, patterns and mix. An asterisk marks changes. The previous save is available as a `.rbnext.bak` file through **Open**. **New** starts with empty patterns.
+2. **Save** creates a [FreeBirth project](docs/PROJECT_SCHEMA.md) with the tempo, sounds, bank selections, patterns and mix. An asterisk marks changes. The previous save is available as a `.fbproj.bak` file through **Open**. **New** starts with empty patterns. Projects saved by 1.0.0-rc.1 and earlier use `.rbnext` and still open; plain Save writes a sibling `.fbproj` and leaves the legacy file untouched, or asks for **Save as** if that file already exists.
 3. Choose 44.1, 48 or 96 kHz, a resolution and a duration in 4/4 bars. **Export WAV** writes the current mix starting at step one, including mutes and solos. The monitor tone is excluded. Export runs offline, so you can keep editing. The last 5 ms fade out and the file keeps your master gain.
 
 **Song on** exports one full pass at the saved tempo. In Pattern mode, choose the duration in bars. Delay and reverb stop at the export boundary.
