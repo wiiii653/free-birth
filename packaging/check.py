@@ -5,6 +5,7 @@ import io
 import json
 import math
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -33,6 +34,16 @@ PROGRAM = {
     "macOS-universal": "FreeBirth.app/Contents/MacOS/FreeBirth",
     "macOS-arm64": "FreeBirth.app/Contents/MacOS/FreeBirth",
 }
+# Documents shipped for readers, as repository path: archive path. Guides keep
+# their repository layout so relative links and screenshots work offline.
+DOCS = {
+    **{name: name for name in ("LICENSE", "NOTICE.md", "README.md", "docs/GUIDE.md", "docs/MIDI.md",
+                               "docs/RELEASE.md", "examples/Stage.fbroutes")},
+    **{"docs/images/" + p.name: "docs/images/" + p.name for p in sorted((ROOT / "docs/images").glob("*.png"))},
+    "packaging/FreeBirth.svg": "FreeBirth.svg",
+    "packaging/AGPL-3.0.txt": "AGPL-3.0.txt",
+}
+REPOSITORY = "https://github.com/wiiii653/free-birth"
 CPU_ARM64 = 0x0100000C
 CPU_X86_64 = 0x01000007
 
@@ -58,6 +69,36 @@ def mach_architectures(data):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def package_links(text, doc, commit):
+    """Point relative Markdown links at the shipped copy, or at GitHub for this commit."""
+    def target(match):
+        link, hash_mark, anchor = match[1].partition("#")
+        if not link or re.match(r"[a-z][a-z0-9+.-]*:", link, re.I):
+            return match[0]
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(doc), link))
+        source = ROOT / path
+        require(not path.startswith("../") and source.exists(), f"Broken link in {doc}: {link}")
+        if path in DOCS:
+            link = posixpath.relpath(DOCS[path], posixpath.dirname(DOCS[doc]) or ".")
+        else:
+            link = f"{REPOSITORY}/{'tree' if source.is_dir() else 'blob'}/{commit}/{path}"
+        return "](" + link + hash_mark + anchor + ")"
+    return re.sub(r"\]\(([^)\s]+)\)", target, text)
+
+
+def packaged_docs(commit):
+    """Return the exact archive path and contents of every shipped document."""
+    result = {}
+    for doc, name in DOCS.items():
+        data = (ROOT / doc).read_bytes()
+        if not doc.endswith(".png"):
+            data = data.replace(b"\r\n", b"\n")
+        if doc.endswith(".md"):
+            data = package_links(data.decode(), doc, commit).encode()
+        result[name] = data
+    return result
 
 
 def release_version():
@@ -131,10 +172,8 @@ def check(path):
             "Incorrect build metadata")
     require(manifest["files"] == {k: digest(v) for k, v in files.items()}, "Archive checksum mismatch")
     require(commit.encode() in files["BUILD.txt"], "Missing build revision")
-    for doc in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "docs/GUIDE.md", "docs/MIDI.md",
-                "packaging/FreeBirth.svg"):
-        require(files[Path(doc).name].replace(b"\r\n", b"\n") == (ROOT / doc).read_bytes().replace(b"\r\n", b"\n"),
-                "Missing or stale " + doc)
+    for doc, data in packaged_docs(commit).items():
+        require(files.get(doc) == data, "Missing or stale " + doc)
     for doc, sha in LICENSES.items():
         require(digest(files[doc].replace(b"\r\n", b"\n")) == sha, "Review license " + doc)
     for dep, license_file in (("juce", "LICENSE.md"), ("json", "LICENSE.MIT"), ("doctest", "LICENSE.txt")):

@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+- Fix guide links in the desktop archives. The guides now sit in `docs` with their screenshots, `examples/Stage.fbroutes` is included and links to other repository files open the matching commit on GitHub.
+- Rebuild the demo pack with `.fbproj` songs, `Ember 08.fbkit`, `Prism 09.fbkit` and Drum 08 and Drum 09 names throughout. The songs sound the same. Add `packaging/demo_pack.py` to repeat the rebuild for each release.
 - Widen the duration box so "Song 16 bars" is no longer cut off beside the new Tail toggle.
-- Split the README into a quick start, a user guide ([docs/GUIDE.md](docs/GUIDE.md)) and a MIDI guide ([docs/MIDI.md](docs/MIDI.md)). Desktop archives now include `GUIDE.md` and `MIDI.md`, and the release checks verify both.
+- Split the README into a quick start, a user guide ([docs/GUIDE.md](docs/GUIDE.md)) and a MIDI guide ([docs/MIDI.md](docs/MIDI.md)). Desktop archives now include both guides, and the release checks verify them.
 - Refresh all 15 documentation screenshots from the release build and add `packaging/screenshots.sh` to retake them under a private Xvfb display, virtual audio sink and virtual MIDI receivers.
 - Document the automatic macOS ad-hoc seal, the CI seal and launch checks, first-launch Gatekeeper steps, the untested Developer ID and notarization path and the updated release checklist in [docs/RELEASE.md](docs/RELEASE.md).
 - Add 16-bit TPDF dither and an optional effect tail to WAV and stem exports. Tails follow delay and reverb below −90 dBFS, cap at 30 seconds and share an equal frame count across stems. Both options default off and are not saved in projects. See [ADR 024](docs/ADR/024-export-quality.md).
