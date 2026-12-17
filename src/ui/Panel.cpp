@@ -52,6 +52,16 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
         }
         return;
     }
+    if (b.getName() == "Lock selector") {
+        g.setColour(b.isEnabled() ? bright : dim);
+        g.setFont(FontOptions(11.f, Font::bold));
+        g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
+        if (bool(b.getProperties()["hiddenLock"])) {
+            g.setColour(lilac);
+            g.fillEllipse(float(b.getWidth() - 9), 3.f, 5.f, 5.f);
+        }
+        return;
+    }
     const bool isPlay = text == "Play";
     const bool icon = isPlay || text == "Stop";
     const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
@@ -697,9 +707,9 @@ void Panel::paint(Graphics& g) {
     } else if (performance->isVisible()) {
         label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 676, 32, 15, dim);
     } else {
-        const char* names[]{"Chance", "Ratchet", isKit() ? "Pitch lock" : "Cut lock", isKit() ? "Decay lock" : "Res lock"};
-        for (int i = 0; i < 4; ++i)
-            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, i < 2 ? dim : lilac);
+        const char* names[]{"Chance", "Ratchet"};
+        for (int i = 0; i < 2; ++i)
+            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, dim);
     }
     box(g, {20, 66, 920, 82}, surface, rim);
     label(g, "BPM", 410, 88, 48, 38, 14, dim);

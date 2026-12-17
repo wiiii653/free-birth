@@ -958,6 +958,97 @@ PY
 wait_app
 pid=
 
+launch
+# Pick the new locks by mouse only, set them, revisit steps and save.
+click 400 668
+sleep .3
+click 441 762 # First synth lock menu: Env lock.
+sleep .3
+click 450 668
+sleep .2
+click 572 668
+sleep .3
+click 613 784 # Second synth lock menu: Acc lock.
+sleep .3
+click 622 668
+sleep .2
+xdotool windowfocus "$win" key 3
+sleep .4
+click 400 668
+sleep .3
+click 441 740 # First drum lock menu: Level lock.
+sleep .3
+click 450 668
+sleep .2
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/locks-first"
+sleep .4
+xdotool windowfocus "$win" key bracketright
+sleep .25
+xdotool windowfocus "$win" key bracketleft
+sleep .25
+click 465 668
+sleep .2
+xdotool windowfocus "$win" key 1
+sleep .4
+click 189 440 # Select synth step 02 by its page column.
+sleep .25
+click 139 440 # Return to step 01.
+sleep .25
+click 465 668
+sleep .2
+click 637 668
+sleep .2
+xdotool windowfocus "$win" key ctrl+shift+s
+choose_file 'Save project' "$tmp/locks-final"
+python3 - "$tmp/locks-first.fbproj" "$tmp/locks-final.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+first = json.loads(Path(sys.argv[1]).read_bytes())
+final = json.loads(Path(sys.argv[2]).read_bytes())
+assert first['schemaVersion'] == 8 and final['schemaVersion'] == 8
+def lengths(doc):
+    synth, drum = [], []
+    for t, track in enumerate(doc['patterns']):
+        for bank in track['banks']:
+            if bank is None: continue
+            for lane in bank['lanes']:
+                for idx, step in enumerate(lane):
+                    if len(step) != 12:
+                        (synth if t < 2 else drum).append((t, idx, len(step)))
+                    assert len(step) in ((12, 15) if t < 2 else (12, 13)), (t, idx, len(step))
+    return synth, drum
+assert lengths(first) == ([(0, 0, 15)], [(2, 0, 13)]), lengths(first)
+assert lengths(final) == ([(0, 0, 15)], [(2, 0, 13)]), lengths(final)
+s1 = first['patterns'][0]['banks'][0]['lanes'][0][0]
+s2 = final['patterns'][0]['banks'][0]['lanes'][0][0]
+d1 = first['patterns'][2]['banks'][0]['lanes'][0][0]
+d2 = final['patterns'][2]['banks'][0]['lanes'][0][0]
+assert s1[8:10] == [-1, -1] and s1[12] == -1 and s1[13] > 0 and s1[14] > 0, s1
+assert s2[8:10] == [-1, -1] and s2[12] == -1 and s2[13] > s1[13] and s2[14] > s1[14], (s1, s2)
+assert d1[8:10] == [-1, -1] and d1[12] > 0, d1
+assert d2[8:10] == [-1, -1] and d2[12] > d1[12], (d1, d2)
+def diff(a, b, path=()):
+    if type(a) != type(b): return [path]
+    out = []
+    if isinstance(a, dict):
+        assert a.keys() == b.keys(), (path, a.keys() ^ b.keys())
+        for k in a: out += diff(a[k], b[k], path + (k,))
+    elif isinstance(a, list):
+        assert len(a) == len(b), (path, len(a), len(b))
+        for i, (x, y) in enumerate(zip(a, b)): out += diff(x, y, path + (i,))
+    elif a != b: out.append(path)
+    return out
+expected = {('patterns',0,'banks',0,'lanes',0,0,13),
+            ('patterns',0,'banks',0,'lanes',0,0,14),
+            ('patterns',2,'banks',0,'lanes',0,0,12)}
+assert set(diff(first, final)) == expected, diff(first, final)
+print('Mouse lock choice, step revisit and exact saved lock fields passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

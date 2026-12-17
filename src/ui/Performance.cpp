@@ -6,6 +6,40 @@ namespace {
 const Colour mint{0xff63ebc1}, violet{0xffb7a4ff}, amber{0xffffb24f}, ink{0xff090c0e},
              bright{0xfff0f3f5}, dim{0xffa9b1bd}, surface{0xff202328}, rim{0xff373b42};
 int column(int i) { return 18 + i * 55 + i / 4 * 3; }
+struct LockInfo {
+    const char* name;
+    const char* title;
+    const char* range;
+};
+const std::array<LockInfo, 5> synthLocks{{
+    {"Cut lock", "Cutoff lock, percent", "Cutoff from 40 Hz to 10 kHz. Double-click for Off."},
+    {"Res lock", "Resonance lock, percent", "Resonance from 0% to 100%. Double-click for Off."},
+    {"Decay lock", "Decay lock, percent", "Decay from 20 ms to 1200 ms. Double-click for Off."},
+    {"Env lock", "Env mod lock, percent", "Env mod from 0% to 100%. Double-click for Off."},
+    {"Acc lock", "Accent lock, percent", "Accent from 0% to 100%, audible on accented steps. Double-click for Off."}
+}};
+const std::array<LockInfo, 3> drumLocks{{
+    {"Pitch lock", "Pitch lock, percent", "Pitch from -12 to +12 semitones. Double-click for Off."},
+    {"Decay lock", "Decay lock, percent", "Decay from 20% to 200%. Double-click for Off."},
+    {"Level lock", "Level lock, percent", "Level from 0% to 100%. Double-click for Off."}
+}};
+int* lockField(Step& step, int index) {
+    int* fields[]{&step.lockA, &step.lockB, &step.lockC, &step.lockD, &step.lockE};
+    return fields[std::clamp(index, 0, 4)];
+}
+int lockValue(const Step& step, int index) {
+    switch (index) {
+        case 0: return step.lockA;
+        case 1: return step.lockB;
+        case 2: return step.lockC;
+        case 3: return step.lockD;
+        default: return step.lockE;
+    }
+}
+const LockInfo& lockInfo(bool kit, int index) {
+    return kit ? drumLocks[size_t(std::clamp(index, 0, 2))]
+               : synthLocks[size_t(std::clamp(index, 0, 4))];
+}
 }
 
 void Panel::setupStepTools() {
@@ -21,6 +55,13 @@ void Panel::setupStepTools() {
     showRack.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
     showRack.setTooltip("Open the master effects, automation, swing and probability seed (F).");
     showRack.onClick = [this] { showEffects(!performance->isVisible()); };
+    for (int k = 0; k < 2; ++k) {
+        auto& button = lockButtons[k];
+        addButton(button, {k == 0 ? 366 : 538, 652, 69, 32}, violet);
+        button.setColour(TextButton::buttonColourId, Colour{0xff2a2e36});
+        button.setName("Lock selector");
+        button.onClick = [this, k] { showLockMenu(k); };
+    }
     for (int i = 0; i < 4; ++i) {
         auto& control = tools[i];
         const char* names[]{"Probability", "Hits per step", "First lock", "Second lock"};
@@ -39,8 +80,13 @@ void Panel::setupStepTools() {
         control.onDragEnd = [this] { editor().endDrag(); };
         control.onValueChange = [this, i] {
             auto step = isKit() ? grid().selectedHit() : bass().pattern.get(selected);
-            int* fields[]{&step.probability, &step.ratchets, &step.lockA, &step.lockB};
-            *fields[i] = roundToInt(tools[i].getValue());
+            if (i < 2) {
+                int* fields[]{&step.probability, &step.ratchets};
+                *fields[i] = roundToInt(tools[i].getValue());
+            } else {
+                const auto& choices = isKit() ? drumLockChoice : synthLockChoice;
+                *lockField(step, choices[i - 2]) = roundToInt(tools[i].getValue());
+            }
             editor().edit(isKit() ? grid().selectedStep() : selected, step);
             updateHistory();
             repaint();
@@ -72,16 +118,64 @@ void Panel::setupStepTools() {
 
 void Panel::syncStepTools() {
     if (!performance) return;
-    const auto step = isKit() ? grid().selectedHit() : bass().pattern.get(selected);
-    const int values[]{step.probability, step.ratchets, step.lockA, step.lockB};
-    for (int i = 0; i < 4; ++i)
-        tools[i].setValue(values[i], dontSendNotification);
-    tools[2].setTitle(isKit() ? "Pitch lock, percent" : "Cutoff lock, percent");
-    tools[3].setTitle(isKit() ? "Decay lock, percent" : "Resonance lock, percent");
-    tools[2].setTooltip(isKit() ? "Pitch from -12 to +12 semitones. Double-click for Off."
-                                : "Cutoff from 40 Hz to 10 kHz. Double-click for Off.");
-    tools[3].setTooltip(isKit() ? "Decay from 20% to 200%. Double-click for Off."
-                                : "Resonance from 0% to 100%. Double-click for Off.");
+    const bool kit = isKit();
+    const auto step = kit ? grid().selectedHit() : bass().pattern.get(selected);
+    tools[0].setValue(step.probability, dontSendNotification);
+    tools[1].setValue(step.ratchets, dontSendNotification);
+    const auto& choices = kit ? drumLockChoice : synthLockChoice;
+    bool hidden = false;
+    const int count = kit ? 3 : 5;
+    for (int i = 0; i < count; ++i)
+        if (i != choices[0] && i != choices[1] && lockValue(step, i) >= 0) hidden = true;
+    for (int k = 0; k < 2; ++k) {
+        const int choice = choices[k];
+        const auto& info = lockInfo(kit, choice);
+        auto& slider = tools[2 + k];
+        slider.setValue(lockValue(step, choice), dontSendNotification);
+        slider.setTitle(info.title);
+        slider.setTooltip(info.range);
+        auto& button = lockButtons[k];
+        button.setButtonText(info.name);
+        button.setTitle(String(k == 0 ? "First lock: " : "Second lock: ") + info.name);
+        button.setTooltip(String(k == 0 ? "First lock: " : "Second lock: ") + info.name
+                          + ". Click to choose another lock. " + info.range);
+        button.getProperties().set("hiddenLock", hidden);
+        button.repaint();
+    }
+}
+
+void Panel::showLockMenu(int selector) {
+    if (!performance || selector < 0 || selector > 1) return;
+    const bool kit = isKit();
+    const auto step = kit ? grid().selectedHit() : bass().pattern.get(selected);
+    const auto& choices = kit ? drumLockChoice : synthLockChoice;
+    const int count = kit ? 3 : 5;
+    PopupMenu menu;
+    for (int i = 0; i < count; ++i) {
+        const auto& info = lockInfo(kit, i);
+        const int value = lockValue(step, i);
+        menu.addItem(i + 1, String(info.name) + ": "
+                     + (value < 0 ? String("Off") : String(value) + "%"),
+                     true, choices[selector] == i);
+    }
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&lockButtons[selector]),
+                       [safe = SafePointer<Panel>(this), selector](int result) {
+                           if (!safe || result <= 0) return;
+                           safe->selectLock(selector, result - 1);
+                       });
+}
+
+void Panel::selectLock(int selector, int choice) {
+    if (selector < 0 || selector > 1) return;
+    const bool kit = isKit();
+    auto& choices = kit ? drumLockChoice : synthLockChoice;
+    const int count = kit ? 3 : 5;
+    if (choice < 0 || choice >= count || choices[selector] == choice) return;
+    const int other = 1 - selector;
+    if (choices[other] == choice) choices[other] = choices[selector];
+    choices[selector] = choice;
+    syncStepTools();
+    repaint();
 }
 
 void Panel::coverEditor(bool covered) {
@@ -94,6 +188,7 @@ void Panel::coverEditor(bool covered) {
             child->setEnabled(!covered);
     }
     for (auto& s : tools) s.setVisible(!covered);
+    for (auto& b : lockButtons) b.setVisible(!covered);
     if (!covered) updateHistory();
 }
 
