@@ -1,6 +1,7 @@
 #include "audio/Engine.h"
 #include <memory>
 #include "midi/Split.h"
+#include "midi/Worker.h"
 #include <doctest/doctest.h>
 #include <vector>
 
@@ -17,6 +18,10 @@ struct Receiver {
         sink.pump(port,now,[this](Msg msg){ messages.push_back(msg); });
     }
 };
+void configureDual(Out& output, unsigned selection, const midi::Routing& routing, const midi::Split& split) {
+    const midi::PortMap map(routing,split);
+    output.route(selection,routing,map.destination(routing.offsetMs()));
+}
 void emptyAcid(Engine& e) {
     for (auto& synth : e.bass)
         synth.pattern.loadStarter({});
@@ -587,6 +592,19 @@ struct WirePair {
             if (mask & (1u<<i)) streams[i].push_back(message);
     }
 };
+struct DualReceiver {
+    midi::PortMap map;
+    midi::PortChannel first, second;
+    WirePair pair;
+    DualReceiver(Out& output, midi::PortMap routingMap)
+        : map(routingMap),
+          first(output.queue(0),map,0),
+          second(output.queue(1),map,1) {}
+    void pump(Time now) {
+        first.pump(now,[&](Msg message) { pair(1,message); });
+        second.pump(now,[&](Msg message) { pair(2,message); });
+    }
+};
 }
 
 TEST_CASE("Independent output deadlines use each offset and the actual first block") {
@@ -597,9 +615,9 @@ TEST_CASE("Independent output deadlines use each offset and the actual first blo
             Out port;
             midi::Routing routing;
             routing.setOffset(a);
-            port.route(31,routing);
-            midi::SplitSender sender(midi::PortMap(routing,{12,3,b}));
-            WirePair pair;
+            configureDual(port,31,routing,{12,3,b});
+            DualReceiver receiver(port,midi::PortMap(routing,{12,3,b}));
+            auto& pair = receiver.pair;
             port.block(port.epoch(),1000000,rate,frames,15,true,{1,1});
             port.frame(0,120,false);
             port.synth(0,0,{55,98,100,true});
@@ -608,13 +626,13 @@ TEST_CASE("Independent output deadlines use each offset and the actual first blo
             auto first = Time(1000000 + std::max(1000,base+a*1000));
             auto second = Time(1000000 + std::max(1000,base+b*1000));
             const auto early = std::min(first,second), late = std::max(first,second);
-            sender.pump(port,early-1,pair);
+            receiver.pump(early-1);
             CHECK(pair.streams[0].empty());
             CHECK(pair.streams[1].empty());
-            sender.pump(port,early,pair);
+            receiver.pump(early);
             CHECK(pair.streams[0].size() == (first == early ? 3 : 0));
             CHECK(pair.streams[1].size() == (second == early ? 3 : 0));
-            sender.pump(port,late,pair);
+            receiver.pump(late);
             CHECK(pair.streams[0] == std::vector<Msg>{{0xfa},{0xf8},{0x90,55,98}});
             CHECK(pair.streams[1] == std::vector<Msg>{{0xfa},{0xf8},{0x99,36,101}});
             const Time span = Time(frames)*1000000/rate;
@@ -623,12 +641,12 @@ TEST_CASE("Independent output deadlines use each offset and the actual first blo
             port.release(0,0);
             port.release(2,drums::kick);
             const auto gap = span + (17000000+rate/2)/rate;
-            sender.pump(port,early+gap-1,pair);
+            receiver.pump(early+gap-1);
             for (auto& side : pair.streams) CHECK(side.size() == 3);
-            sender.pump(port,early+gap,pair);
+            receiver.pump(early+gap);
             CHECK(pair.streams[0].size() == (first == early ? 4 : 3));
             CHECK(pair.streams[1].size() == (second == early ? 4 : 3));
-            sender.pump(port,late+gap,pair);
+            receiver.pump(late+gap);
             CHECK(pair.streams[0].back() == Msg{0x80,55});
             CHECK(pair.streams[1].back() == Msg{0x89,36});
         }
@@ -640,16 +658,16 @@ TEST_CASE("Panic cancels the later port before its Start and flushes only delive
         Out port;
         midi::Routing routing;
         routing.setOffset(a);
-        port.route(31,routing);
-        midi::SplitSender sender(midi::PortMap(routing,{12,3,90-a}));
-        WirePair pair;
+        configureDual(port,31,routing,{12,3,90-a});
+        DualReceiver receiver(port,midi::PortMap(routing,{12,3,90-a}));
+        auto& pair = receiver.pair;
         port.block(port.epoch(),0,48000,480,15,true,{1,1});
         port.frame(0,120,false);
         port.synth(0,0,{55,98,100,true});
         port.drum(2,drums::kick,101);
-        sender.pump(port,10000,pair);
+        receiver.pump(10000);
         port.cancel();
-        sender.pump(port,~Time{},pair);
+        receiver.pump(~Time{});
         CHECK(pair.streams[a ? 0 : 1].empty());
         auto& live = pair.streams[a ? 1 : 0];
         REQUIRE(live.size()==5);
@@ -664,9 +682,9 @@ TEST_CASE("Independent MIDI cursors wrap without clock drift or duplicates") {
     Out port;
     midi::Routing routing;
     routing.setOffset(35);
-    port.route(31,routing);
-    midi::SplitSender sender(midi::PortMap(routing,{12,3,-2}));
-    WirePair pair;
+    configureDual(port,31,routing,{12,3,-2});
+    DualReceiver receiver(port,midi::PortMap(routing,{12,3,-2}));
+    auto& pair = receiver.pair;
     for (int block=0; block<3000; ++block) {
         const Time now = Time(block)*10000;
         port.block(port.epoch(),now,48000,480,15,true,{1,1});
@@ -674,12 +692,12 @@ TEST_CASE("Independent MIDI cursors wrap without clock drift or duplicates") {
         port.synth(0,0,{55,98,100,true});
         port.drum(2,drums::kick,101);
         for (int frame=1; frame<480; ++frame) port.frame(frame,120,false);
-        sender.pump(port,now+9000,pair);
+        receiver.pump(now+9000);
         REQUIRE_FALSE(port.overloaded());
     }
-    sender.pump(port,~Time{},pair);
+    receiver.pump(~Time{});
     port.cancel();
-    sender.pump(port,~Time{},pair);
+    receiver.pump(~Time{});
     for (const auto& events : pair.streams) {
         CHECK(std::count(events.begin(),events.end(),Msg{0xf8}) == 1440);
         CHECK(std::count(events.begin(),events.end(),Msg{0xfa}) == 1);
@@ -688,19 +706,28 @@ TEST_CASE("Independent MIDI cursors wrap without clock drift or duplicates") {
     }
 }
 
-TEST_CASE("Overflow with a slow output releases the fast port and drops pending messages") {
+TEST_CASE("Overflow on one output stops only that output and keeps the other") {
     Out port;
     midi::Routing routing;
-    port.route(31,routing);
-    midi::SplitSender sender(midi::PortMap(routing,{12,3,100}));
-    WirePair pair;
+    configureDual(port,31,routing,{12,3,100});
+    DualReceiver receiver(port,midi::PortMap(routing,{12,3,100}));
+    auto& pair = receiver.pair;
     port.block(port.epoch(),0,48000,480,15,true,{1,1});
     port.frame(0,120,false);
     port.synth(0,0,{55,98,100,true});
-    sender.pump(port,10000,pair);
+    receiver.pump(10000);
+    CHECK(pair.streams[0] == std::vector<Msg>{{0xfa},{0xf8},{0x90,55,98}});
     for (unsigned i=0; i<Out::capacity; ++i) port.drum(2,0,110);
     REQUIRE(port.overloaded());
-    sender.pump(port,~Time{},pair);
-    CHECK(pair.streams[0]==std::vector<Msg>{{0xfa},{0xf8},{0x90,55,98},{0xfc},{0x80,55}});
+    CHECK(port.overloaded(1));
+    CHECK_FALSE(port.overloaded(0));
+    receiver.pump(~Time{});
+    CHECK(pair.streams[0] == std::vector<Msg>{{0xfa},{0xf8},{0x90,55,98}});
+    CHECK(pair.streams[1].empty());
+    // The healthy port keeps receiving new events in the same generation.
+    port.block(port.epoch(),10000,48000,480,15,true,{1,1});
+    port.synth(0,0,{60,80,100,true});
+    receiver.pump(20000);
+    CHECK(pair.streams[0].back() == Msg{0x90,60,80});
     CHECK(pair.streams[1].empty());
 }

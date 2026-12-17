@@ -2,30 +2,126 @@
 #include <algorithm>
 
 namespace fb::midi {
-void Output::send(Message message) noexcept {
-    if (!routes) return;
-    const auto index = write.load(std::memory_order_relaxed);
-    if (index - read.load(std::memory_order_acquire) >= capacity) {
-        routes = 0;
-        fault.store(true);
-        cancel();
-        return;
-    }
-    queue[index % capacity] = {stamp + (Time(sample)*1000000 + rate/2)/rate, session, message, lead};
-    write.store(index+1,std::memory_order_release);
+namespace {
+constexpr unsigned secondChannelsShift = 29;
+constexpr unsigned clockShift = 45;
+constexpr unsigned secondMsShift = 47;
+constexpr unsigned long long channelMask = 0xffffull;
+constexpr unsigned long long clockValueMask = 3ull;
+constexpr unsigned long long offsetMask = 0xffull;
 }
 
-bool Output::peek(unsigned ahead, Event& e) noexcept {
+bool Output::PortQueue::peek(unsigned ahead, Event& event) noexcept {
     const auto index = read.load(std::memory_order_relaxed);
     if (ahead >= write.load(std::memory_order_acquire)-index) return false;
-    e = queue[(index+ahead) % capacity];
+    event = queue[(index+ahead) % capacity];
     return true;
 }
 
-bool Output::pop(Time now, Event& e) noexcept {
-    if (!peek(0,e) || (e.generation == epoch() && e.micros > now)) return false;
+bool Output::PortQueue::pop(Time now, Event& event) noexcept {
+    if (!peek(0,event)) return false;
+    const unsigned live = generation->load(std::memory_order_acquire);
+    const bool failed = fault.load(std::memory_order_acquire);
+    if (!failed && event.generation == live && event.micros > now) return false;
     retire(1);
     return true;
+}
+
+Output::Output() {
+    transportGeneration = std::make_shared<std::atomic<unsigned>>(1u);
+    for (unsigned p = 0; p < ports; ++p) {
+        current[p] = std::make_shared<PortQueue>(transportGeneration);
+        active[p].store(current[p].get(),std::memory_order_release);
+    }
+}
+
+Output::~Output() = default;
+
+void Output::route(unsigned selection, const Routing& setup) noexcept {
+    route(selection,setup,Destination{0,1,setup.offsetMs()});
+}
+
+void Output::route(unsigned selection, const Routing& setup, const Destination& destination) noexcept {
+    const unsigned lower = setup.pack(selection);
+    const unsigned secondChannelsWord = destination.secondChannels & unsigned(channelMask);
+    const unsigned clockWord = (destination.clock >= 1 && destination.clock <= 3) ? destination.clock : 1u;
+    const unsigned secondMsWord = unsigned(std::clamp(destination.secondMs,Routing::earliest,Routing::latest)
+                                           - Routing::earliest);
+    const std::uint64_t word = std::uint64_t(lower)
+        | (std::uint64_t(secondChannelsWord) << secondChannelsShift)
+        | (std::uint64_t(clockWord) << clockShift)
+        | (std::uint64_t(secondMsWord) << secondMsShift);
+    settings.store(word,std::memory_order_release);
+    cancel();
+    for (unsigned p = 0; p < ports; ++p)
+        if (auto* q = active[p].load(std::memory_order_acquire)) q->fault.store(false,std::memory_order_release);
+}
+
+void Output::cancel() noexcept {
+    transportGeneration->fetch_add(1,std::memory_order_release);
+}
+
+bool Output::overloaded(unsigned port) const noexcept {
+    if (port >= ports) return false;
+    const auto* q = active[port].load(std::memory_order_acquire);
+    return q && q->fault.load(std::memory_order_acquire);
+}
+
+unsigned Output::epoch() const noexcept {
+    return transportGeneration->load(std::memory_order_acquire);
+}
+
+std::shared_ptr<Output::PortQueue> Output::queue(unsigned port) const {
+    if (port >= ports) return {};
+    return current[port];
+}
+
+void Output::renewQueue(unsigned port) {
+    if (port >= ports) return;
+    auto fresh = std::make_shared<PortQueue>(transportGeneration);
+    retired.push_back(current[port]);
+    current[port] = std::move(fresh);
+    active[port].store(current[port].get(),std::memory_order_release);
+}
+
+Output::Time Output::secondDeadline(Time first, int baseLead, int firstMs, int secondMs) noexcept {
+    const int delta = std::max(1000,baseLead + 1000*secondMs)
+                    - std::max(1000,baseLead + 1000*firstMs);
+    if (delta >= 0) return first + Time(delta);
+    return first - std::min(first,Time(-delta));
+}
+
+void Output::send(Message message) noexcept {
+    if (!routes) return;
+    unsigned destination = 0;
+    if (message.status >= 0xf0) destination = clockMask;
+    else destination = (secondChannels & (1u << (message.status & 15))) ? 2u : 1u;
+    if (!destination) return;
+    const Time micros = stamp + (Time(sample)*1000000 + rate/2)/rate;
+    for (unsigned p = 0; p < ports; ++p) {
+        if (!(destination & (1u << p))) continue;
+        auto* q = active[p].load(std::memory_order_acquire);
+        if (!q || q->fault.load(std::memory_order_relaxed)) continue;
+        const auto index = q->write.load(std::memory_order_relaxed);
+        if (index - q->read.load(std::memory_order_acquire) >= capacity) {
+            q->fault.store(true,std::memory_order_release);
+            continue;
+        }
+        const Time deadline = p == 0 ? micros
+            : secondDeadline(micros,lead,routing.offsetMs(),secondMs);
+        q->queue[index % capacity] = {deadline,session,message,lead};
+        q->write.store(index+1,std::memory_order_release);
+    }
+}
+
+bool Output::pop(Time now, Event& event) noexcept {
+    return pop(0,now,event);
+}
+
+bool Output::pop(unsigned port, Time now, Event& event) noexcept {
+    if (port >= ports) return false;
+    const auto* q = active[port].load(std::memory_order_acquire);
+    return q && const_cast<PortQueue*>(q)->pop(now,event);
 }
 
 // Keep a sample-based timeline across callbacks. A short lookahead absorbs
@@ -70,12 +166,19 @@ void Output::block(unsigned id, Time micros, int sampleRate, int frames, unsigne
     // switch to external sync or rendering a stem on this same engine.
     if (sampleRate <= 0 || frames <= 0) internal = false;
     if (!internal && routes && session == id) cancel();
-    const unsigned word = internal && !fault.load() ? settings.load() : 0;
-    routes = word & (all | clockBit);
+    const std::uint64_t word = internal ? settings.load(std::memory_order_acquire) : 0;
+    const unsigned lower = unsigned(word);
+    routes = lower & (all | clockBit);
     if (!routes) return;
     sample = 0;
     rate = sampleRate;
-    if (session != id) routing.unpack(word);
+    if (session != id) {
+        routing.unpack(lower);
+        secondChannels = unsigned((word >> secondChannelsShift) & channelMask);
+        clockMask = unsigned((word >> clockShift) & clockValueMask);
+        if (!clockMask) clockMask = 1;
+        secondMs = int((word >> secondMsShift) & offsetMask) + Routing::earliest;
+    }
     schedule(micros,frames,session != id);
     if (session != id) {
         session = id;
@@ -162,4 +265,4 @@ void Output::drum(int t, int r, int velocity) noexcept {
     end = position + (rate*30+500)/1000;
     if (!nextOff || end < nextOff) nextOff = end;
 }
-}
+} // namespace fb::midi

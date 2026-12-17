@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Give each MIDI output its own worker, so a stalled device no longer delays the other output or holds up Stop, Panic, route changes, opening a project or quitting. A stopped output is reported by output number and device name, a held device cannot be reopened while its stalled worker still owns it, and the number of abandoned workers is limited. If one split output overflows, only that output stops and the other keeps playing; stop, then apply the routing again or reconnect it to restart it. Single-output overload still closes the output. Existing routing, timing, presets, projects, MIDI files and exports are unchanged. See [ADR 031](docs/ADR/031-midi-workers.md).
 - Replace the project loader's overlapping schema flags with stepwise schema 1→8 migrations and add golden project fixtures from releases 0.3.0 through 1.1.0-beta.1, covering schemas 1–8 and 1.0.0-rc.1. Loading, saved bytes and existing malformed-file messages stay unchanged. See [ADR 029](docs/ADR/029-schema-migrations.md).
 - Add continuous fuzzing for project, kit, WAV, MIDI and routing files, with committed malformed-file cases replayed in the normal tests. No saved format, accepted file or audio output changed; see [ADR 030](docs/ADR/030-fuzzing.md).
 
