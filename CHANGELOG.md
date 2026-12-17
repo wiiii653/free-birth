@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Replace the project loader's overlapping schema flags with stepwise schema 1→8 migrations and add golden project fixtures from releases 0.3.0 through 1.1.0-beta.1, covering schemas 1–8 and 1.0.0-rc.1. Loading, saved bytes and existing malformed-file messages stay unchanged. See [ADR 029](docs/ADR/029-schema-migrations.md).
+
 ## 1.1.0-beta.1 · Groove depth (unpublished test version)
 
 - Add per-track Delay and Reverb sends, 0–100% and post-fader, feeding a shared stereo delay and reverb separate from the master rack. The returns pass through the master rack, bypass keeps sends audible, Feedback and Decay automation apply, and Live gestures stay on the master rack. The right mixer button switches between **Mixer** (gain/pan) and **Sends**, with a lilac dot when sends are active behind the mixer view. Stems stay dry and byte-identical whatever the sends are; the mixed WAV and Tail include the send returns. Schema 8 stores `delaySend` and `reverbSend` per track only when a send is above zero, and all-zero sends keep earlier bytes. See [ADR 028](docs/ADR/028-track-sends.md).
