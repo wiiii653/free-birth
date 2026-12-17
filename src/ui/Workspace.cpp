@@ -48,18 +48,26 @@ void Panel::setupWorkspace() {
         box.setColour(ComboBox::backgroundColourId, ink);
         box.setColour(ComboBox::outlineColourId, rim);
     };
-    combo(rate, {967, 78, 123, 27}, "Export sample rate");
+    combo(rate, {967, 78, 112, 27}, "Export sample rate");
     for (int hz : {44100, 48000, 96000}) rate.addItem(String(hz) + " Hz", hz);
     rate.setSelectedId(48000, dontSendNotification);
-    combo(depth, {1095, 78, 131, 27}, "Export resolution");
+    combo(depth, {1083, 78, 145, 27}, "Export resolution");
     depth.addItem("16-bit PCM", 16);
     depth.addItem("24-bit PCM", 24);
     depth.addItem("32-bit float", 32);
+    depth.addItem("16-bit dithered", 17);
     depth.setSelectedId(24, dontSendNotification);
-    combo(bars, {967, 111, 106, 28}, "Duration in 4/4 bars");
+    depth.setTooltip("Export resolution. 16-bit dithered adds TPDF dither.");
+    combo(bars, {967, 111, 92, 28}, "Duration in 4/4 bars");
     for (int n : {1, 2, 4, 8, 16, 32, 64, 128}) bars.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
     bars.setSelectedId(4, dontSendNotification);
-    addButton(bounce, {1078, 109, 150, 32}, mint);
+    addButton(tail, {1063, 111, 46, 28}, mint);
+    tail.setButtonText("Tail");
+    tail.setClickingTogglesState(true);
+    tail.setName("Export tail");
+    tail.setTitle("Export ringing effect tail");
+    tail.setTooltip("Keep delay, reverb and release tails, up to 30 seconds.");
+    addButton(bounce, {1113, 109, 115, 32}, mint);
     bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
     bounce.setTooltip("Render from step one with the current mix, including mutes and solos.");
     bounce.onClick = [this] {
@@ -314,7 +322,7 @@ void Panel::pollWorkspace() {
             message = exportError.isEmpty() ? "Exported" : "";
             if (exportError == "Cancelled") message = exportError;
             else if (exportError.isNotEmpty()) showError(exportError);
-        } else bounce.setButtonText("Cancel   " + String(progress.load()) + "%");
+        } else bounce.setButtonText("Cancel " + String(progress.load()) + "%");
     }
     repaint(952, 14, 288, 700);
 }
@@ -473,7 +481,11 @@ void Panel::install(Project state, File file) {
 
 void Panel::startExport(File file, bool stems) {
     if (worker.joinable()) return;
-    const Wave options{rate.getSelectedId(), depth.getSelectedId(), std::max(1, bars.getSelectedId())};
+    const int selectedDepth = depth.getSelectedId();
+    const bool useDither = selectedDepth == 17;
+    Wave options{rate.getSelectedId(), useDither ? 16 : selectedDepth, std::max(1, bars.getSelectedId())};
+    options.dither = useDither;
+    options.tail = tail.getToggleState();
     progress.store(0);
     complete.store(false);
     cancel.store(false);

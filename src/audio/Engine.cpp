@@ -220,8 +220,20 @@ void Engine::setGain(int db) noexcept {
     level.store(std::pow(10.f, db / 20.f));
 }
 
+void Engine::ringOut() noexcept {
+    offlineTail = true;
+    gestures.store(0);
+    player.disarm();
+    player.release();
+    listen.stop();
+    midiOut.cancel();
+    for (auto& group : voices)
+        for (auto& voice : group) voice.release();
+}
+
 void Engine::prepare(int sampleRate) noexcept {
     stop();
+    offlineTail = false;
     rate = std::clamp(sampleRate, 8000, 768000);
     clock.prepare(rate);
     player.prepare(rate);
@@ -346,7 +358,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
         clockBpm.store(0);
         clock.stop();
     }
-    const bool running = sync.enabled ? follow(sync, frames) : (request & 1u) != 0;
+    const bool running = !offlineTail && (sync.enabled ? follow(sync, frames) : (request & 1u) != 0);
     if (sync.enabled && !running && player.held >= 0) {
         for (int r = 0; r < Poly::count; ++r)
             if (player.holding(r)) voices[player.track][r].release();
@@ -371,7 +383,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     }
     const float monitorMix = float(testTone.load());
     const bool pending = std::min(player.due[0], player.due[1]) < frames;
-    const bool preview = !running && !sync.enabled && (pending || player.held >= 0 || player.preview > 0);
+    const bool preview = !offlineTail && !running && !sync.enabled
+                         && (pending || player.held >= 0 || player.preview > 0);
     const bool starting = running && clock.frame() == 0;
     const bool firstPreview = preview && !audition;
     audition = preview;
@@ -394,13 +407,13 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     const int bpm = sync.enabled ? (speed + 25) / 50 : tempo.load();
     clock.setTempo(bpm);
     clock.setSwing(swing.load());
-    const int held = gestures.load();
+    const int held = offlineTail ? 0 : gestures.load();
     rack.block(effects, bpm, held & echo, held & space);
     if (firstPreview || (starting && preroll)) rack.edge(effects, 0, true);
     const bool silent = muted.load();
     midiOut.block(outputEpoch,micros,rate,frames,silent || monitorMix ? 0u : audible,
                   running && !sync.enabled && stem < 0,parts);
-    const float next = (running || preview) && !silent ? level.load() : 0.f;
+    const float next = (running || preview || offlineTail) && !silent ? level.load() : 0.f;
     if (next != target) {
         target = next;
         remaining = rampLength;
@@ -422,7 +435,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             --preroll;
             player.counting.store((preroll + 3) / 4);
         }
-        if (midiOut.enabled()) midiOut.frame(i,bpm,preroll > 0);
+        if (!offlineTail && midiOut.enabled()) midiOut.frame(i,bpm,preroll > 0);
         if (tick) {
             if (clock.step() % 4 == 0) player.beat(clock.step() / 4, preroll > 0);
             if (!preroll) advanceTracks();
@@ -461,7 +474,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
         if (remaining > 0)
             amplitude = --remaining == 0 ? target : amplitude + delta;
         Stereo value{};
-        if (running || preview || amplitude > 0) {
+        if (running || preview || offlineTail || amplitude > 0) {
             const float stepSize = 1.f / rampLength;
             blend += std::clamp(monitorMix - blend, -stepSize, stepSize);
             Stereo mix{};
@@ -501,7 +514,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             if (outputs[ch] != nullptr)
                 outputs[ch][i] = channels == 1 ? (value[0] + value[1]) * 0.5f : value[ch % 2];
     }
-    if (!running)
+    if (!running && !offlineTail)
         for (auto& track : tracks)
             track.position.store(0);
     reductionDb.store(running && stem < 0 ? rack.reduction() : 0.f);

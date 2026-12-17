@@ -10,6 +10,7 @@ public:
     AtomicFile(const AtomicFile&) = delete;
     AtomicFile& operator=(const AtomicFile&) = delete;
     void write(const void*, size_t);
+    void patch(size_t offset, const void*, size_t);
     void commit(bool backup);
 private:
     std::filesystem::path destination, temporary;

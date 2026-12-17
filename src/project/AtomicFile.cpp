@@ -42,6 +42,13 @@ void AtomicFile::write(const void* data, size_t count) {
         throw std::runtime_error("Write failed. Check free disk space.");
 }
 
+void AtomicFile::patch(size_t offset, const void* data, size_t count) {
+    if (std::fseek(stream, static_cast<long>(offset), SEEK_SET) != 0)
+        throw std::runtime_error("Cannot seek in the temporary file.");
+    if (std::fwrite(data, 1, count, stream) != count)
+        throw std::runtime_error("Write failed. Check free disk space.");
+}
+
 void AtomicFile::commit(bool backup) {
     if (std::fflush(stream)) throw std::runtime_error("Unable to flush file.");
 #ifdef _WIN32

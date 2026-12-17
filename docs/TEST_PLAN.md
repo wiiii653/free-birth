@@ -51,6 +51,12 @@ The two passes each process 30 minutes at 48 kHz in 128-frame blocks, 137 BPM an
 
 For the input path, connect a virtual MIDI source, select the port, learn channel 3 CC 71 for Acid A gain and send value 100. Verify −8 dB and key 327 in the saved project. Arm Follow clock, send Start followed by 180 clock pulses at 20 ms intervals, observe the transition to the second one-bar scene, then send Stop. Verify that local Stop restores the internal clock and that opening the project does not arm a device.
 
+## Export quality
+
+- Run the export tests in [tests/unit/Export.cpp](../tests/unit/Export.cpp). They cover the clamped integer quantizer at 16 and 24 bits, TPDF mean and quarter-LSB error variance around several fractional code levels, repeatable dithered exports, ignored dither at 24 and 32 bits, muted minimum tails, pattern and song tails with a matching pre-fade prefix, no restarted sequence, gaps longer than 5 ms between delay repeats, the 30-second cap with a 1-second fade, equal stem frame counts with silent padding, cancellation during the tail preserving an earlier file and removing stem staging, monotonic progress reaching 100 only on success, and `ringOut()` leaving steps and track positions frozen while audio continues.
+- Keep the new options off and compare several pattern and song renders with effects and automation across 44.1, 48 and 96 kHz and 16, 24 and 32 bits, plus stems, against the previous commit's scratch renderer by SHA-256. Do not commit those hashes as a test.
+- In the Linux smoke run, check the export controls at the top right still fit: the duration, Tail toggle and Export WAV button match the click coordinates, and the 16-bit dithered resolution item is fully visible with the menu open. Inspect a 1260×726 Xvfb screenshot.
+
 ## Release and accessibility checks
 
 CTest also runs `engine_profile`, which writes `profile.csv` in the build tree. Run the executable without arguments to print the table. The [release guide](RELEASE.md) defines the workload, timing and instrumentation limits. The probe validates its allocation and lock counters with deliberate calls before measuring audio. Any detected heap or mutex calls, missing signal or invalid samples fail the test. Review timing data separately.
