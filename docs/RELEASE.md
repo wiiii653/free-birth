@@ -1,4 +1,4 @@
-# FreeBirth 1.1.0-beta.1 • Desktop release checks
+# FreeBirth 1.2.0-dev • Desktop release checks
 
 The three supported download targets are Windows x64 (Windows Server 2022 runner), Ubuntu 24.04 x64 and macOS 15 universal2 (Apple Silicon and Intel). The published 1.0.0-rc.1 macOS archive was Apple Silicon only; archives built from this revision contain both slices. Extract the entire archive before launching. The Windows application is FreeBirth.exe, the macOS bundle is FreeBirth.app and the Linux executable is FreeBirth. These portable community builds have detached SSH signatures. The macOS bundle also carries an automatic ad-hoc seal, which is not a Developer ID signature. They lack Windows Authenticode and Apple notarization. Operating systems may warn or block startup.
 
