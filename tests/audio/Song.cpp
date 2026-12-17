@@ -10,7 +10,7 @@ TEST_CASE("song scene entry latches all four clips, repeats polymeter and restar
     song.enabled = true;
     song.length = 2;
     song.scenes[0].bars = 2;
-    song.scenes[1].clips = {1, 4, 4, 4};
+    song.scenes[1].clips = {1, Scene::rest, Scene::rest, Scene::rest};
     e.tracks[0].setLength(15);
     e.selectSlot(0, 3);
     e.timeline.apply(song);
@@ -106,7 +106,7 @@ TEST_CASE("MIDI learn is channel specific and song history restores mixer, bindi
     Session::control(e, 8 + fx::bass, 0);
     Song s;
     s.enabled = true;
-    s.scenes[15] = {{4, 3, 2, 1}, 8};
+    s.scenes[15] = {{Scene::rest, 3, 2, 1}, 8};
     e.timeline.apply(s);
     history.move(e, false);
     CHECK(e.effects.values[fx::bass].load() == 0);
@@ -119,6 +119,65 @@ TEST_CASE("MIDI learn is channel specific and song history restores mixer, bindi
     CHECK(e.timeline.read() == s);
     CHECK(e.effects.values[fx::bass].load() == -12);
     CHECK(e.tracks[1].pan.load() == 100);
+}
+
+TEST_CASE("scene packing round trips every clip value with extreme bars, duration and carry") {
+    for (int bars : {1, 8})
+        for (int duration : {0, 1, 127, 128})
+            for (bool carry : {false, true})
+                for (int clip = Scene::rest; clip < Pattern::slots; ++clip) {
+                    Scene scene;
+                    scene.clips = {clip, clip == Scene::rest ? 15 : Scene::rest, clip, 4};
+                    scene.bars = bars;
+                    scene.duration = duration;
+                    scene.carry = carry;
+                    CHECK(Scene::unpack(scene.pack()) == scene);
+                }
+    Scene four;
+    four.clips = {4, 4, 4, 4};
+    CHECK(Scene::unpack(four.pack()).clips[0] == 4);
+    CHECK(Scene::rest != 4);
+    Song song;
+    song.length = 16;
+    for (int i = 0; i < Song::capacity; ++i) {
+        song.scenes[i].clips = {i, 15 - i, i == 7 ? Scene::rest : (i + 4) % 16, Scene::rest};
+        song.scenes[i].bars = 1 + i % 8;
+        song.scenes[i].duration = i * 8;
+        song.scenes[i].carry = i % 2 == 0;
+    }
+    Timeline timeline;
+    timeline.apply(song);
+    CHECK(timeline.read() == song);
+}
+
+TEST_CASE("song playback, rests and carry use pattern slots above three") {
+    Engine e;
+    e.prepare(48000);
+    e.selectSlot(0, 15);
+    e.tracks[0].setLength(15);
+    e.selectSlot(2, 4);
+    e.tracks[2].setLength(7);
+    Song song;
+    song.enabled = true;
+    song.length = 2;
+    song.scenes[0] = {{15, Scene::rest, 4, 9}, 1, 0, false};
+    song.scenes[1] = {{15, Scene::rest, 4, 9}, 1, 0, true};
+    e.timeline.apply(song);
+    e.play();
+    e.render(nullptr, 0, 96000);
+    CHECK(e.timeline.position.load() == 0);
+    CHECK(e.tracks[0].sounding.load() == 15);
+    CHECK(e.tracks[1].sounding.load() == Scene::rest);
+    CHECK(e.tracks[2].sounding.load() == 4);
+    CHECK(e.tracks[3].sounding.load() == 9);
+    CHECK(e.tracks[0].position.load() == 0);
+    CHECK(e.tracks[1].position.load() == -1);
+    e.render(nullptr, 0, 1);
+    CHECK(e.timeline.position.load() == 1);
+    CHECK(e.tracks[0].sounding.load() == 15);
+    CHECK(e.tracks[0].position.load() == 1);
+    CHECK(e.tracks[2].position.load() == 2);
+    CHECK(e.tracks[1].position.load() == -1);
 }
 
 TEST_CASE("a stale timeout cannot cancel a new MIDI pulse or restart") {

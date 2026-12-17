@@ -30,8 +30,10 @@ void Panel::setupWorkspace() {
     addButton(saveAs, {1147, 42, 80, 30}, mint);
     blank = saved;
     for (auto& t : blank.tracks)
-        for (auto& bank : t.banks)
+        for (auto& bank : t.banks) {
+            bank.length = 16;
             for (auto& lane : bank.lanes) lane = {};
+        }
     empty.onClick = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
     open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
     save.onClick = [this] {
@@ -84,22 +86,42 @@ void Panel::setupWorkspace() {
         preset(device.engine, track, patches.getSelectedId() - 1);
         selectTrack(track);
     };
+    addButton(patternPrev, {966, 209, 18, 33}, violet);
+    addButton(patternNext, {1002, 209, 18, 33}, violet);
+    patternPrev.setButtonText("<");
+    patternNext.setButtonText(">");
+    patternPrev.setName("Previous pattern page");
+    patternNext.setName("Next pattern page");
+    patternPrev.setTitle("Previous pattern page");
+    patternNext.setTitle("Next pattern page");
+    patternPrev.onClick = [this] { changePatternPage(-1); };
+    patternNext.onClick = [this] { changePatternPage(1); };
+    addAndMakeVisible(patternPageLabel);
+    patternPageLabel.setBounds({984, 209, 18, 33});
+    patternPageLabel.setJustificationType(Justification::centred);
+    patternPageLabel.setFont(FontOptions(15.f, Font::bold));
+    patternPageLabel.setColour(Label::textColourId, bright);
+    patternPageLabel.setColour(Label::backgroundColourId, Colours::transparentBlack);
+    patternPageLabel.setInterceptsMouseClicks(false, false);
     for (int i = 0; i < 4; ++i) {
         auto& b = bankButtons[i];
         addButton(b, {1021 + i * 52, 209, 50, 33}, mint);
-        b.setButtonText(String::charToString('A' + i));
-        b.setTooltip("Edit this bank. In Pattern mode it plays on the next sixteenth.");
+        b.setButtonText(String(Pattern::label(i)));
         b.onClick = [this, i] {
             editor().endDrag();
             playingView->finish();
-            device.engine.selectSlot(track, i);
+            device.engine.selectSlot(track, patternPage * Pattern::pageSize + i);
             if (!playingView->isVisible()) selectPage(0);
             selectTrack(track);
         };
         auto& pageButton = pages[i];
         addButton(pageButton, {966 + i * 66, 249, 64, 32}, violet);
         pageButton.setButtonText(String(16 * i + 1) + "-" + String(16 * i + 16));
-        pageButton.setTooltip("View steps. Raise Length to include dimmed steps in playback.");
+        const auto stepInfo = "View steps " + String(16 * i + 1) + " to " + String(16 * i + 16)
+                            + ". Raise Length to include dimmed steps in playback.";
+        pageButton.setName("Steps " + String(16 * i + 1) + " to " + String(16 * i + 16));
+        pageButton.setTitle("Steps " + String(16 * i + 1) + " to " + String(16 * i + 16));
+        pageButton.setTooltip(stepInfo);
         pageButton.onClick = [this, i] { selectPage(i); };
         const int y = 390 + i * 79;
         addButton(channelMute[i], {1151, y, 37, 28}, amber);
@@ -147,10 +169,41 @@ void Panel::syncWorkspace() {
     patches.setTextWhenNothingSelected("Load preset...");
     patches.addItemList(isKit() ? StringArray{"Original", "Tight", "Sub room", "High voltage"}
                                 : SoundView::presets(), 1);
-    for (int i = 0; i < 4; ++i)
-        bankButtons[i].setToggleState(i == device.engine.tracks[track].selected(), dontSendNotification);
+    syncPatternPage();
     paste.setEnabled(clipboard.lanes.size() == size_t(isKit() ? device.engine.kits[track - 2].size() : bass().voices()));
     syncPages();
+}
+
+void Panel::syncPatternPage() {
+    const int selectedSlot = device.engine.tracks[track].selected();
+    for (int i = 0; i < Pattern::pageSize; ++i) {
+        const int slot = patternPage * Pattern::pageSize + i;
+        const auto patternName = String(Pattern::label(slot));
+        auto& b = bankButtons[i];
+        b.setButtonText(patternName);
+        b.setToggleState(slot == selectedSlot, dontSendNotification);
+        b.setName("Edit pattern " + patternName);
+        b.setTitle("Edit pattern " + patternName);
+        b.setTooltip("Edit pattern " + patternName + ". In Pattern mode it plays on the next sixteenth.");
+    }
+    patternPageLabel.setText(String(patternPage + 1), dontSendNotification);
+    const auto pageInfo = "Pattern page " + String(patternPage + 1) + " of " + String(Pattern::pages);
+    patternPageLabel.setName(pageInfo);
+    patternPageLabel.setTitle(pageInfo + ". Comma and full stop change pages.");
+    patternPageLabel.setTooltip(pageInfo + ". Comma and full stop change pages.");
+    patternPrev.setTooltip("Previous pattern page (comma). Current: " + pageInfo + ".");
+    patternNext.setTooltip("Next pattern page (full stop). Current: " + pageInfo + ".");
+    patternPrev.setTitle("Previous pattern page");
+    patternNext.setTitle("Next pattern page");
+}
+
+void Panel::changePatternPage(int delta) {
+    int next = (patternPage + delta) % Pattern::pages;
+    if (next < 0) next += Pattern::pages;
+    patternPage = next;
+    syncPatternPage();
+    if (live && live->isVisible()) live->poll();
+    repaint();
 }
 
 void Panel::syncPages() {
@@ -207,10 +260,10 @@ void Panel::pasteBank(bool duplicate) {
 }
 
 void Panel::paintWorkspace(Graphics& g) {
-    auto label = [&](const String& s, int x, int y, int w, Colour colour, float size = 15.f) {
+    auto label = [&](const String& s, int x, int y, int w, Colour colour, float size = 15.f, int height = 26) {
         g.setColour(colour);
         g.setFont(FontOptions(size, Font::bold));
-        g.drawText(s, x, y, w, 26, Justification::centredLeft);
+        g.drawText(s, x, y, w, height, Justification::centredLeft);
     };
     for (auto rect : {Rectangle<float>{952, 14, 288, 134}, {952, 160, 288, 182}, {952, 354, 288, 358}}) {
         g.setColour(surface);
@@ -223,9 +276,12 @@ void Panel::paintWorkspace(Graphics& g) {
     label(message, 1138, 15, 91, mint);
     label(tabs[track].getButtonText(), 968, 174, 72, mint, 14.f);
     const int sounding = device.engine.tracks[track].sounding.load();
+    const int selectedSlot = device.engine.tracks[track].selected();
     const bool inSong = device.engine.playing() && device.engine.timeline.position.load() >= 0;
-    label(!inSong ? String("Bank") : sounding == Scene::rest ? String("Rest")
-          : "Live " + String::charToString('A' + sounding), 968, 212, 50, inSong ? amber : dim);
+    const String patternStatus = inSong
+        ? (sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding)))
+        : "Selected " + String(Pattern::label(selectedSlot));
+    label(patternStatus, 968, 327, 200, inSong ? amber : dim, 13.f, 14);
     label("MIXER", 968, 360, 77, bright);
     label("Gain", 1053, 360, 57, dim);
     label("Pan", 1119, 360, 52, dim);
@@ -298,7 +354,7 @@ void Panel::pollWorkspace() {
         if (i == track) {
             for (int k = 0; k < 4; ++k)
                 bankButtons[k].setColour(TextButton::buttonOnColourId,
-                    device.engine.playing() && sounding == k ? amber : mint);
+                    device.engine.playing() && sounding == patternPage * Pattern::pageSize + k ? amber : mint);
         }
         peaks[i] = jmax(t.peak.exchange(0), peaks[i] * 0.83f);
         if (peaks[i] < 0.00001f) peaks[i] = 0;

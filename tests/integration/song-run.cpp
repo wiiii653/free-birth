@@ -18,8 +18,8 @@ int main() {
         song.enabled = true;
         song.length = 3;
         song.scenes[0].bars = 2;
-        song.scenes[1].clips = {1, 0, 0, 4};
-        song.scenes[2].clips = {0, 4, 0, 0};
+        song.scenes[1].clips = {1, 0, 0, Scene::rest};
+        song.scenes[2].clips = {0, Scene::rest, 0, 0};
         e.timeline.apply(song);
         if (external) {
             e.midiIn.arm(true);

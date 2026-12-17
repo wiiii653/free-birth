@@ -8,7 +8,7 @@ A group of N hits (1–4) uses offsets k/N within the swung step. Compare twelve
 
 ## Probability and locks
 
-At each edge the callback reads one seed and latches one 64-bit word per lane. A 32-bit integer hash combines the seed, absolute sixteenth ordinal, track and drum row. Multiply the hash by 100 and take the high 32 bits. Play when this number is below Chance. A single decision covers all hits in a group. Banks share a track's sequence of draws. Muting or editing other tracks cannot shift the sequence. Restart resets the ordinal and clears delay and reverb history. Offline export starts at ordinal zero.
+At each edge the callback reads one seed and latches one 64-bit word per lane. A 32-bit integer hash combines the seed, absolute sixteenth ordinal, track and drum row. Multiply the hash by 100 and take the high 32 bits. Play when this number is below Chance. A single decision covers all hits in a group. All 16 patterns share a track's sequence of draws. Muting or editing other tracks cannot shift the sequence. Restart resets the ordinal and clears delay and reverb history. Offline export starts at ordinal zero.
 
 Both locks use a normalized percentage x. Lock A sets acid cutoff to 40 × 250^(x/100) Hz or drum pitch to round(24x/100) − 12 semitones. Lock B sets resonance directly or drum decay to 20 + round(180x/100) percent. A lock overrides manual settings only for that accepted group. Synth targets smooth as usual, including during gate release. Drum controls latch per hit. Off follows the manual controls. Edits to a latched group wait until its next pass.
 
@@ -20,13 +20,15 @@ The master has eight independent lanes with 16 positions indexed by the shared b
 
 The shared swung clock remains authoritative. Its instantaneous position is the sixteenth ordinal times 28,800 plus the floor of 28,800 times the elapsed fraction of that sixteenth. The remainder stays in the transport. Each track counts local spans of 28,800 (sixteenth), 57,600 (eighth), 19,200 (sixteenth triplet) or 14,400 (thirty-second) ticks. All follow swing. An edited resolution restarts that track on the next global edge. A fresh clip or transport starts at local step one.
 
-The engine reads a column 12% of its local interval early. Each lane shifts the group by a signed integer percentage from −12 to +12. The cursor follows the nominal edge. The first step cannot precede a launch. Notes already anticipated by an outgoing bank can sound before the change. On the switch, discard its remaining scheduled hits. An edit after preview takes effect on a later pass. One probability draw covers the group. The counter starts at the launch's global sixteenth and advances once per local step.
+The engine reads a column 12% of its local interval early. Each lane shifts the group by a signed integer percentage from −12 to +12. The cursor follows the nominal edge. The first step cannot precede a launch. Notes already anticipated by an outgoing pattern can sound before the change. On the switch, discard its remaining scheduled hits. An edit after preview takes effect on a later pass. One probability draw covers the group. The counter starts at the launch's global sixteenth and advances once per local step.
+
+Each track has 16 patterns in slots `(pattern page − 1) × 4 + letter`. The per-track slot request packs the four-bit slot below the launch quantum. A selected pattern latches at the next eligible edge; rest never indexes a pattern length or bank. Song scenes store four clips (0–15 or rest) in a 32-bit packed scene, published one lock-free 64-bit atomic per scene. Recorded takes put a 32-bit take id above the scene; a take id wrap clears the 16 scene words before reusing an id. See [ADR 025](ADR/025-pattern-pages.md).
 
 Ratchets use equal subdivisions of the local span from the shifted onset. At maximum late shift the fourth hit falls at 87%, before the earliest next onset at 88%. A new hit takes precedence over a coincident release. The final hit may slide. Stereo and stem exports round up to the first frame after the song's full duration, including an odd final swung sixteenth. See [ADR 009](ADR/009-live.md) for recording and launches.
 
 ## Synth polyphony
 
-The four rows share one track clock and slot. The row number participates in the seeded chance decision. Each row schedules its own shift, locks, ratchets, gate and outgoing slide. A held key temporarily overrides triggers and releases on its row. The next scheduled onset after release can sound again. Changing the mode does not rewind the transport.
+The four rows share one track clock and pattern slot. The row number participates in the seeded chance decision. Each row schedules its own shift, locks, ratchets, gate and outgoing slide. A held key temporarily overrides triggers and releases on its row. The next scheduled onset after release can sound again. Changing the mode does not rewind the transport.
 
 MIDI export includes the sounding lanes on the existing track channel. Retriggers preserve a new onset and overlapping unisons share a final release. Import in Poly chooses a free lane at the quantized onset. Extra notes at a full onset count as collisions. A MIDI file does not describe the original row assignments. See [ADR 014](ADR/014-polyphony.md).
 

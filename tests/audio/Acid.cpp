@@ -1,6 +1,7 @@
 #include "audio/Engine.h"
 #include <doctest/doctest.h>
 #include <complex>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -175,7 +176,9 @@ TEST_CASE("gate thresholds follow clock phase through tempo edits") {
 }
 
 TEST_CASE("pattern is block invariant and monitor-independent with exact stop silence") {
-    Engine a, b;
+    auto firstStorage = std::make_unique<Engine>(), secondStorage = std::make_unique<Engine>();
+    Engine& a = *firstStorage;
+    Engine& b = *secondStorage;
     for (auto* engine : {&a, &b}) {
         engine->prepare(44100);
         engine->setTempo(137);
@@ -192,7 +195,9 @@ TEST_CASE("pattern is block invariant and monitor-independent with exact stop si
 }
 
 TEST_CASE("live edits change timbre and mute preserves the sequence") {
-    Engine a, b;
+    auto firstStorage = std::make_unique<Engine>(), secondStorage = std::make_unique<Engine>();
+    Engine& a = *firstStorage;
+    Engine& b = *secondStorage;
     for (auto* engine : {&a, &b}) {
         engine->prepare(48000);
         engine->play();

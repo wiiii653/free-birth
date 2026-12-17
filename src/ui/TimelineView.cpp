@@ -55,7 +55,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
             if (r == 0) { cell.view = this; cell.column = i; }
             String help = r == 0 ? "Select this scene. Drag its number to move it."
                         : r == 5 ? "Length in bars or recorded sixteenths (s). Shift-click to decrease."
-                        : String(tracks[r - 1]) + " bank A through D or rest. Shift-click to go back. Ctrl/Cmd-click to edit this bank.";
+                        : String(tracks[r - 1]) + " pattern on the visible pattern page or rest. Shift-click to go back. Ctrl/Cmd-click to edit its pattern and show its pattern page.";
             button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
                    "Scene " + String(i + 1) + ". " + help);
             cell.onClick = [this, i, r] { edit(i, r); };
@@ -63,7 +63,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     }
     combo(sceneNumber, 17, 303, 115, "Selected scene");
     sceneNumber.onChange = [this] { pick(sceneNumber.getSelectedId() - 1); };
-    button(capture, 138, 302, 87, mint, "Capture the four selected banks into this scene");
+    button(capture, 138, 302, 87, mint, "Capture the four selected patterns into this scene");
     button(duplicate, 228, 302, 99, mint, "Insert a copy after this scene using the first inactive slot");
     button(earlier, 331, 302, 59, mint, "Move the selected scene one place earlier");
     button(later, 392, 302, 62, mint, "Move the selected scene one place later");
@@ -233,10 +233,10 @@ void TimelineView::arrange(Arrangement a) {
 void TimelineView::openClip(int column, int row) {
     const auto scene = engine.timeline.read().scenes[column];
     const int track = row - 1;
-    const int bank = scene.clips[track];
-    if (bank == Scene::rest) return;
+    const int pattern = scene.clips[track];
+    if (pattern == Scene::rest) return;
     panel.showTimeline(false);
-    engine.selectSlot(track, bank);
+    engine.selectSlot(track, pattern);
     panel.selectTrack(track);
     panel.selectPage(0);
     if (track < 2) panel.showRoll(true);
@@ -258,8 +258,17 @@ void TimelineView::edit(int column, int row) {
             scene.duration = (scene.duration - 1 + delta + 128) % 128 + 1;
             scene.bars = (scene.duration + 15) / 16;
         } else scene.bars = (scene.bars - 1 + delta + 8) % 8 + 1;
+    } else {
+        const int current = scene.clips[row - 1];
+        const int base = panel.patternPage * Pattern::pageSize;
+        if (current != Scene::rest && current / Pattern::pageSize != panel.patternPage)
+            scene.clips[row - 1] = base;
+        else {
+            const int letter = current == Scene::rest ? Pattern::pageSize : current - base;
+            const int next = (letter + delta + Pattern::pageSize + 1) % (Pattern::pageSize + 1);
+            scene.clips[row - 1] = next == Pattern::pageSize ? Scene::rest : base + next;
+        }
     }
-    else scene.clips[row - 1] = (scene.clips[row - 1] + delta + 5) % 5;
     engine.timeline.apply(song);
     refresh();
 }
@@ -323,12 +332,18 @@ void TimelineView::refresh() {
         for (int t = 0; t < 4; ++t) {
             const int clip = song.scenes[i].clips[t];
             auto& b = col[t + 1];
-            b.setButtonText(clip == Scene::rest ? "-" : String::charToString('A' + clip));
+            const auto patternName = clip == Scene::rest ? String("-") : String(Pattern::label(clip));
+            b.setButtonText(patternName);
             b.setTitle("Scene " + String(i + 1) + ", " + tracks[t] + ", "
-                       + (clip == Scene::rest ? String("rest") : "bank " + b.getButtonText()));
+                       + (clip == Scene::rest ? String("rest") : "pattern " + patternName));
             b.setToggleState(clip != Scene::rest && i < song.length, dontSendNotification);
             const auto c = t < 2 ? mint : violet;
-            b.setColour(TextButton::buttonOnColourId, c.darker(clip * 0.18f));
+            const float shade = clip == Scene::rest ? 0.f
+                : clip / Pattern::pageSize == 0
+                    ? float(clip) * 0.18f
+                    : std::min(0.54f, (clip % Pattern::pageSize) * 0.18f
+                                      + (clip / Pattern::pageSize) * 0.02f);
+            b.setColour(TextButton::buttonOnColourId, c.darker(shade));
         }
         for (auto& b : col) b.setEnabled(i < song.length);
     }

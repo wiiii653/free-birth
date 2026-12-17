@@ -60,7 +60,7 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine),
         panel.addSlider(s, rect, name, min, max, value, "");
         addAndMakeVisible(s);
     };
-    button(record, 177, 14, 122, red, "Record", "Record notes to this bank. Press again to finish.");
+    button(record, 177, 14, 122, red, "Record", "Record notes to this pattern. Press again to finish.");
     record.setColour(TextButton::buttonColourId, Colour{0xff973e44});
     record.onClick = [this] { recordPass(); };
     button(overdub, 305, 14, 103, mint, "Overdub", "Overdub keeps untouched steps. Replace clears the loop on the first new note.");
@@ -121,7 +121,7 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine),
     report.setName("Live notes and recorder status");
     report.setTitle(report.getName());
     slider(bar, {415, 442, 159, 32}, "First MIDI bar to import", 1, 128, 1);
-    button(read, 602, 441, 145, violet, "Import MIDI", "Read notes into this bank from the selected bar, using the current channel and mode.");
+    button(read, 602, 441, 145, violet, "Import MIDI", "Read notes into this pattern from the selected bar, using the current channel and mode.");
     button(write, 753, 441, 149, mint, "Export MIDI", "Export four tracks for the chosen WAV duration or one complete song.");
     read.onClick = [this] { panel.choose(Panel::Action::readMidi); };
     write.onClick = [this] { panel.choose(Panel::Action::writeMidi); };
@@ -374,7 +374,7 @@ void PlayView::paint(Graphics& g) {
     const int position = engine.playing() && !engine.player.counting.load() && track.sounding.load() == track.selected()
         ? track.position.load() : -1;
     const int start = jmax(0, position / 16) * 16;
-    const String slot = String::charToString('A' + track.selected());
+    const String slot = String(Pattern::label(track.selected()));
     text(panel.tabs[panel.track].getButtonText() + "   /   " + slot, 18, 397, 140, mint, 17);
     for (int i = 0; i < 16; ++i) {
         const int col = i + start;

@@ -250,6 +250,7 @@ void Panel::selectTrack(int i, bool stay) {
     if (!isKit())
         selections[track] = selected;
     track = i;
+    patternPage = device.engine.tracks[track].selected() / Pattern::pageSize;
     group = -1;
     for (int j = 0; j < 4; ++j)
         tabs[j].setToggleState(track == j, dontSendNotification);
@@ -282,6 +283,7 @@ void Panel::selectTrack(int i, bool stay) {
     if (sampling) sampler->sync(grid().selectedRow());
     if (editingSound) sound->sync();
     if (playing) playingView->sync();
+    if (live && live->isVisible()) live->poll();
 }
 
 void Panel::refreshEditor() {
@@ -549,6 +551,12 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (letter == 'M')
         mute.triggerClick();
     else if (live->isVisible()) return live->shortcut(key);
+    else if (key.isKeyCode(',') || key.isKeyCode('.')) {
+        if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
+            || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+        changePatternPage(key.isKeyCode(',') ? -1 : 1);
+        return true;
+    }
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
     else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;

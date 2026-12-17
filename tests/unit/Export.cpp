@@ -294,7 +294,7 @@ TEST_CASE("pattern and song tails never restart the sequence") {
             project.song.enabled = true;
             project.song.length = 1;
             project.song.scenes[0] = Scene{};
-            project.song.scenes[0].clips = {0, 4, 4, 4};
+            project.song.scenes[0].clips = {0, Scene::rest, Scene::rest, Scene::rest};
             project.song.scenes[0].bars = 1;
         }
         Wave plain{48000, 24, 1};
