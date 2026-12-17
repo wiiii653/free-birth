@@ -94,6 +94,7 @@ target_compile_definitions(engine PUBLIC FREEBIRTH_VERSION="${FREEBIRTH_RELEASE_
 freebirth_target_defaults(engine)
 if(FREEBIRTH_FUZZ)
     target_compile_options(engine PRIVATE -fsanitize=fuzzer-no-link)
+    target_compile_definitions(engine PRIVATE _GLIBCXX_ASSERTIONS)
 endif()
 FetchContent_Declare(json SOURCE_SUBDIR single_include
     URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.11.3
@@ -102,6 +103,42 @@ FetchContent_MakeAvailable(json)
 target_include_directories(engine SYSTEM PRIVATE ${json_SOURCE_DIR}/single_include)
 file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects" FREEBIRTH_FIXTURE_DIR)
 file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus" FREEBIRTH_FUZZ_CORPUS_DIR)
+set(FREEBIRTH_FUZZ_MAX_LEN_PROJECT 524288 CACHE STRING "Max input size for fuzz_project")
+set(FREEBIRTH_FUZZ_MAX_LEN_KIT 65536 CACHE STRING "Max input size for fuzz_kit")
+set(FREEBIRTH_FUZZ_MAX_LEN_WAV 131072 CACHE STRING "Max input size for fuzz_wav")
+set(FREEBIRTH_FUZZ_MAX_LEN_MIDI 131072 CACHE STRING "Max input size for fuzz_midi")
+set(FREEBIRTH_FUZZ_MAX_LEN_ROUTING 32768 CACHE STRING "Max input size for fuzz_routing")
+function(freebirth_check_fuzz_seed target limit path)
+    if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
+        return()
+    endif()
+    file(SIZE "${path}" _freebirth_seed_size)
+    if(_freebirth_seed_size GREATER ${limit})
+        string(TOUPPER "${target}" _freebirth_target_upper)
+        message(FATAL_ERROR
+            "Committed fuzz seed ${path} is ${_freebirth_seed_size} bytes, larger than "
+            "-max_len=${limit} for ${target}; libFuzzer would truncate it. "
+            "Raise FREEBIRTH_FUZZ_MAX_LEN_${_freebirth_target_upper} in CMake and tests/fuzz/run.sh.")
+    endif()
+endfunction()
+function(freebirth_check_fuzz_globs target limit)
+    file(GLOB _freebirth_seeds LIST_DIRECTORIES false ${ARGN})
+    foreach(_freebirth_seed IN LISTS _freebirth_seeds)
+        freebirth_check_fuzz_seed("${target}" "${limit}" "${_freebirth_seed}")
+    endforeach()
+endfunction()
+freebirth_check_fuzz_globs(project ${FREEBIRTH_FUZZ_MAX_LEN_PROJECT}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/project/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects/*.fbproj")
+freebirth_check_fuzz_globs(kit ${FREEBIRTH_FUZZ_MAX_LEN_KIT}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/kit/*")
+freebirth_check_fuzz_globs(wav ${FREEBIRTH_FUZZ_MAX_LEN_WAV}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/wav/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects/FreeBirth Samples/*.wav")
+freebirth_check_fuzz_globs(midi ${FREEBIRTH_FUZZ_MAX_LEN_MIDI}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/midi/*")
+freebirth_check_fuzz_globs(routing ${FREEBIRTH_FUZZ_MAX_LEN_ROUTING}
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus/routing/*")
 
 option(BUILD_APP "Build the JUCE desktop application" ON)
 if(FREEBIRTH_FUZZ AND BUILD_APP)
@@ -127,7 +164,7 @@ if(FREEBIRTH_FUZZ)
         add_executable(fuzz_${_name} tests/fuzz/fuzz_${_name}.cpp)
         target_link_libraries(fuzz_${_name} PRIVATE engine)
         target_include_directories(fuzz_${_name} SYSTEM PRIVATE ${json_SOURCE_DIR}/single_include)
-        target_compile_definitions(fuzz_${_name} PRIVATE FREEBIRTH_FUZZ=1)
+        target_compile_definitions(fuzz_${_name} PRIVATE FREEBIRTH_FUZZ=1 _GLIBCXX_ASSERTIONS)
         target_compile_definitions(fuzz_${_name} PRIVATE FREEBIRTH_FIXTURE_DIR="${FREEBIRTH_FIXTURE_DIR}")
         freebirth_target_defaults(fuzz_${_name})
         target_compile_options(fuzz_${_name} PRIVATE -fsanitize=fuzzer)
