@@ -20,6 +20,7 @@
 
 ## Tested
 
+- A2 in GitHub CI ([run 49938126062](https://github.com/wiiii653/free-birth/actions/runs/49938126062)): all six jobs passed. Linux, Windows and macOS (AppleClang, universal2) built with `FREEBIRTH_WERROR=ON`. ASan + UBSan `ctest`, the ThreadSanitizer `engine_threads` run and the Xvfb UI smoke test, with all three sections, passed on ubuntu-24.04. Earlier smoke failures came from evilwm exiting at once without X core fonts; `xfonts-base` fixed it. Before pushing, a local Clang 21 build with warnings as errors exposed four AppleClang-style shadow warnings, now fixed.
 - A2 local verification on Ubuntu x86-64, GCC 15.2 and CMake 4.2.3: Release `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`, `cmake --build build` and `ctest --test-dir build --output-on-failure` passed 3/3 (`engine_tests` 22.51 s, `engine_profile` 5.71 s, `engine_threads` 2.57 s). A separate Debug engine-only `build-a2-asan` with `FREEBIRTH_SANITIZE=address,undefined -DFREEBIRTH_WERROR=ON` passed `ctest` 3/3 (197.02 s, 38.66 s, 2.59 s). A separate Debug engine-only `build-a2-tsan` with `FREEBIRTH_SANITIZE=thread -DFREEBIRTH_WERROR=ON` ran `engine_threads` clean under `TSAN_OPTIONS=halt_on_error=1` in four runs (last two reported 117,608 frames in 344 blocks, 3,790 editor/mixer operations, 68 MIDI messages). A Release `build-a2-werror` with `BUILD_APP=ON -DFREEBIRTH_WERROR=ON` compiled warning-free. Python `yaml.safe_load` and `bash -n` accepted both workflows and all run blocks.
 - `tests/integration/linux-smoke.sh build/FreeBirth_artefacts/Release/FreeBirth` passed locally against the Release app, including the base arrangement, recovery, stems, keyboard, live, sound, keys/MIDI, sampler, piano-roll and chord passes. `evilwm` and `xdotool` were not installed system-wide, so matching Ubuntu packages were extracted into `/tmp` for the run; the failure-artifact path was also checked with a dummy executable and produced logs, `failure.txt` and a PNG screenshot.
 
@@ -44,7 +45,7 @@ The [M20 release](https://github.com/wiiii653/free-birth/releases/tag/0.20.0) re
 
 ## Partial
 
-The new CI jobs (ASan + UBSan, ThreadSanitizer and Xvfb smoke) and the macOS/Windows `FREEBIRTH_WERROR=ON` builds have not run on GitHub yet. Windows keeps GCC/Clang-only warning flags until MSVC `/W4` can be verified. The Xvfb smoke job still needs to confirm PulseAudio startup, timing and failure-artifact upload on the GitHub runner; optional `FB_MIDI_TEST`/`FB_LOOPBACK_TEST` variants stay off there because virtual ALSA sequencer modules are unavailable.
+Windows keeps GCC/Clang-only warning flags until MSVC `/W4` can be verified. The optional `FB_MIDI_TEST`/`FB_LOOPBACK_TEST` smoke variants stay off in CI because hosted runners lack virtual ALSA sequencer modules. Without a window manager FreeBirth does not receive close requests under X11; every desktop session has one, so this only affects headless tests, which now check that evilwm started.
 
 The macOS seal, universal2 build, `lipo` check and launch have not run on a macOS runner. They need an authorized push and a green `build.yml` macOS job. The published 1.0.0-rc.1 macOS asset remains Apple Silicon only and is unchanged.
 
