@@ -93,13 +93,21 @@ Select a note or drum step. The four controls below the editor belong to that st
 - The sliders show position within the chosen ranges or **Off**. Double-click to return to **Off**. Titles and tooltips name the chosen lock, range and Off gesture. Locks hold for the step's ratchets and never change the manual knob or row level. The drum **Level lock** changes only local audio; external MIDI velocity and exported MIDI files do not carry locks.
 - Press **F** for **FX + Swing**. Swing at 50% is straight. Try 58% to delay alternate sixteenths. Change **Seed** to generate another sequence of probability decisions. Keep it unchanged to repeat the same performance from the start.
 
+## Mix the tracks
+
+The mixer panel on the right shows each track's stereo meter and its **M** and **S** buttons. The compact button at its top reads **Mixer** while each track shows **Gain** and **Pan**. Click it to switch the two sliders to **Delay** and **Reverb** sends and its label becomes **Sends**; click again to return. Controls stay in the same places, the starting view is **Mixer**, and the view choice is not saved in the project.
+
+Each track has a Delay send and a Reverb send from 0% to 100%, default 0%. Sends are post-fader: they follow track gain, pan, mute and solo. They feed a shared stereo delay and reverb separate from the master rack. The send delay follows **Time** and **Feedback**, and the send reverb follows **Decay**, including Feedback and Decay automation. The master **Delay** and **Reverb** amount knobs and the held **Echo** and **Reverb** gestures affect only the master rack, not the sends. There is no separate return level.
+
+The send returns join the mix before the master rack, so master EQ, drive, distortion, chorus, compression and master tanh apply to them. **Bypass** switches off the master rack only; the sends stay audible. Turning a send down stops new input and lets its echoes ring out. Restarting clears both send effects. While **Mixer** is shown, a small lilac dot on the button marks any send above zero and its tooltip explains the dot. Send changes are part of the shared song and mixer undo, mark the project changed, and **New** resets them to zero. Sends have no MIDI mapping, automation lane or step lock.
+
 ## Automate the mix
 
 ![Master effects with the delay automation lane selected](images/effects.png)
 
 1. Open **FX + Swing**. Choose **Delay** below its knob. **Time** sets the interval for the stereo ping-pong repeats. **Feedback** controls their decay.
 2. Drag the bars for steps 4, 8, 12 and 16 above the manual delay amount. Purple numbers mark automated steps. Click a number to return that step to the knob. Each lane repeats every bar, even when individual tracks have different lengths.
-3. Try another lane for distortion, three-band EQ or reverb. **Undo**, **Redo** and **Clear lane** work on automation in this view. **Bypass** lets you hear the dry mix. Press **F** to return to the patterns.
+3. Try another lane for distortion, three-band EQ or reverb. **Undo**, **Redo** and **Clear lane** work on automation in this view. **Bypass** lets you hear the dry mix, with track sends still audible. Feedback and Decay automation also drives the track send effects; the master Delay and Reverb amount knobs still act only on the rack. Press **F** to return to the patterns.
 
 ## Arrange a song
 
@@ -110,7 +118,13 @@ Select a note or drum step. The four controls below the editor belong to that st
 5. Press **Space**. Each track repeats at its own length. **Carry** keeps unchanged patterns running into the selected scene. The first scene always restarts. A mint outline marks selection and an amber number follows playback. Switch modes during playback at the next bar. **Back** closes the view while the song keeps playing.
 6. The song loops after its last scene. Editing a clip or its duration affects the next visit. Edit a pattern in the step editor to change every scene that references it. **Live** identifies the sounding pattern when you return to the editor.
 
-Sound and Song share a 128-entry history for synth settings, scenes, MIDI assignments, channel gain, pan, solo and mute, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Drum presets, track length, resolution and global mute are outside these histories.
+Sound and Song share a 128-entry history for synth settings, scenes, MIDI assignments, channel gain, pan, solo, mute, delay send, reverb send, master gain, tempo, swing, seed and manual effects. Changes between UI polls can group together. Continuous MIDI moves group until a short pause. Pattern and automation history stay separate. Drum presets, track length, resolution and global mute are outside these histories.
+
+## Export
+
+**Export WAV** renders the mix from step one, including mutes, solos, track sends and the master rack. **Tail** keeps ringing delay, reverb, send and release tails, up to 30 seconds.
+
+**Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. A stem contains no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
 
 ## Shortcuts and controls
 
