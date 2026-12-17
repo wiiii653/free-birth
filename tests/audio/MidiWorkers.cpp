@@ -434,8 +434,12 @@ TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouc
     rig.output.drum(2,drums::snare,90);
     REQUIRE(second->waitEntered());
     const auto begin = SteadyClock::now();
+    const std::array queues{rig.output.queue(0),rig.output.queue(1)};
     rig.ports.close();
     const auto elapsed = SteadyClock::now() - begin;
+    // Only the abandoned worker keeps its old queue.
+    CHECK(rig.output.queue(0) == queues[0]);
+    CHECK(rig.output.queue(1) != queues[1]);
     CHECK(elapsed < boundedLimit);
     CHECK_FALSE(rig.ports.connected());
     CHECK(first->closeCount() == 1);

@@ -20,9 +20,9 @@ bool Output::PortQueue::peek(unsigned ahead, Event& event) noexcept {
 
 bool Output::PortQueue::pop(Time now, Event& event) noexcept {
     if (!peek(0,event)) return false;
-    const unsigned current = generation->load(std::memory_order_acquire);
+    const unsigned live = generation->load(std::memory_order_acquire);
     const bool failed = fault.load(std::memory_order_acquire);
-    if (!failed && event.generation == current && event.micros > now) return false;
+    if (!failed && event.generation == live && event.micros > now) return false;
     retire(1);
     return true;
 }
