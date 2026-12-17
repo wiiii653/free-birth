@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Replace the project loader's overlapping schema flags with stepwise schema 1→8 migrations and add golden project fixtures from releases 0.3.0 through 1.1.0-beta.1, covering schemas 1–8 and 1.0.0-rc.1. Loading, saved bytes and existing malformed-file messages stay unchanged. See [ADR 029](docs/ADR/029-schema-migrations.md).
+
 ## 1.1.0-beta.1 · Groove depth (unpublished test version)
 
 - Licensing: the README now starts with what is MIT and what is AGPLv3, and the AGPL text is in the repository as `LICENSE-AGPL`. Desktop archives gain `notices/Additional.txt` with four third-party notices that were only in the bundled sources. A license gate checks every archive in packaging, in CI and before a release. See the [license audit](docs/DEPENDENCIES.md#11-license-audit).

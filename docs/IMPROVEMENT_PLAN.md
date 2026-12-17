@@ -98,10 +98,12 @@ Phase C is developed on `develop/1.2`, so `main` stays the 1.1 test version. Eac
 
 | ID | Change | Acceptance |
 | --- | --- | --- |
-| C1 | Golden fixtures for schemas 1–8 and stepwise migrations: each step upgrades one version, then one decoder reads the current form. | Every fixture loads to the same project and saves the same bytes as before the change. Malformed and unknown-version files still fail with their current messages. |
+| C1 **done** | Golden fixtures for schemas 1–8 and stepwise migrations: each step upgrades one version, then one decoder reads the current form. | Every fixture loads to the same project and saves the same bytes as before the change. Malformed and unknown-version files still fail with their current messages. |
 | C2 | Fuzz harnesses for project, kit, WAV, MIDI and routing files, built with clang/libFuzzer. CI runs each for a bounded time; crash cases join the corpus and the normal tests. | Each target runs clean for its time limit under ASan and UBSan. |
 | C3 | One worker per MIDI output, so a stalled driver cannot block the other port or shutdown. | A stalled-port test passes: the other port keeps its timing, Panic still works and the app closes in bounded time. |
 | C4 | Publish multi-step edits (paste, clear, mutate, undo) as whole patterns. | A concurrent test proves that a block never mixes old and new steps. Unedited projects render identically. |
+
+Status: C1 is implemented on `improve/c1-migrations` with real-release golden fixtures for schemas 1–8 and 1.0.0-rc.1, stepwise schema 1→8 migrations and one schema 8 decoder; loading, saved bytes and malformed-file messages were verified unchanged, and load timing stayed within budget. See [ADR 029](ADR/029-schema-migrations.md) and [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
 
 Exit evidence: fuzzing runs clean for the stated time per target. A test proves an edit is never torn. A stalled-port test passes.
 
@@ -119,4 +121,4 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md), and continue Phase C with C1.
+Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md), and continue Phase C with C2.
