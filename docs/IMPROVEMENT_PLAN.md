@@ -79,7 +79,7 @@ Then tag `1.0.0`. `main` moved on to 1.1 before this tag. The 1.0 candidate is c
 
 ### Phase B: M21 groove depth (1.1)
 
-Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.0 candidate. Each slice is its own pull request into that branch. Schema 8 is unreleased until 1.1, so later slices may extend it.
+Phase B is developed on the `develop/1.1` branch so `main` stays the tested 1.0.0 candidate. Each slice is its own pull request into that branch. Schema 8 was open for changes until 1.1.0-beta.1 was published on 2026-12-17. Later format changes need schema 9.
 
 | ID | Change | Acceptance |
 | --- | --- | --- |
