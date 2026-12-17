@@ -6,6 +6,7 @@
 #include <bit>
 #include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <random>
 #include <set>
 
@@ -863,4 +864,55 @@ TEST_CASE("a full sixteen-pattern project fits the 4 MiB project limit while kit
     auto kit = folder.dir / "big.fbkit";
     std::ofstream(kit, std::ios::binary) << std::string(1024 * 1024 + 1, ' ');
     CHECK_THROWS(DrumPreset::load(kit, drums::Machine::laneCount(drums::Kit::round)));
+}
+
+TEST_CASE("encoded text parses and dumps unchanged for every schema") {
+    Folder folder;
+    auto file = folder.dir / "encoded.fbproj";
+    auto all = defaultProject();
+    expandSynth(all, 0, Poly::poly);
+    expandSynth(all, 1, Poly::solo);
+    assignSample(all);
+    all.samples[0][0].name = "Kick \"08\" \\ \xC3\xA9.wav";
+    for (int t = 0; t < 4; ++t) {
+        for (int b = 0; b < Pattern::slots; ++b) {
+            auto& bank = all.tracks[t].banks[b];
+            bank.length = 16 + b % 5;
+            bank.lanes[0][b].enabled = true;
+            bank.lanes[0][b].note = Pattern::minNote + (b * 3 + t) % 61;
+        }
+        all.tracks[t].selected = 15;
+    }
+    all.song.enabled = true;
+    all.song.length = 2;
+    all.song.scenes[0].clips = {15, Scene::rest, 4, 10};
+    all.song.scenes[1].clips = {Scene::rest, 7, 0, 15};
+    all.save(file);
+    auto text = bytes(file);
+    REQUIRE(schemaVersion(text) == 8);
+    CHECK(nlohmann::json::parse(text).dump() == text);
+
+    for (int schema : {5, 6, 7}) {
+        auto p = defaultProject();
+        if (schema == 6) assignSample(p);
+        if (schema == 7) expandSynth(p, 0, Poly::poly);
+        p.save(file);
+        text = bytes(file);
+        REQUIRE(schemaVersion(text) == schema);
+        CHECK(nlohmann::json::parse(text).dump() == text);
+    }
+}
+
+TEST_CASE("invalid UTF-8 sample names fail before replacing a project file") {
+    Folder folder;
+    auto file = folder.dir / "keep.fbproj";
+    for (bool pages : {false, true}) {
+        auto p = defaultProject();
+        assignSample(p);
+        p.samples[0][0].name = std::string("bad\xff.wav");
+        if (pages) p.tracks[0].selected = 4;
+        std::ofstream(file, std::ios::binary) << "existing project";
+        CHECK_THROWS(p.save(file));
+        CHECK(bytes(file) == "existing project");
+    }
 }

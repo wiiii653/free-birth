@@ -108,7 +108,7 @@ if(BUILD_TESTING)
     FetchContent_MakeAvailable(doctest)
     add_executable(engine_tests tests/main.cpp tests/unit/Loopback.cpp tests/unit/Presets.cpp tests/audio/Output.cpp tests/audio/Poly.cpp tests/unit/Roll.cpp tests/audio/Sampler.cpp tests/unit/Project.cpp tests/unit/Export.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp tests/audio/Performance.cpp tests/audio/Song.cpp tests/audio/Live.cpp tests/audio/Sound.cpp tests/audio/Playing.cpp)
     target_link_libraries(engine_tests PRIVATE engine)
-    target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
+    target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR} ${json_SOURCE_DIR}/single_include)
     freebirth_target_defaults(engine_tests)
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # doctest 2.4.11 always includes <ciso646> under Clang. Newer standard

@@ -46,6 +46,13 @@ bool usesPatternPages(const Project& p) {
     return false;
 }
 
+bool hasReferences(const Project& p) {
+    for (const auto& kit : p.samples)
+        for (const auto& s : kit)
+            if (s.assigned()) return true;
+    return false;
+}
+
 void check(bool valid, const char* message) {
     if (!valid) throw std::runtime_error(message);
 }
@@ -110,71 +117,6 @@ void resolve(const std::filesystem::path& file, drums::Samples& samples) {
             if (wav.id == s.id) s.audio = wav.audio;
         } catch (const std::runtime_error&) {} // Missing or damaged. Keep assignment for relink.
     }
-}
-
-Json encodeJson(const Project& p) {
-    Json j = {{"schemaVersion", 5}, {"appVersion", FREEBIRTH_VERSION},
-              {"transport", {{"bpm", p.tempo}, {"swing", p.swing}, {"seed", p.seed}}}, {"routing", "stereo"},
-              {"effects", {{"values", p.effects.values}, {"division", p.effects.division},
-                           {"bypass", p.effects.bypass}}},
-              {"automation", p.effects.lanes}, {"assetReferences", Json::array()},
-              {"mixer", {{"masterDb", p.master}, {"mute", p.mute}}}};
-    for (int i = 0; i < 2; ++i) references(j["assetReferences"], i, p.samples[i]);
-    const bool pages = usesPatternPages(p);
-    const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
-    if (pages) j["schemaVersion"] = 8;
-    else if (expanded) j["schemaVersion"] = 7;
-    else if (!j["assetReferences"].empty()) j["schemaVersion"] = 6;
-    j["song"] = {{"enabled", p.song.enabled}, {"length", p.song.length}};
-    for (auto& scene : p.song.scenes) {
-        Json clips = Json::array();
-        for (int clip : scene.clips)
-            clips.push_back(clip == Scene::rest ? (pages ? -1 : 4) : clip);
-        j["song"]["scenes"].push_back({{"clips", std::move(clips)}, {"bars", scene.bars},
-                                       {"steps", scene.duration}, {"carry", scene.carry}});
-    }
-    j["midiCC"] = p.mapping.keys;
-    j["sound"]["bus"] = p.effects.sound;
-    for (const auto& patch : p.synths) {
-        Json values = Json::array();
-        for (int i = 0; i < acid::sub; ++i) values.push_back(int(patch[i]));
-        Json layers = Json::array();
-        for (int i = acid::sub; i < acid::count; ++i) layers.push_back(int(patch[i]));
-        j["sound"]["voices"].push_back(std::move(layers));
-        j["instruments"]["acid"].push_back(std::move(values));
-    }
-    for (const auto& kit : p.kits) {
-        Json tones = Json::array();
-        for (auto t : kit)
-            tones.push_back(Json::array({t.pitch, t.decay, t.level, t.trim, t.reverse}));
-        j["instruments"]["kits"].push_back(std::move(tones));
-    }
-    for (int i = 0; i < 4; ++i) {
-        const auto& t = p.tracks[i];
-        const int rows = t.voicing ? Poly::count : laneCounts[i];
-        j["mixer"]["tracks"].push_back({{"gainDb", t.gain}, {"pan", t.pan}, {"mute", t.mute}, {"solo", t.solo}});
-        Json track = {{"selected", t.selected}, {"resolution", t.resolution}};
-        if (pages || expanded) track["voicing"] = t.voicing;
-        const int count = pages ? Pattern::slots : Pattern::pageSize;
-        for (int b = 0; b < count; ++b) {
-            const auto& bank = t.banks[b];
-            if (pages && defaultBank(bank, rows)) {
-                track["banks"].push_back(nullptr);
-                continue;
-            }
-            Json slot = {{"length", bank.length}};
-            for (const auto& lane : bank.lanes) {
-                Json steps = Json::array();
-                for (auto s : lane)
-                    steps.push_back(Json::array({s.note, s.velocity, s.gate, s.enabled, s.accent, s.slide,
-                                                 s.probability, s.ratchets, s.lockA, s.lockB, s.shift, s.protect}));
-                slot["lanes"].push_back(std::move(steps));
-            }
-            track["banks"].push_back(std::move(slot));
-        }
-        j["patterns"].push_back(std::move(track));
-    }
-    return j;
 }
 
 void validateProject(const Project& p) {
@@ -263,29 +205,6 @@ void appendNumber(std::string& out, auto value) {
 
 void appendBool(std::string& out, bool value) { out += value ? "true" : "false"; }
 
-void appendString(std::string& out, const std::string& value) {
-    static constexpr char hex[] = "0123456789abcdef";
-    out.push_back('"');
-    for (unsigned char c : value) {
-        switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
-        default:
-            if (c < 0x20) {
-                out += "\\u00";
-                out.push_back(hex[c >> 4]);
-                out.push_back(hex[c & 15]);
-            } else out.push_back(char(c));
-        }
-    }
-    out.push_back('"');
-}
-
 void appendKey(std::string& out, const char* name) {
     out.push_back('"');
     out += name;
@@ -326,11 +245,14 @@ void appendSteps(std::string& out, const Pattern::Steps& steps) {
     out.push_back(']');
 }
 
-std::string encodePages(const Project& p) {
+std::string encode(const Project& p) {
+    const bool pages = usesPatternPages(p);
+    const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
+    const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
     out.reserve(128 * 1024);
     out.push_back('{');
-    appendKey(out, "appVersion"); appendString(out, FREEBIRTH_VERSION); out.push_back(',');
+    appendKey(out, "appVersion"); out += Json(std::string(FREEBIRTH_VERSION)).dump(); out.push_back(',');
     appendKey(out, "assetReferences"); out.push_back('[');
     bool first = true;
     for (int kit = 0; kit < 2; ++kit)
@@ -346,7 +268,7 @@ std::string encodePages(const Project& p) {
             appendKey(out, "gain"); appendNumber(out, s.gain); out.push_back(',');
             appendKey(out, "id"); appendNumber(out, s.id); out.push_back(',');
             appendKey(out, "kit"); appendNumber(out, kit); out.push_back(',');
-            appendKey(out, "name"); appendString(out, s.name); out.push_back(',');
+            appendKey(out, "name"); out += Json(s.name).dump(); out.push_back(',');
             appendKey(out, "normalize"); appendBool(out, s.normalize); out.push_back(',');
             appendKey(out, "row"); appendNumber(out, row); out.push_back(',');
             appendKey(out, "start"); appendNumber(out, s.start);
@@ -404,15 +326,16 @@ std::string encodePages(const Project& p) {
         out.push_back('}');
     }
     out += "]},\"patterns\":[";
+    const int bankCount = pages ? Pattern::slots : Pattern::pageSize;
     for (int i = 0; i < 4; ++i) {
         if (i) out.push_back(',');
         const auto& t = p.tracks[i];
         const int rows = t.voicing ? Poly::count : laneCounts[i];
         out += "{\"banks\":[";
-        for (int b = 0; b < Pattern::slots; ++b) {
+        for (int b = 0; b < bankCount; ++b) {
             if (b) out.push_back(',');
             const auto& bank = t.banks[b];
-            if (defaultBank(bank, rows)) {
+            if (pages && defaultBank(bank, rows)) {
                 out += "null";
                 continue;
             }
@@ -425,10 +348,14 @@ std::string encodePages(const Project& p) {
         }
         out += "],\"resolution\":"; appendNumber(out, t.resolution);
         out += ",\"selected\":"; appendNumber(out, t.selected);
-        out += ",\"voicing\":"; appendNumber(out, t.voicing);
+        if (schema >= 7) {
+            out += ",\"voicing\":"; appendNumber(out, t.voicing);
+        }
         out.push_back('}');
     }
-    out += "],\"routing\":\"stereo\",\"schemaVersion\":8,\"song\":{\"enabled\":";
+    out += "],\"routing\":\"stereo\",\"schemaVersion\":";
+    appendNumber(out, schema);
+    out += ",\"song\":{\"enabled\":";
     appendBool(out, p.song.enabled);
     out += ",\"length\":"; appendNumber(out, p.song.length);
     out += ",\"scenes\":[";
@@ -440,7 +367,8 @@ std::string encodePages(const Project& p) {
         out += ",\"clips\":[";
         for (int k = 0; k < 4; ++k) {
             if (k) out.push_back(',');
-            appendNumber(out, scene.clips[k]);
+            const int clip = scene.clips[k];
+            appendNumber(out, clip == Scene::rest ? (pages ? -1 : 4) : clip);
         }
         out += "],\"steps\":"; appendNumber(out, scene.duration);
         out.push_back('}');
@@ -783,22 +711,14 @@ bool Project::missing() const {
 }
 
 void Project::save(const std::filesystem::path& file) const {
-    if (usesPatternPages(*this)) {
-        validateProject(*this);
-        const auto data = encodePages(*this);
-        check(data.size() <= projectLimit, "Project exceeds 4 MiB.");
-        for (const auto& kit : samples)
-            for (const auto& s : kit) s.collect(file.parent_path() / "FreeBirth Samples");
-        AtomicFile output(file);
-        output.write(data.data(), data.size());
-        output.commit(true);
-        return;
-    }
-    const auto document = encodeJson(*this);
-    decode(document);
+    validateProject(*this);
+    const auto data = encode(*this);
+    check(data.size() <= projectLimit, "Project exceeds 4 MiB.");
     for (const auto& kit : samples)
         for (const auto& s : kit) s.collect(file.parent_path() / "FreeBirth Samples");
-    saveDocument(document, file, projectLimit, "Project exceeds 4 MiB.");
+    AtomicFile output(file);
+    output.write(data.data(), data.size());
+    output.commit(true);
 }
 
 std::filesystem::path projectSavePath(const std::filesystem::path& current) {
