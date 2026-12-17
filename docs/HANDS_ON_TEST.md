@@ -32,7 +32,7 @@ Use speakers or headphones you know well. **Start with the volume low.**
 ## 2. Windows
 
 - [ ] Open `FreeBirth.exe`. If SmartScreen appears, choose **More info**, then **Run anyway**. Note the wording.
-- [ ] If Windows says `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, record a **fail**. To continue testing, install the x64 [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+- [ ] If Windows says `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, record a **fail** and stop. Current builds should not need them.
 - [ ] Run the checks under [Both systems](#both-systems).
 
 Use a PC without developer tools or many games installed if you can. Those often install the missing files for you.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Windows: start without the Microsoft Visual C++ Redistributable. The runtime is now part of `FreeBirth.exe`, and packaging rejects a build that needs the separate DLLs.
 - Fix guide links in the desktop archives. The guides now sit in `docs` with their screenshots, `examples/Stage.fbroutes` is included and links to other repository files open the matching commit on GitHub.
 - Rebuild the demo pack with `.fbproj` songs, `Ember 08.fbkit`, `Prism 09.fbkit` and Drum 08 and Drum 09 names throughout. The songs sound the same. Add `packaging/demo_pack.py` to repeat the rebuild for each release.
 - Widen the duration box so "Song 16 bars" is no longer cut off beside the new Tail toggle.

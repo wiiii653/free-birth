@@ -6,6 +6,9 @@ set(FREEBIRTH_RELEASE_VERSION "${PROJECT_VERSION}${FREEBIRTH_PRERELEASE}")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# Link the Visual C++ runtime into Windows builds. The portable archive has no
+# installer, and a clean Windows system does not include the runtime DLLs.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 option(FREEBIRTH_WERROR "Treat warnings as errors in first-party code" OFF)
 set(FREEBIRTH_SANITIZE "" CACHE STRING
