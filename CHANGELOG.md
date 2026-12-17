@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Split the README into a quick start, a user guide ([docs/GUIDE.md](docs/GUIDE.md)) and a MIDI guide ([docs/MIDI.md](docs/MIDI.md)). Desktop archives now include `GUIDE.md` and `MIDI.md`, and the release checks verify both.
+- Refresh all 15 documentation screenshots from the release build and add `packaging/screenshots.sh` to retake them under a private Xvfb display, virtual audio sink and virtual MIDI receivers.
+- Document the automatic macOS ad-hoc seal, the CI seal and launch checks, first-launch Gatekeeper steps, the untested Developer ID and notarization path and the updated release checklist in [docs/RELEASE.md](docs/RELEASE.md).
 - Add 16-bit TPDF dither and an optional effect tail to WAV and stem exports. Tails follow delay and reverb below −90 dBFS, cap at 30 seconds and share an equal frame count across stems. Both options default off and are not saved in projects. See [ADR 024](docs/ADR/024-export-quality.md).
 - Route all 16- and 24-bit samples through one clamped quantizer so integer renders and stems stop at symmetric full scale instead of wrapping. 32-bit float stems remain unclipped.
 - Projects now use the `.fbproj` extension. Projects saved by 1.0.0-rc.1 and earlier use `.rbnext` and still open; plain Save writes a sibling `.fbproj` and leaves the legacy file untouched, refusing to overwrite an existing sibling and offering Save as. Recovery checkpoints move to `Recovery.fbproj` and `Recovery.fbproj.bak`, while old `Recovery.rbnext` files still restore.
