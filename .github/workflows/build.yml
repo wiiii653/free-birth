@@ -83,6 +83,28 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  license-gate:
+    name: License gate on the uploaded archives
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Download the desktop archives exactly as uploaded
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: FreeBirth-*
+          path: archives
+          merge-multiple: true
+      - name: Check licenses, notices, sources, manifests and release notes
+        run: >-
+          python3 packaging/license_gate.py --release --notes docs/releases
+          --write-notes "$GITHUB_STEP_SUMMARY" archives/FreeBirth-*
+      - name: Prove that the gate rejects incomplete archives
+        run: python3 packaging/test_license_gate.py archives/FreeBirth-*-Linux-x64.tar.gz
+
   asan-ubsan:
     name: Linux Debug / ASan + UBSan
     runs-on: ubuntu-24.04
