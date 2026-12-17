@@ -61,6 +61,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
                         : String(tracks[r - 1]) + " pattern on the visible pattern page or rest. Shift-click to go back. Ctrl/Cmd-click to edit its pattern and show its pattern page.";
             button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
                    "Scene " + String(i + 1) + ". " + help);
+            cell.help = help;
             cell.onClick = [this, i, r] { edit(rangeStart + i, r); };
         }
     }
@@ -407,7 +408,10 @@ void TimelineView::refresh() {
                                       + (clip / Pattern::pageSize) * 0.02f);
             b.setColour(TextButton::buttonOnColourId, c.darker(shade));
         }
-        for (auto& b : col) b.setEnabled(sceneIndex < song.length);
+        for (auto& b : col) {
+            b.setTooltip("Scene " + String(sceneIndex + 1) + ". " + b.help);
+            b.setEnabled(sceneIndex < song.length);
+        }
     }
     updateRangeControl();
     repaint();

@@ -43,6 +43,7 @@ private:
     struct Cell final : juce::TextButton {
         TimelineView* view = nullptr;
         int column = 0;
+        juce::String help;
         void mouseUp(const juce::MouseEvent&) override;
     };
     void arrange(Arrangement);

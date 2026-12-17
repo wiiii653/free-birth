@@ -40,8 +40,8 @@ void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
         const auto playing = b.getProperties()["playing"].toString();
         if (playing.isEmpty()) {
             g.setColour(b.isEnabled() ? bright : dim);
-            g.setFont(FontOptions(14.f, Font::bold));
-            g.drawFittedText(text, 1, 0, b.getWidth() - 2, b.getHeight(), Justification::centred, 1);
+            g.setFont(FontOptions(12.f, Font::bold));
+            g.drawFittedText(text, 4, 0, b.getWidth() - 8, b.getHeight(), Justification::centred, 1);
         } else {
             g.setColour(bright);
             g.setFont(FontOptions(11.f, Font::bold));
