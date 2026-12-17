@@ -36,9 +36,21 @@ libFuzzer and its sanitizer runtimes ship with the Clang toolchain used only for
 
 ## Structure-aware JSON mutator
 
-`tests/fuzz/JsonMutator.h` provides `LLVMFuzzerCustomMutator` for kit and routing files. `tests/fuzz/ProjectMutator.h` provides the project variant with the same node operations plus bias toward type-preserving scalar changes. Both seed `std::mt19937` from libFuzzer's seed argument, reject deeply nested input before parsing, parse with `nlohmann::json`, and pick a random root, object or array node. Depending on the selected node they remove, duplicate, swap, insert, rename or retype keys, elements or scalar values, including boundary numbers, booleans, null, arrays, objects and UTF-8 strings, then dump compact JSON back into the input. One mutation in eight is a normal libFuzzer byte mutation, and after a JSON edit one in eight is followed by a normal byte mutation, so corrupted documents remain in the mix. Parse failures, oversized dumps and exceptions fall back to `LLVMFuzzerMutate`.
+`tests/fuzz/JsonMutator.h` holds the shared structure-aware body used by the kit, routing and project targets. It seeds `std::mt19937` from libFuzzer's seed argument, rejects deeply nested input before parsing, parses with `nlohmann::json`, and edits a random root, object or array node. `tests/fuzz/ProjectMutator.h` only adds the project wrapper's cached-fixture ancestor and `schemaVersion` protection; both wrappers share one scalar, object, array and boundary implementation.
+
+One table in `JsonMutator.h` lists every integer range checked by `Project.cpp`, `Migrate.cpp`, the kit reader and the routing reader (tempo, mixer, effects, bus, synth, drums, samples, song, pattern, step, kits and routing fields). For every range the mutation candidates include `low-1`, `low`, `high` and `high+1`. Integer mutations mix candidates from ranges touching the current value, with extra weight when the value is already on a range endpoint, a uniformly chosen range boundary, a small ±1 step and random scalar values. `randomScalar` also mixes the boundary values into its numeric choices alongside the previous small list and random integers. Array mutations likewise include one entry below and one above standard expected array counts (0, 1, 2, 4, 5, 6, 8, 10, 11, 12, 13, 15, 16, 26, 32 and 64), choosing the count nearest the current length 60% of the time and a random expected count otherwise, mixed with the earlier insert, duplicate, swap, erase, replace and retype edits. No field name is special-cased.
+
+Depending on the selected node the mutators remove, duplicate, swap, insert, rename or retype keys, elements or scalar values, including booleans, null, arrays, objects and UTF-8 strings, then dump compact JSON back into the input. One mutation in eight for project and one in four for kit/routing is a normal libFuzzer byte mutation, and after a JSON edit one in eight is followed by a normal byte mutation, so corrupted documents remain in the mix. Parse failures, oversized dumps and exceptions fall back to `LLVMFuzzerMutate`. The project profile edits objects 6% and arrays 20% of the time and keeps schema 7's deeper recursion; the kit/routing profile keeps the earlier 25% object and 40% array rates.
 
 The project mutator also keeps valid ancestors available: before applying a structure mutation, half of mutations restart from a cached parsed copy of the original fixture for the document's schema version (or `FB_FUZZ_SCHEMA` when the input bytes are not valid JSON), and the mutator tries to leave the top-level `schemaVersion` unchanged. Invalid JSON still gets normal byte mutations half the time. This avoids a corpus made only of rejected descendants starving accepted mutations in schemas 1–7 while still fuzzing malformed bytes and rejected documents.
+
+## Planted-bug check
+
+Before this round, three deliberately planted bugs in scratch copies were not reliably reached by the fuzzers: removing the drum-tone array size check (`tone`) was found only by the schema 8 project process in 120 seconds; allowing the selected pattern index one past the end (`sel`) was missed by all eight project processes; and allowing a kit sample row one past the end (`row`) was missed by `fuzz_kit` after 453,396 runs. The deterministic boundary test did not exist.
+
+After the shared range table and array-size mutations above, the same three patches were applied only in scratch copies, never in the checkout, and built with the final Clang fuzzer configuration. The new unit test failed for all three patches: `tone` with 24 failed assertions on six-element tone arrays, `sel` with four failed assertions at selected index 16, and `row` with four failed assertion groups at kit rows 11 and 13. The matching targets then found all three within 120 seconds: `tone` in about 2 seconds on project schema 8 with one seed, and in a separate full 120-second run on schemas 2 and 6 at about 67 and 84 seconds (schemas 1, 3, 4, 5, 7 and 8 produced no artifact with that run's seed); `sel` on schema 8 after 40 seconds; and `row` in `fuzz_kit` after 78 seconds and 186,738 executed inputs. All three were found within the 120-second runs, so the up-to-30-minute continuation was not needed.
+
+The deterministic boundary test is `project and kit field limits accept boundaries and reject adjacent values and array sizes` in `tests/unit/Project.cpp`. It writes every expected limit and array count as literals rather than reading production constants, checks 13- and 11-row kits, schema 8 fully and the checks belonging to schemas 1–7, passes in about 3.6 seconds in Release, and does not depend on fuzzing.
 
 ## Reproducing and keeping findings
 
@@ -46,7 +58,7 @@ Run one input directly with a fuzz target, for example `build-fuzz/fuzz_project 
 
 ## Coverage methods and limits
 
-Two different coverage numbers are reported separately. The **replay** number is produced by the ordinary coverage build of `engine_tests` replaying the committed seeds, golden `.fbproj`/`.expected` fixtures and fixture WAVs. The **fuzzer-produced corpus** number replays the final 30-minute work corpus directories for all five targets (10,996 files, without the fixture seed directories) through coverage-instrumented harnesses; it measures what the mutated work corpora reached, not the fixture replay. The project work corpora alone (3,975 files across schemas 1–8) reached all 257 lines of `Migrate.cpp` and 635 of 833 lines of `Project.cpp` (76.23%). Measured `llvm-cov` line coverage:
+Two different coverage numbers are reported separately. The **replay** number is produced by the ordinary coverage build of `engine_tests` replaying the committed seeds, golden `.fbproj`/`.expected` fixtures and fixture WAVs. The **fuzzer-produced corpus** number replays the final 30-minute work corpus directories for all five targets (7,802 files, without the fixture seed directories) through coverage-instrumented harnesses; it measures what the mutated work corpora reached, not the fixture replay. The project work corpora alone (4,122 files across schemas 1–8) reached all 257 lines of `Migrate.cpp` and 635 of 833 lines of `Project.cpp` (76.23%). Measured `llvm-cov` line coverage:
 
 | File | Replay hit/total | Replay | Fuzzer work corpus hit/total | Fuzzer work corpus |
 | --- | ---: | ---: | ---: | ---: |
@@ -59,27 +71,27 @@ Two different coverage numbers are reported separately. The **replay** number is
 
 ## Local evidence
 
-The final local run used Clang 21.1.8 on Ubuntu x86-64, RelWithDebInfo with ASan, UBSan and `_GLIBCXX_ASSERTIONS`, fixed seeds and 1,800 seconds per target (`-timeout=10 -rss_limit_mb=2048`, per-target `-max_len` and JSON dictionaries). All five targets ran at once: eight project schema processes, kit, WAV, MIDI and routing, 12 processes on 16 cores, leaving 4 cores free. Every process exited 0 with an empty artifact directory, `slowest_unit_time_sec` 0 and no crash, timeout, OOM, leak or failed property.
+The latest local run used Clang 21.1.8 on Ubuntu x86-64, RelWithDebInfo with ASan, UBSan and `_GLIBCXX_ASSERTIONS`, fixed seeds and 1,800 seconds per target (`-timeout=10 -rss_limit_mb=2048`, per-target `-max_len` and JSON dictionaries). Project schemas 1–8, kit and routing ran at once (10 processes on 16 cores, leaving 6 cores free), which is every target whose mutator, harness or seeds changed in this round. WAV and MIDI were unchanged and keep the earlier final 30-minute results shown below. All processes exited 0 with an empty artifact directory, `slowest_unit_time_sec` 0 and no crash, timeout, OOM, leak or failed property. The kit run started from the cleaned five-file named seed set; no generated corpus files are committed.
 
 | Project schema | Seed | Executions | Exec/s | Accepted | Rejected | Peak RSS |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 2026121801 | 9,730 | 5 | 2,150 | 7,580 | 691 MB |
-| 2 | 2026121802 | 7,525 | 4 | 2,238 | 5,287 | 671 MB |
-| 3 | 2026121803 | 5,993 | 3 | 1,976 | 4,017 | 652 MB |
-| 4 | 2026121804 | 6,243 | 3 | 2,072 | 4,171 | 687 MB |
-| 5 | 2026121805 | 6,332 | 3 | 2,140 | 4,192 | 679 MB |
-| 6 | 2026121806 | 5,895 | 3 | 2,300 | 3,595 | 671 MB |
-| 7 | 2026121807 | 5,154 | 2 | 1,934 | 3,220 | 710 MB |
-| 8 | 2026121808 | 17,754 | 9 | 6,021 | 11,733 | 605 MB |
-| Total (8 processes) | | 64,626 | 32 | 20,831 | 43,795 | 710 MB |
+| 1 | 2026122001 | 8,774 | 4 | 1,079 | 7,695 | 671 MB |
+| 2 | 2026122002 | 6,056 | 3 | 1,090 | 4,966 | 665 MB |
+| 3 | 2026122003 | 6,116 | 3 | 1,181 | 4,935 | 676 MB |
+| 4 | 2026122004 | 5,484 | 3 | 1,115 | 4,369 | 680 MB |
+| 5 | 2026122005 | 5,444 | 3 | 1,086 | 4,358 | 698 MB |
+| 6 | 2026122006 | 5,225 | 2 | 1,206 | 4,019 | 678 MB |
+| 7 | 2026122007 | 4,416 | 2 | 975 | 3,441 | 727 MB |
+| 8 | 2026122008 | 15,825 | 8 | 3,409 | 12,416 | 615 MB |
+| Total (8 processes) | | 57,340 | 28 | 11,141 | 46,199 | 727 MB |
 
-| Other target | Seed | Executions | Exec/s | Peak RSS | Result |
+| Target | Seed | Executions | Exec/s | Peak RSS | Result |
 | --- | ---: | ---: | ---: | ---: | --- |
-| kit | 2026121811 | 3,766,242 | 2,091 | 457 MB | exit 0, clean |
-| wav | 2026121812 | 20,201,477 | 11,216 | 356 MB | exit 0, clean |
-| midi | 2026121813 | 23,083,494 | 12,817 | 386 MB | exit 0, clean |
-| routing | 2026121814 | 6,203,405 | 3,444 | 488 MB | exit 0, clean |
+| kit (cleaned seeds) | 2026122010 | 2,499,088 | 1,387 | 482 MB | exit 0, clean |
+| routing | 2026122011 | 4,018,536 | 2,231 | 479 MB | exit 0, clean |
+| wav (earlier, unchanged) | 2026121812 | 20,201,477 | 11,216 | 356 MB | exit 0, clean |
+| midi (earlier, unchanged) | 2026121813 | 23,083,494 | 12,817 | 386 MB | exit 0, clean |
 
-Kit accepted kits (one accepted layout per input): 13 rows, 12,908 found, 23,928 missing and 38,549 unassigned; 11 rows, 14,005 found, 1,777 missing and 1,424 unassigned; total 92,591. A 120-second `run.sh` check with the same final build also exited 0: each project schema process 121–122 seconds and 404–1,339 inputs with both accepted and rejected mutations, and kit, WAV, MIDI and routing each loaded their seeds and ran for 120 seconds. The warnings-as-errors build, the ASan + UBSan test suite and the normal `engine_tests` corpus replay all passed.
+Kit accepted kits (one accepted layout per input): 13 rows, 833 found, 16,451 missing and 44,223 unassigned; 11 rows, 4,117 found, 998 missing and 2,321 unassigned; total 68,943. The final work corpora contain 4,122 project files, 1,431 kit files and 1,518 routing files in this round, plus the retained 107 WAV and 624 MIDI files (7,802 total).
 
 The harnesses call the real path-based public functions, as the app does; they do not fuzz JUCE, the desktop UI, audio devices, threading or `.fbroutes` export beyond saving in the routing property. The per-target `-max_len` values are below the largest legal files (4 MiB projects, 1 MiB kits, 16 MiB WAVs, 8 MiB MIDI files and 16 KiB routing libraries), so inputs near the size limits are covered by hand-written boundary tests rather than the CI fuzz budget. WAV chunks with unusually large payloads are bounded by the input cap. The project render step runs on a deterministic one-eighth subset to keep replay and fuzzing fast; it checks finiteness over short blocks rather than full audio quality. The MIDI property exercises import and a one-track pattern export, not song-mode export. The JSON mutator produces bounded nesting depth and does not preserve schema shape, though it explores older migration layouts through the fixtures. The project spawns eight parallel processes in CI and local runs, which uses more CPU and disk than a single target; per-schema isolation keeps every schema loaded and attributable. Results describe the Linux Clang ASan + UBSan run on the host recorded in `IMPLEMENTATION_STATUS.md`; Windows and macOS fuzz runs were not made.
