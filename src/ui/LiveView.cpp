@@ -213,7 +213,7 @@ void LiveView::finish() {
         panel.timelineView->refresh();
         engine.timeline.apply(song);
         panel.timelineView->refresh();
-        status = engine.take.complete() ? "Full   /   Kept 16 scenes" : "Saved to Song   /   " + String(song.length) + " scenes";
+        status = engine.take.complete() ? "Full   /   Kept " + String(Song::capacity) + " scenes" : "Saved to Song   /   " + String(song.length) + " scenes";
     } else status = "Cancelled before first bar";
     poll();
 }
@@ -237,7 +237,7 @@ void LiveView::poll() {
     record.setToggleState(recording, dontSendNotification);
     if (recording) {
         const auto take = engine.take.read();
-        status = take.length ? "REC    " + String(take.length) + " / 16 scenes    " + String(take.steps()) + " steps" : "Armed   /   Waiting for bar";
+        status = take.length ? "REC    " + String(take.length) + " / " + String(Song::capacity) + " scenes    " + String(take.steps()) + " steps" : "Armed   /   Waiting for bar";
     }
     const int base = panel.patternPage * Pattern::pageSize;
     String offPage;
