@@ -2,11 +2,6 @@
 #include <algorithm>
 
 namespace fb::midi {
-Output::Time steadyClockMicros() noexcept {
-    using namespace std::chrono;
-    return Output::Time(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
-}
-
 struct Worker::State {
     State(std::shared_ptr<Output::PortQueue> sourceQueue,
           std::unique_ptr<OutputDevice> outputDevice,

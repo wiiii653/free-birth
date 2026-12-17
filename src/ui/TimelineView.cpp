@@ -586,14 +586,22 @@ void TimelineView::handleIncomingMidiMessage(MidiInput*, const MidiMessage& msg)
 
 void TimelineView::poll() {
     if (output.connected()) {
-        const int full = output.overloaded();
+        const int full = output.takeOverload();
         const bool check = ++checkOutput >= 30;
         if (check) checkOutput = 0;
         if (full) {
             const auto name = output.deviceName(unsigned(full-1));
-            disconnectOutput();
-            panel.showError("MIDI output " + String(full) + " (" + name
-                            + ") overloaded. Output closed. Select a port again after stopping.");
+            if (output.dual()) {
+                const int other = full == 1 ? 2 : 1;
+                panel.showError("MIDI output " + String(full) + " (" + name
+                                + ") overloaded. Output " + String(other)
+                                + " keeps playing. Stop, then apply the routing again or Scan and reconnect output "
+                                + String(full) + ".");
+            } else {
+                disconnectOutput();
+                panel.showError("MIDI output " + String(full) + " (" + name
+                                + ") overloaded. Output closed. Select a port again after stopping.");
+            }
         } else if (check && !output.available()) {
             disconnectOutput();
             panel.showError("MIDI output disconnected. Check the receiving device and scan again.");

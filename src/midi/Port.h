@@ -41,7 +41,7 @@ public:
 // The message thread owns device lifetimes. Each output has its own worker.
 class Port {
 public:
-    explicit Port(Output& queue) : factory(), core(queue,factory) {}
+    explicit Port(Output& queue) : factory(), core(queue,factory,&Port::juceClockMicros) {}
     ~Port() { close(); }
     bool open(const juce::MidiDeviceInfo& port, unsigned selection, const Routing& routing) {
         return core.open(infoOf(port),selection,routing);
@@ -62,9 +62,13 @@ public:
     void close() { core.close(); }
     juce::String takeError() { return JuceDeviceFactory::text(core.takeError()); }
     int overloaded() const { return core.overloaded(); }
+    int takeOverload() { return core.takeOverload(); }
     juce::String deviceName(unsigned port) const { return JuceDeviceFactory::text(core.deviceName(port)); }
     bool hasPort(unsigned port) const { return core.hasPort(port); }
 private:
+    static Output::Time juceClockMicros() noexcept {
+        return Output::Time(juce::Time::getMillisecondCounterHiRes()*1000);
+    }
     static DeviceInfo infoOf(const juce::MidiDeviceInfo& device) {
         return {device.identifier.toStdString(),device.name.toStdString()};
     }

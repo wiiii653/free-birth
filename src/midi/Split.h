@@ -36,14 +36,6 @@ public:
     Output::Destination destination(int routingOffsetMs) const noexcept {
         return {secondChannels,clock,independent() ? secondMs : routingOffsetMs};
     }
-    Output::Time secondDeadline(const Output::Event& e) const noexcept {
-        // The producer already applied output 1's offset and floor. Undo only
-        // its effective shift, using the actual first block, not the UI estimate.
-        const int delta = std::max(1000,e.baseLead + 1000*secondMs)
-                        - std::max(1000,e.baseLead + 1000*firstMs);
-        if (delta >= 0) return e.micros + Output::Time(delta);
-        return e.micros - std::min(e.micros,Output::Time(-delta));
-    }
     bool operator==(const PortMap&) const = default;
 private:
     unsigned secondChannels{}, clock{1};

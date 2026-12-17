@@ -17,6 +17,10 @@
 #include <vector>
 
 namespace {
+fb::midi::Output::Time steadyClockMicros() noexcept {
+    using namespace std::chrono;
+    return fb::midi::Output::Time(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
+}
 using namespace fb;
 using namespace std::chrono_literals;
 using Timer = std::chrono::steady_clock;
@@ -452,10 +456,10 @@ int main() {
         const midi::DeviceInfo freshInfo{"fresh","Fresh output"};
         const unsigned selection = midi::Output::all | midi::Output::clockBit;
         midi::Routing routing;
-        midi::Ports blockPorts(output,blockFactory,midi::steadyClockMicros,40ms);
+        midi::Ports blockPorts(output,blockFactory,steadyClockMicros,40ms);
         if (!blockPorts.open(goodInfo,selection,routing) ||
             !blockPorts.setSplit(&badInfo,{12,3},selection,routing)) return 4;
-        output.block(output.epoch(),midi::steadyClockMicros()-40000,rate,480,15,true,{1,1});
+        output.block(output.epoch(),steadyClockMicros()-40000,rate,480,15,true,{1,1});
         output.frame(0,120,false);
         output.synth(0,0,{55,98,100,true});
         output.drum(2,drums::kick,101);
@@ -471,7 +475,7 @@ int main() {
         if (Timer::now() - begin > std::chrono::milliseconds(700)) return 7;
         if (bad->closes.load() != 0) return 8;
         if (!blockPorts.open(freshInfo,selection,routing)) return 9;
-        output.block(output.epoch(),midi::steadyClockMicros()-40000,rate,480,15,true,{1,1});
+        output.block(output.epoch(),steadyClockMicros()-40000,rate,480,15,true,{1,1});
         output.frame(0,120,false);
         output.synth(0,0,{60,90,100,true});
         const auto freshDeadline = Timer::now() + std::chrono::seconds(2);

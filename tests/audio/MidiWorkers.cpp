@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -19,6 +20,10 @@ using namespace fb;
 using namespace std::chrono_literals;
 
 namespace {
+midi::Output::Time steadyClockMicros() noexcept {
+    using namespace std::chrono;
+    return midi::Output::Time(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
+}
 using SteadyClock = std::chrono::steady_clock;
 using Msg = midi::Output::Message;
 using Time = midi::Output::Time;
@@ -92,7 +97,7 @@ struct FakeDevice final : midi::OutputDevice {
         std::unique_lock lock(shared->mutex);
         const int index = int(shared->sent.size());
         shared->sent.push_back(message);
-        shared->sentAt.push_back(midi::steadyClockMicros());
+        shared->sentAt.push_back(steadyClockMicros());
         if (shared->blockAt == index) {
             shared->entered = true;
             shared->cv.notify_all();
@@ -144,7 +149,7 @@ struct Rig {
     FakeFactory factory;
     midi::Ports ports;
     explicit Rig(std::chrono::milliseconds bound = 160ms)
-        : ports(output,factory,midi::steadyClockMicros,bound) {}
+        : ports(output,factory,steadyClockMicros,bound) {}
 };
 
 template<class Predicate>
@@ -217,7 +222,7 @@ TEST_CASE("A stalled output does not delay clock or notes on the other output") 
             Msg message;
         };
         std::array<std::vector<Expected>,2> expected;
-        const Time start = midi::steadyClockMicros() + 1000;
+        const Time start = steadyClockMicros() + 1000;
         constexpr int blocks = 24;
         for (int block = 0; block < blocks; ++block) {
             const Time micros = start + Time(block)*10000;
@@ -268,14 +273,14 @@ TEST_CASE("Stop and Panic release the healthy output while the other is blocked"
         factory.add("dev1","First Device").add("dev2","Second Device");
         auto first = factory.state("dev1");
         auto second = factory.state("dev2");
-        midi::Ports ports(engine->midiOut,factory,midi::steadyClockMicros,160ms);
+        midi::Ports ports(engine->midiOut,factory,steadyClockMicros,160ms);
         midi::Routing routing;
         const unsigned selection = midi::Output::all | midi::Output::clockBit;
         const auto firstInfo = deviceInfo("dev1","First Device");
         auto secondInfo = deviceInfo("dev2","Second Device");
         REQUIRE(ports.open(firstInfo,selection,routing));
         REQUIRE(ports.setSplit(&secondInfo,{12,3},selection,routing));
-        emitAll(engine->midiOut,midi::steadyClockMicros()-40000,120);
+        emitAll(engine->midiOut,steadyClockMicros()-40000,120);
         REQUIRE(waitFor([&] {
             return first->snapshot().size() == 3 && second->snapshot().size() == 3;
         }));
@@ -314,7 +319,7 @@ TEST_CASE("Route changes return within the bound and release the healthy output"
         midi::Routing routing;
         openDual(rig,first,second,firstInfo,secondInfo,routing);
         const unsigned selection = midi::Output::all | midi::Output::clockBit;
-        emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+        emitAll(rig.output,steadyClockMicros()-40000,120);
         REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
         second->setBlockOnNext();
         rig.output.drum(2,drums::snare,90);
@@ -340,7 +345,7 @@ TEST_CASE("Route changes return within the bound and release the healthy output"
         midi::Routing routing;
         openDual(rig,first,second,firstInfo,secondInfo,routing);
         const unsigned selection = midi::Output::all | midi::Output::clockBit;
-        emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+        emitAll(rig.output,steadyClockMicros()-40000,120);
         REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
         second->setBlockOnNext();
         rig.output.drum(2,drums::snare,90);
@@ -371,7 +376,7 @@ TEST_CASE("Replacing the blocked second device returns within the bound") {
     auto third = rig.factory.state("dev3");
     const auto thirdInfo = deviceInfo("dev3","Third Device");
     const unsigned selection = midi::Output::all | midi::Output::clockBit;
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
     second->setBlockOnNext();
     rig.output.drum(2,drums::snare,90);
@@ -387,7 +392,7 @@ TEST_CASE("Replacing the blocked second device returns within the bound") {
     CHECK(third->openCount() == 1);
     CHECK(third->snapshot().empty());
     CHECK(rig.ports.takeError().find("MIDI output 2 (Second Device) stopped responding") != std::string::npos);
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return first->snapshot().size() >= 8 && third->snapshot().size() == 3; }));
     CHECK(tail(first->snapshot(),3) == initialFirst);
     CHECK(third->snapshot() == initialSecond);
@@ -417,7 +422,7 @@ TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouc
     const auto thirdInfo = deviceInfo("dev3","Third Device");
     const auto fourthInfo = deviceInfo("dev4","Fourth Device");
     const unsigned selection = midi::Output::all | midi::Output::clockBit;
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
     second->setBlockOnNext();
     rig.output.drum(2,drums::snare,90);
@@ -435,7 +440,7 @@ TEST_CASE("Closing with a blocked output is bounded and leaves a new pair untouc
     // A fresh pair uses new queues and devices while the old worker is still stuck.
     REQUIRE(rig.ports.open(thirdInfo,selection,routing));
     REQUIRE(rig.ports.setSplit(&fourthInfo,{12,3},selection,routing));
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return third->snapshot().size() == 3 && fourth->snapshot().size() == 3; }));
     CHECK(third->snapshot() == initialFirst);
     CHECK(fourth->snapshot() == initialSecond);
@@ -464,7 +469,7 @@ TEST_CASE("Overflow on a blocked port leaves the other running for several queue
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
     openDual(rig,first,second,firstInfo,secondInfo,routing);
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
     second->setBlockOnNext();
     rig.output.drum(2,drums::snare,90);
@@ -519,7 +524,7 @@ TEST_CASE("Both blocked ports share one close bound and held devices are refused
     midi::Routing routing;
     openDual(rig,first,second,firstInfo,secondInfo,routing);
     const unsigned selection = midi::Output::all | midi::Output::clockBit;
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
     first->setBlockOnNext();
     second->setBlockOnNext();
@@ -577,7 +582,7 @@ TEST_CASE("The abandoned worker limit refuses new devices with a clear error") {
         }
         REQUIRE(rig.ports.open(firstInfo,selection,routing));
         REQUIRE(rig.ports.setSplit(&secondInfo,{12,3},selection,routing));
-        emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+        emitAll(rig.output,steadyClockMicros()-40000,120);
         REQUIRE(first->waitEntered());
         REQUIRE(second->waitEntered());
         rig.ports.close();
@@ -745,7 +750,7 @@ TEST_CASE("Healthy outputs close fast with the shared stop bound") {
     midi::DeviceInfo firstInfo, secondInfo;
     midi::Routing routing;
     openDual(rig,first,second,firstInfo,secondInfo,routing);
-    emitAll(rig.output,midi::steadyClockMicros()-40000,120);
+    emitAll(rig.output,steadyClockMicros()-40000,120);
     REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
     const auto begin = SteadyClock::now();
     rig.ports.close();
@@ -753,4 +758,322 @@ TEST_CASE("Healthy outputs close fast with the shared stop bound") {
     CHECK(elapsed < 300ms);
     CHECK(first->closeCount() == 1);
     CHECK(second->closeCount() == 1);
+}
+
+
+namespace {
+std::atomic<midi::Output::Time> engineTestClock{0};
+midi::Output::Time engineTestClockMicros() noexcept {
+    return engineTestClock.load(std::memory_order_relaxed);
+}
+}
+
+TEST_CASE("Stop between epoch snapshot and first block stays stale on both ports") {
+    midi::Output out;
+    midi::Routing routing;
+    out.route(midi::Output::all | midi::Output::clockBit,routing,{0x300,3,0});
+    const auto id = out.epoch();
+    out.cancel();
+    out.block(id,0,testRate,testFrames,15,true,{1,1});
+    for (int frame = 0; frame < testFrames; ++frame) out.frame(frame,120,false);
+    out.synth(0,0,{55,98,100,true});
+    out.drum(2,drums::kick,101);
+    for (unsigned port = 0; port < 2; ++port) {
+        midi::Output::Event event;
+        unsigned live = 0, stale = 0;
+        while (out.pop(port,10000000,event)) {
+            if (event.generation == out.epoch()) ++live;
+            else ++stale;
+        }
+        CHECK_MESSAGE(live == 0,"port ",port+1," live events after Stop: ",live);
+        CHECK_MESSAGE(stale == 3,"port ",port+1," stale events after Stop: ",stale);
+    }
+}
+
+namespace {
+void overflowRun(unsigned bad) {
+    Rig rig(160ms);
+    std::shared_ptr<FakeDeviceState> dev[2];
+    midi::DeviceInfo firstInfo, secondInfo;
+    midi::Routing routing;
+    openDual(rig,dev[0],dev[1],firstInfo,secondInfo,routing);
+    const unsigned good = 1-bad;
+    const unsigned selection = midi::Output::all | midi::Output::clockBit;
+    const midi::Split split{12,3};
+    midi::Output reference;
+    reference.route(selection,routing,midi::PortMap(routing,split).destination(routing.offsetMs()));
+    struct Expected {
+        Time deadline;
+        Msg message;
+    };
+    std::vector<Expected> expected;
+    auto mirror = [&](auto&& action) {
+        action(rig.output);
+        action(reference);
+        for (unsigned port = 0; port < 2; ++port) {
+            midi::Output::Event event;
+            while (reference.pop(port,~Time{},event))
+                if (port == good) expected.push_back({event.micros,event.data});
+        }
+    };
+    const Time t = steadyClockMicros();
+    mirror([&](midi::Output& output) { emitAll(output,t-40000,120); });
+    REQUIRE(waitFor([&] {
+        return dev[0]->snapshot().size() == 3 && dev[1]->snapshot().size() == 3;
+    }));
+    dev[bad]->setBlockOnNext();
+    auto hitOutput = [&](midi::Output& output) {
+        if (bad) output.drum(2,drums::snare,90);
+        else output.synth(0,0,{60,90,100,true});
+    };
+    mirror(hitOutput);
+    REQUIRE(dev[bad]->waitEntered());
+    for (unsigned i = 0; i < midi::Output::capacity+16; ++i) mirror(hitOutput);
+    REQUIRE(rig.output.overloaded(bad));
+    CHECK_FALSE(rig.output.overloaded(good));
+    CHECK(rig.ports.takeOverload() == int(bad+1));
+    CHECK(rig.ports.takeOverload() == 0);
+    CHECK(rig.ports.connected());
+    CHECK(rig.ports.dual());
+    for (int k = 0; k < 20; ++k) {
+        mirror([&](midi::Output& output) {
+            output.block(output.epoch(),t-30000+k*10000,testRate,testFrames,15,true,{1,1});
+            for (int frame = 0; frame < testFrames; ++frame) output.frame(frame,120,false);
+        });
+        if (k == 5) mirror([&](midi::Output& output) { output.release(0,0); });
+    }
+    REQUIRE(waitFor([&] { return dev[good]->snapshot().size() >= expected.size(); },3000ms));
+    std::this_thread::sleep_for(20ms);
+    const auto actual = dev[good]->snapshot();
+    const auto actualTimes = dev[good]->times();
+    REQUIRE(actual.size() == expected.size());
+    unsigned starts = 0, clocks = 0;
+    bool noteOn = false, noteOff = false;
+    for (size_t i = 0; i < actual.size(); ++i) {
+        CHECK(actual[i] == expected[i].message);
+        CHECK(actualTimes[i] + 2000 >= expected[i].deadline);
+        const Time late = actualTimes[i] >= expected[i].deadline ? actualTimes[i]-expected[i].deadline : 0;
+        CHECK(late <= 400000);
+        starts += actual[i].status == 0xfa;
+        clocks += actual[i].status == 0xf8;
+        if (good == 0 && actual[i] == Msg{0x90,55,98}) noteOn = true;
+        if (good == 0 && actual[i] == Msg{0x80,55}) noteOff = true;
+        if (good == 1 && actual[i] == Msg{0x99,36,101}) noteOn = true;
+        if (good == 1 && actual[i] == Msg{0x89,36}) noteOff = true;
+    }
+    CHECK(starts == 1);
+    CHECK(clocks >= 5);
+    CHECK(noteOn);
+    CHECK(noteOff);
+    // Clock deadlines remain on the reference schedule (unbroken lookahead).
+    std::vector<Time> expectedClocks;
+    Time previous = 0;
+    for (const auto& entry : expected) {
+        if (entry.message.status != 0xf8) continue;
+        if (previous) CHECK(entry.deadline - previous >= 20600);
+        if (previous) CHECK(entry.deadline - previous <= 21000);
+        previous = entry.deadline;
+        expectedClocks.push_back(entry.deadline);
+    }
+    CHECK(expectedClocks.size() == clocks);
+    dev[bad]->release();
+    rig.ports.close();
+}
+} // namespace
+
+TEST_CASE("Output 2 overflow keeps rendering with one Start, all clocks and a released note") {
+    overflowRun(1);
+}
+
+TEST_CASE("Output 1 overflow keeps rendering with one Start, all clocks and a released note") {
+    overflowRun(0);
+}
+
+TEST_CASE("A newly failed output is reported once and again after a route change") {
+    Rig rig(160ms);
+    std::shared_ptr<FakeDeviceState> first, second;
+    midi::DeviceInfo firstInfo, secondInfo;
+    midi::Routing routing;
+    openDual(rig,first,second,firstInfo,secondInfo,routing);
+    const unsigned selection = midi::Output::all | midi::Output::clockBit;
+    emitAll(rig.output,steadyClockMicros()-40000,120);
+    REQUIRE(waitFor([&] { return first->snapshot().size() == 3 && second->snapshot().size() == 3; }));
+    second->setBlockOnNext();
+    rig.output.drum(2,drums::snare,90);
+    REQUIRE(second->waitEntered());
+    for (unsigned i = 0; i < midi::Output::capacity+16; ++i) rig.output.drum(2,drums::kick,110);
+    REQUIRE(rig.output.overloaded(1));
+    CHECK(rig.ports.overloaded() == 2);
+    CHECK(rig.ports.takeOverload() == 2);
+    CHECK(rig.ports.takeOverload() == 0);
+    CHECK(rig.ports.connected());
+    CHECK(rig.ports.dual());
+    CHECK(first->closeCount() == 0);
+    midi::Routing shifted = routing;
+    shifted.setOffset(10);
+    REQUIRE(rig.ports.route(selection,shifted));
+    CHECK_FALSE(rig.output.overloaded(1));
+    CHECK(rig.ports.takeOverload() == 0);
+    rig.output.drum(2,drums::snare,90);
+    CHECK(rig.output.overloaded(1));
+    CHECK(rig.ports.takeOverload() == 2);
+    CHECK(rig.ports.takeOverload() == 0);
+    second->release();
+    rig.ports.close();
+}
+
+TEST_CASE("Clearing an overflow fault cannot revive old events") {
+    midi::Output output;
+    midi::Routing routing;
+    output.route(midi::Output::all | midi::Output::clockBit,routing);
+    const auto oldEpoch = output.epoch();
+    output.block(oldEpoch,0,testRate,testFrames,15,true,{1,1});
+    output.frame(0,120,false);
+    for (unsigned i = 0; i < midi::Output::capacity+2; ++i) output.drum(2,drums::kick,110);
+    REQUIRE(output.overloaded(0));
+    output.route(midi::Output::all | midi::Output::clockBit,routing);
+    CHECK_FALSE(output.overloaded(0));
+    CHECK(output.epoch() != oldEpoch);
+    midi::Output::Event event;
+    unsigned live = 0;
+    while (output.pop(0,~Time{},event))
+        live += event.generation == output.epoch();
+    CHECK(live == 0);
+    output.block(output.epoch(),20000,testRate,testFrames,15,true,{1,1});
+    output.frame(0,120,false);
+    REQUIRE(output.pop(0,100000000,event));
+    CHECK(event.generation == output.epoch());
+}
+
+TEST_CASE("Renewing a queue keeps the shared transport generation") {
+    midi::Output output;
+    midi::Routing routing;
+    output.route(midi::Output::all | midi::Output::clockBit,routing);
+    const auto firstQueue = output.queue(0);
+    const auto epoch = output.epoch();
+    output.renewQueue(0);
+    const auto renewed = output.queue(0);
+    CHECK(renewed != firstQueue);
+    CHECK(renewed->generation.get() == firstQueue->generation.get());
+    CHECK(renewed->generation->load() == epoch);
+    std::atomic<bool> stop{false};
+    std::thread canceller([&] {
+        while (!stop.load(std::memory_order_relaxed)) output.cancel();
+    });
+    for (int i = 0; i < 200; ++i) output.renewQueue(0);
+    stop.store(true,std::memory_order_relaxed);
+    canceller.join();
+    const auto lastQueue = output.queue(0);
+    CHECK(lastQueue->generation->load() == output.epoch());
+    CHECK(lastQueue->generation.get() == firstQueue->generation.get());
+}
+
+TEST_CASE("Engine render keeps the healthy output after a blocked port overflows") {
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(testRate);
+    for (auto& synth : engine->bass) {
+        synth.mode.store(Poly::poly);
+        for (int row = 0; row < Poly::count; ++row)
+            for (int step = 0; step < Clock::steps; ++step)
+                synth.lane(row).set(step,{48,100,100,true,false,false,100,4});
+    }
+    for (auto& kit : engine->kits)
+        for (auto& lane : kit.lanes) lane.pattern.loadStarter({});
+    engine->kits[0].lanes[drums::kick].pattern.set(0,{36,100,100,true});
+    engine->setTempo(300);
+    FakeFactory factory;
+    factory.add("engine-1","Engine output 1").add("engine-2","Engine output 2");
+    auto first = factory.state("engine-1");
+    auto second = factory.state("engine-2");
+    const auto firstInfo = deviceInfo("engine-1","Engine output 1");
+    const auto secondInfo = deviceInfo("engine-2","Engine output 2");
+    const unsigned selection = midi::Output::all | midi::Output::clockBit;
+    midi::Routing routing;
+    midi::Ports ports(engine->midiOut,factory,engineTestClockMicros,160ms);
+    REQUIRE(ports.open(firstInfo,selection,routing));
+    REQUIRE(ports.setSplit(&secondInfo,{12,3},selection,routing));
+    {
+        std::lock_guard lock(first->mutex);
+        first->blockAt = 0;
+        first->entered = false;
+        first->released = false;
+    }
+    Time micros = 1000000;
+    engineTestClock.store(micros,std::memory_order_relaxed);
+    engine->play();
+    engine->render(nullptr,0,512,-1,micros);
+    micros += 50000;
+    engineTestClock.store(micros,std::memory_order_relaxed);
+    REQUIRE(first->waitEntered());
+    int blocks = 1;
+    for (; blocks < 400 && !engine->midiOut.overloaded(0); ++blocks) {
+        micros += 512*1000000/testRate;
+        engineTestClock.store(micros,std::memory_order_relaxed);
+        engine->render(nullptr,0,512,-1,micros);
+    }
+    REQUIRE(blocks < 400);
+    REQUIRE(engine->midiOut.overloaded(0));
+    CHECK_FALSE(engine->midiOut.overloaded(1));
+    CHECK(ports.takeOverload() == 1);
+    CHECK(ports.takeOverload() == 0);
+    std::this_thread::sleep_for(20ms);
+    const auto before = second->snapshot();
+    unsigned startsBefore = 0, clocksBefore = 0;
+    for (const auto& message : before) {
+        startsBefore += message.status == 0xfa;
+        clocksBefore += message.status == 0xf8;
+    }
+    CHECK(startsBefore == 1);
+    for (int k = 0; k < 40; ++k) {
+        micros += 512*1000000/testRate;
+        engineTestClock.store(micros,std::memory_order_relaxed);
+        engine->render(nullptr,0,512,-1,micros);
+    }
+    std::this_thread::sleep_for(50ms);
+    const auto after = second->snapshot();
+    unsigned starts = 0, clocks = 0;
+    bool noteOn = false, noteOff = false;
+    for (const auto& message : after) {
+        starts += message.status == 0xfa;
+        clocks += message.status == 0xf8;
+        noteOn = noteOn || message == Msg{0x99,36,100};
+        noteOff = noteOff || message == Msg{0x89,36};
+    }
+    CHECK(starts == 1);
+    CHECK(clocks > clocksBefore);
+    CHECK(clocks > 10);
+    CHECK(noteOn);
+    CHECK(noteOff);
+    first->release();
+    ports.close();
+    CHECK(second->closeCount() == 1);
+    CHECK(first->closeCount() == 1);
+}
+
+TEST_CASE("Single output overflow is reported once and stays connected until close") {
+    Rig rig(160ms);
+    rig.factory.add("only","Only Device");
+    auto only = rig.factory.state("only");
+    const auto onlyInfo = deviceInfo("only","Only Device");
+    const unsigned selection = midi::Output::all | midi::Output::clockBit;
+    midi::Routing routing;
+    REQUIRE(rig.ports.open(onlyInfo,selection,routing));
+    {
+        std::lock_guard lock(only->mutex);
+        only->blockAt = 0;
+        only->entered = false;
+        only->released = false;
+    }
+    emitAll(rig.output,steadyClockMicros()-40000,120);
+    REQUIRE(only->waitEntered());
+    for (unsigned i = 0; i < midi::Output::capacity+16; ++i) rig.output.drum(2,drums::kick,110);
+    REQUIRE(rig.output.overloaded(0));
+    CHECK_FALSE(rig.ports.dual());
+    CHECK(rig.ports.connected());
+    CHECK(rig.ports.overloaded() == 1);
+    CHECK(rig.ports.takeOverload() == 1);
+    CHECK(rig.ports.takeOverload() == 0);
+    only->release();
+    rig.ports.close();
+    CHECK(only->closeCount() == 1);
 }

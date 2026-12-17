@@ -240,6 +240,7 @@ void TimelineView::showTiming() {
                 !(safe->selection & midi::Output::clockBit) || safe->output.split().clock!=3 ||
                 safe->output.split().offsetMs!=split.offsetMs || safe->routing.offsetMs()!=first) return false;
             if (!checkDevices) return true;
+            if (safe->output.overloaded() != 0) return false;
             auto* device=safe->panel.device.manager.getCurrentAudioDevice();
             return device && roundToInt(device->getCurrentSampleRate())==rate &&
                    device->getCurrentBufferSizeSamples()==frames && safe->output.available();

@@ -26,7 +26,7 @@ public:
 class Ports {
 public:
     Ports(Output& queue, DeviceFactory& deviceFactory,
-          ClockFn clockFunction = steadyClockMicros,
+          ClockFn clockFunction,
           std::chrono::milliseconds bound = WorkerBank::stopBound);
     ~Ports();
     Ports(const Ports&) = delete;
@@ -45,6 +45,7 @@ public:
 
     std::string takeError();
     int overloaded() const noexcept;
+    int takeOverload() noexcept;
     std::string deviceName(unsigned port) const;
     bool hasPort(unsigned port) const noexcept { return port < 2 && present[port]; }
 
@@ -65,6 +66,7 @@ private:
     std::array<std::unique_ptr<OutputDevice>,2> held;
     Split layout;
     PortMap map;
+    std::array<bool,2> reportedOverload{};
     std::string pendingError;
 };
 } // namespace fb::midi

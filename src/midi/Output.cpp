@@ -20,14 +20,17 @@ bool Output::PortQueue::peek(unsigned ahead, Event& event) noexcept {
 
 bool Output::PortQueue::pop(Time now, Event& event) noexcept {
     if (!peek(0,event)) return false;
-    if (event.generation == epoch.load(std::memory_order_acquire) && event.micros > now) return false;
+    const unsigned current = generation->load(std::memory_order_acquire);
+    const bool failed = fault.load(std::memory_order_acquire);
+    if (!failed && event.generation == current && event.micros > now) return false;
     retire(1);
     return true;
 }
 
 Output::Output() {
+    transportGeneration = std::make_shared<std::atomic<unsigned>>(1u);
     for (unsigned p = 0; p < ports; ++p) {
-        current[p] = std::make_shared<PortQueue>();
+        current[p] = std::make_shared<PortQueue>(transportGeneration);
         active[p].store(current[p].get(),std::memory_order_release);
     }
 }
@@ -49,15 +52,13 @@ void Output::route(unsigned selection, const Routing& setup, const Destination& 
         | (std::uint64_t(clockWord) << clockShift)
         | (std::uint64_t(secondMsWord) << secondMsShift);
     settings.store(word,std::memory_order_release);
+    cancel();
     for (unsigned p = 0; p < ports; ++p)
         if (auto* q = active[p].load(std::memory_order_acquire)) q->fault.store(false,std::memory_order_release);
-    cancel();
 }
 
 void Output::cancel() noexcept {
-    for (unsigned p = 0; p < ports; ++p)
-        if (auto* q = active[p].load(std::memory_order_acquire))
-            q->epoch.fetch_add(1,std::memory_order_release);
+    transportGeneration->fetch_add(1,std::memory_order_release);
 }
 
 bool Output::overloaded(unsigned port) const noexcept {
@@ -66,10 +67,8 @@ bool Output::overloaded(unsigned port) const noexcept {
     return q && q->fault.load(std::memory_order_acquire);
 }
 
-unsigned Output::epoch(unsigned port) const noexcept {
-    if (port >= ports) return 0;
-    const auto* q = active[port].load(std::memory_order_acquire);
-    return q ? q->epoch.load(std::memory_order_acquire) : 0;
+unsigned Output::epoch() const noexcept {
+    return transportGeneration->load(std::memory_order_acquire);
 }
 
 std::shared_ptr<Output::PortQueue> Output::queue(unsigned port) const {
@@ -79,9 +78,7 @@ std::shared_ptr<Output::PortQueue> Output::queue(unsigned port) const {
 
 void Output::renewQueue(unsigned port) {
     if (port >= ports) return;
-    const unsigned epoch = current[port] ? current[port]->epoch.load(std::memory_order_acquire) : 1;
-    auto fresh = std::make_shared<PortQueue>();
-    fresh->epoch.store(epoch,std::memory_order_relaxed);
+    auto fresh = std::make_shared<PortQueue>(transportGeneration);
     retired.push_back(current[port]);
     current[port] = std::move(fresh);
     active[port].store(current[port].get(),std::memory_order_release);
@@ -108,12 +105,11 @@ void Output::send(Message message) noexcept {
         const auto index = q->write.load(std::memory_order_relaxed);
         if (index - q->read.load(std::memory_order_acquire) >= capacity) {
             q->fault.store(true,std::memory_order_release);
-            q->epoch.fetch_add(1,std::memory_order_release);
             continue;
         }
         const Time deadline = p == 0 ? micros
             : secondDeadline(micros,lead,routing.offsetMs(),secondMs);
-        q->queue[index % capacity] = {deadline,portEpoch[p],message,lead};
+        q->queue[index % capacity] = {deadline,session,message,lead};
         q->write.store(index+1,std::memory_order_release);
     }
 }
@@ -182,9 +178,6 @@ void Output::block(unsigned id, Time micros, int sampleRate, int frames, unsigne
         clockMask = unsigned((word >> clockShift) & clockValueMask);
         if (!clockMask) clockMask = 1;
         secondMs = int((word >> secondMsShift) & offsetMask) + Routing::earliest;
-        for (unsigned p = 0; p < ports; ++p)
-            if (const auto* q = active[p].load(std::memory_order_acquire))
-                portEpoch[p] = q->epoch.load(std::memory_order_acquire);
     }
     schedule(micros,frames,session != id);
     if (session != id) {

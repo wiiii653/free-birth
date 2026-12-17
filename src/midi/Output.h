@@ -69,8 +69,11 @@ public:
         bool operator==(const Destination&) const = default;
     };
     struct PortQueue {
+        explicit PortQueue(std::shared_ptr<std::atomic<unsigned>> sharedGeneration)
+            : generation(std::move(sharedGeneration)) {}
         std::array<Event,capacity> queue{};
-        std::atomic<unsigned> write{}, read{}, epoch{1};
+        std::atomic<unsigned> write{}, read{};
+        std::shared_ptr<std::atomic<unsigned>> generation;
         std::atomic<bool> fault{};
         bool pop(Time now, Event& event) noexcept;
         bool peek(unsigned ahead, Event& event) noexcept;
@@ -90,8 +93,7 @@ public:
     void cancel() noexcept;
     bool overloaded() const noexcept { return overloaded(0) || overloaded(1); }
     bool overloaded(unsigned port) const noexcept;
-    unsigned epoch() const noexcept { return epoch(0); }
-    unsigned epoch(unsigned port) const noexcept;
+    unsigned epoch() const noexcept;
     std::shared_ptr<PortQueue> queue(unsigned port) const;
     // Message thread only: replace a queue after its worker was abandoned.
     // Old queues stay alive for the engine lifetime so an in-flight audio send
@@ -114,13 +116,12 @@ public:
     bool pop(unsigned port, Time now, Event& event) noexcept;
 
 private:
-    friend class SplitSender;
+    std::shared_ptr<std::atomic<unsigned>> transportGeneration;
     std::array<std::shared_ptr<PortQueue>,ports> current;
     std::array<std::atomic<PortQueue*>,ports> active{};
     std::vector<std::shared_ptr<PortQueue>> retired;
     std::atomic<std::uint64_t> settings{};
     Routing routing;
-    std::array<unsigned,ports> portEpoch{};
     unsigned session{}, routes{}, playing{};
     unsigned secondChannels{}, clockMask{1};
     int secondMs{};
@@ -163,8 +164,8 @@ public:
         check(output,send);
         Output::Event e;
         for (unsigned i = 0; i < Output::capacity && output.pop(now,e); ++i) {
-            check(output,send);
-            if (e.generation != session) continue;
+            const bool accepting = check(output,send);
+            if (!accepting || e.generation != session) continue;
             const auto m = e.data;
             send(m);
             record(m);
@@ -173,14 +174,31 @@ public:
     }
 private:
     friend class PortChannel;
-    template<class Send> void check(Output& output, Send&& send) {
+    template<class Send> bool check(Output& output, Send&& send) {
         const auto current = output.epoch();
-        if (current != session) {
+        const bool failed = output.overloaded(0);
+        if (failed) {
+            if (!faulted) {
+                flush(send);
+                faulted = true;
+                faultEpoch = current;
+            }
+            return false;
+        }
+        if (faulted) {
+            flush(send);
+            if (current == faultEpoch) return false;
+            faulted = false;
+            session = current;
+        } else if (current != session) {
             flush(send);
             session = current;
         }
+        return true;
     }
     unsigned session{};
+    unsigned faultEpoch{};
+    bool faulted{};
     bool clock{};
     std::array<std::array<bool,128>,16> active{};
 };

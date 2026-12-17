@@ -41,6 +41,15 @@ int Ports::overloaded() const noexcept {
     return 0;
 }
 
+int Ports::takeOverload() noexcept {
+    for (unsigned p = 0; p < 2; ++p) {
+        if (!present[p] || reportedOverload[p] || !output.overloaded(p)) continue;
+        reportedOverload[p] = true;
+        return int(p+1);
+    }
+    return 0;
+}
+
 std::string Ports::deviceName(unsigned port) const {
     return port < 2 ? info[port].name : std::string{};
 }
@@ -76,6 +85,7 @@ void Ports::clearState() {
     }
     layout = {};
     map = PortMap{};
+    reportedOverload = {};
 }
 
 void Ports::close() {
@@ -188,6 +198,7 @@ bool Ports::route(unsigned selection, const Routing& routing) {
         map = next;
     }
     output.route(selection,routing,map.destination(routing.offsetMs()));
+    reportedOverload = {};
     if (!ensureWorkers()) {
         stopActive();
         clearState();

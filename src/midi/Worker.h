@@ -23,7 +23,6 @@ struct WorkerInfo {
     std::string id, name;
 };
 
-Output::Time steadyClockMicros() noexcept;
 using ClockFn = Output::Time (*)() noexcept;
 
 // One worker consumes one port queue and keeps its own sent-note ledger.
@@ -41,7 +40,7 @@ public:
             Output::Event event;
             if (!source->pop(now,event)) break;
             if (halted(stop)) return;
-            sync(send);
+            if (!sync(send)) continue; // faulted output drops everything until route() advances it
             if (event.generation != session) continue;
             if (!(destinations.destinations(event.data) & (1u << target))) continue;
             send(event.data);
@@ -65,12 +64,27 @@ private:
     }
 
     template<class Send>
-    void sync(Send&& send) {
-        const unsigned currentEpoch = source->epoch.load(std::memory_order_acquire);
-        if (currentEpoch != session) {
+    bool sync(Send&& send) {
+        const unsigned currentEpoch = source->generation->load(std::memory_order_acquire);
+        const bool failed = source->fault.load(std::memory_order_acquire);
+        if (failed) {
+            if (!faulted) {
+                ledger.flush(send);
+                faulted = true;
+                faultEpoch = currentEpoch;
+            }
+            return false;
+        }
+        if (faulted) {
+            ledger.flush(send);
+            if (currentEpoch == faultEpoch) return false; // wait for the route that advances past the fault
+            faulted = false;
+            session = currentEpoch;
+        } else if (currentEpoch != session) {
             ledger.flush(send);
             session = currentEpoch;
         }
+        return true;
     }
 
     std::shared_ptr<Output::PortQueue> source;
@@ -78,6 +92,8 @@ private:
     const unsigned target;
     Sender ledger;
     unsigned session{};
+    unsigned faultEpoch{};
+    bool faulted{};
 };
 
 class Worker {
@@ -117,7 +133,7 @@ public:
     static constexpr unsigned maxWorkers = 4;
     enum class StartError { ok, slotBusy, heldByAbandoned, limitReached, spawnFailed };
 
-    explicit WorkerBank(ClockFn clockFunction = steadyClockMicros,
+    explicit WorkerBank(ClockFn clockFunction,
                         std::chrono::milliseconds bound = stopBound);
     ~WorkerBank();
     WorkerBank(const WorkerBank&) = delete;
