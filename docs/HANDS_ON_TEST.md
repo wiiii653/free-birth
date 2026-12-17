@@ -1,6 +1,6 @@
 # Hands-on test checklist
 
-Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Builds from `main` are now 1.1.0-beta.1. They include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1. The parts are independent, so do them in any order.
+Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Test the published 1.1.0-beta.1; builds from `main` carry the same version number but contain later changes. Both include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1. The parts are independent, so do them in any order.
 
 Mark each line **pass**, **fail** or **skipped**. For a failure, note what you did, what you saw and the exact message. A screenshot helps.
 
