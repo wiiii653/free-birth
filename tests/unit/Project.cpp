@@ -52,6 +52,21 @@ std::string replaced(std::string text, const std::string& from, const std::strin
     return text;
 }
 
+std::string normalisedAppVersion(std::string text) {
+    const std::string key = "\"appVersion\":\"";
+    const auto at = text.find(key);
+    REQUIRE(at != std::string::npos);
+    const auto begin = at + key.size();
+    const auto end = text.find('"', begin);
+    REQUIRE(end != std::string::npos);
+    text.replace(begin, end - begin, "0.0.0");
+    return text;
+}
+
+fs::path fixturePath(const char* name) {
+    return fs::path(FREEBIRTH_FIXTURE_DIR) / name;
+}
+
 Project defaultProject() {
     auto engineStorage = std::make_unique<Engine>();
     Engine& engine = *engineStorage;
@@ -1389,4 +1404,174 @@ TEST_CASE("sends select schema 8 and return to lower schemas byte-identically at
         CHECK(ignored.tracks[0].delaySend == 0);
         CHECK(ignored.tracks[0].reverbSend == 0);
     }
+}
+
+TEST_CASE("golden fixtures from every schema load unchanged and save their recorded bytes") {
+    struct Fixture {
+        const char* name;
+        int schema;
+        int savedSchema;
+        bool hasSamples;
+    };
+    const Fixture fixtures[]{
+        {"schema1.fbproj", 1, 5, false},
+        {"schema2.fbproj", 2, 5, false},
+        {"schema3.fbproj", 3, 5, false},
+        {"schema4.fbproj", 4, 5, false},
+        {"schema5.fbproj", 5, 5, false},
+        {"schema6.fbproj", 6, 6, true},
+        {"schema7.fbproj", 7, 7, true},
+        {"schema7-rc1.fbproj", 7, 7, true},
+        {"schema8.fbproj", 8, 8, true},
+    };
+    for (const auto& fixture : fixtures) {
+        CAPTURE(fixture.name);
+        const auto path = fixturePath(fixture.name);
+        REQUIRE(fs::is_regular_file(path));
+        const auto original = bytes(path);
+        REQUIRE(schemaVersion(original) == fixture.schema);
+        const auto loaded = Project::load(path);
+        CHECK(bytes(path) == original);
+        CHECK(loaded.samples[0][0].assigned() == fixture.hasSamples);
+        CHECK_FALSE(loaded.missing());
+        const auto expected = Project::load(path.string() + ".expected");
+        CHECK(loaded == expected);
+        Folder folder;
+        const auto saved = folder.dir / fixture.name;
+        loaded.save(saved);
+        const auto written = normalisedAppVersion(bytes(saved));
+        REQUIRE(schemaVersion(written) == fixture.savedSchema);
+        const auto recorded = bytes(path.string() + ".expected");
+        CHECK(written == recorded);
+    }
+}
+
+TEST_CASE("older schema fixtures ignore later fields and reject their own malformed data with stable messages") {
+    Folder folder;
+    const auto file = folder.dir / "mutated.fbproj";
+    auto fixtureDoc = [](const char* name) {
+        return nlohmann::json::parse(bytes(fixturePath(name)));
+    };
+    auto store = [&](const nlohmann::json& doc) {
+        std::ofstream(file, std::ios::binary) << doc.dump();
+        return doc;
+    };
+    auto loadFailure = [&](const nlohmann::json& doc, const std::string& message) {
+        store(doc);
+        try {
+            (void)Project::load(file);
+            FAIL("expected rejection: " << message);
+        } catch (const std::exception& error) {
+            CHECK(std::string(error.what()) == message);
+        }
+    };
+    // Schema 1 ignores later top-level and pattern fields, including bad types.
+    const auto schema1 = Project::load(fixturePath("schema1.fbproj"));
+    auto doc = fixtureDoc("schema1.fbproj");
+    doc["sound"] = 42;
+    doc["song"] = {{"enabled", true}};
+    doc["midiCC"] = "ignored";
+    doc["transport"]["swing"] = "ignored";
+    doc["transport"]["seed"] = nlohmann::json::array();
+    for (auto& track : doc["patterns"]) {
+        track["resolution"] = "ignored";
+        track["voicing"] = 9;
+    }
+    store(doc);
+    CHECK(Project::load(file) == schema1);
+    doc = fixtureDoc("schema1.fbproj");
+    doc["effects"] = nlohmann::json::array({1});
+    loadFailure(doc, "Unexpected effect data in a version 1 file.");
+    doc = fixtureDoc("schema1.fbproj");
+    doc["automation"] = nlohmann::json::array({1});
+    loadFailure(doc, "Unexpected effect data in a version 1 file.");
+    doc = fixtureDoc("schema1.fbproj");
+    doc["assetReferences"] = nlohmann::json::array({1});
+    loadFailure(doc, "Unexpected assets in legacy project.");
+    doc = fixtureDoc("schema1.fbproj");
+    doc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(0);
+    loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
+
+    // Schema 5 ignores later send and voicing fields, even with wrong types.
+    const auto schema5 = Project::load(fixturePath("schema5.fbproj"));
+    doc = fixtureDoc("schema5.fbproj");
+    for (auto& track : doc["mixer"]["tracks"]) {
+        track["delaySend"] = "ignored";
+        track["reverbSend"] = 200;
+    }
+    for (auto& track : doc["patterns"])
+        track["voicing"] = "ignored";
+    store(doc);
+    CHECK(Project::load(file) == schema5);
+    doc = fixtureDoc("schema2.fbproj");
+    doc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(0);
+    loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
+    doc = fixtureDoc("schema2.fbproj");
+    doc["assetReferences"] = nlohmann::json::array({1});
+    loadFailure(doc, "Unexpected assets in legacy project.");
+    doc = fixtureDoc("schema2.fbproj");
+    doc["transport"]["swing"] = 76;
+    loadFailure(doc, "Out of range project integer.");
+
+    auto clipBounds = [&](const char* name) {
+        auto bad = fixtureDoc(name);
+        bad["song"]["scenes"][0]["clips"][0] = 5;
+        loadFailure(bad, "Out of range project integer.");
+    };
+    for (const char* name : {"schema3.fbproj", "schema4.fbproj", "schema5.fbproj",
+                             "schema6.fbproj", "schema7.fbproj"})
+        clipBounds(name);
+    doc = fixtureDoc("schema3.fbproj");
+    doc["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
+    loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
+    doc = fixtureDoc("schema4.fbproj");
+    doc["patterns"][0]["resolution"] = 4;
+    loadFailure(doc, "Out of range project integer.");
+    doc = fixtureDoc("schema5.fbproj");
+    doc["patterns"][0]["selected"] = 4;
+    loadFailure(doc, "Out of range project integer.");
+    doc = fixtureDoc("schema5.fbproj");
+    doc["patterns"][0]["banks"][0] = nullptr;
+    loadFailure(doc, "Invalid pattern entry.");
+    doc = fixtureDoc("schema5.fbproj");
+    doc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(10);
+    loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
+    doc = fixtureDoc("schema5.fbproj");
+    doc["assetReferences"] = nlohmann::json::array({1});
+    loadFailure(doc, "Unexpected assets in legacy project.");
+    doc = fixtureDoc("schema6.fbproj");
+    doc["assetReferences"] = nlohmann::json::array();
+    loadFailure(doc, "Sample project needs assignments.");
+    doc = fixtureDoc("schema6.fbproj");
+    doc["patterns"][0]["selected"] = 4;
+    loadFailure(doc, "Out of range project integer.");
+    doc = fixtureDoc("schema7.fbproj");
+    doc["patterns"][0]["banks"][0] = nullptr;
+    loadFailure(doc, "Invalid pattern entry.");
+    doc = fixtureDoc("schema7.fbproj");
+    doc["patterns"][0]["banks"][0]["lanes"][0][0].push_back(10);
+    loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
+    doc = fixtureDoc("schema7.fbproj");
+    doc["patterns"][0]["selected"] = 4;
+    loadFailure(doc, "Out of range project integer.");
+
+    // Schema 7 may omit sample assignments; schema 8 keeps its optional pages,
+    // long song, long/short lock steps, sends and null banks.
+    doc = fixtureDoc("schema7.fbproj");
+    doc["assetReferences"] = nlohmann::json::array();
+    store(doc);
+    const auto empty7 = Project::load(file);
+    CHECK_FALSE(empty7.samples[0][0].assigned());
+
+    // Unsupported versions include zero, negatives, fractions, strings and huge numbers.
+    for (const auto& version : {nlohmann::json(0), nlohmann::json(9), nlohmann::json(-1),
+                                nlohmann::json(1.5), nlohmann::json("5"), nlohmann::json(true),
+                                nlohmann::json(18446744073709551615ull)}) {
+        doc = fixtureDoc("schema5.fbproj");
+        doc["schemaVersion"] = version;
+        loadFailure(doc, "Unsupported project version. Open this file with its original version of FreeBirth.");
+    }
+    doc = fixtureDoc("schema5.fbproj");
+    doc["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
+    loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
 }

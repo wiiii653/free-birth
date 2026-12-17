@@ -1,0 +1,4 @@
+# Golden project fixtures and expected saves are compared byte for byte.
+tests/fixtures/projects/*.fbproj -text
+tests/fixtures/projects/*.expected -text
+"tests/fixtures/projects/FreeBirth Samples/*.wav" binary

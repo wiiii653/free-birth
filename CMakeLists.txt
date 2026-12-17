@@ -109,6 +109,8 @@ if(BUILD_TESTING)
     add_executable(engine_tests tests/main.cpp tests/unit/Loopback.cpp tests/unit/Presets.cpp tests/audio/Output.cpp tests/audio/Poly.cpp tests/unit/Roll.cpp tests/audio/Sampler.cpp tests/unit/Project.cpp tests/unit/Export.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/unit/Locks.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp tests/audio/Performance.cpp tests/audio/Locks.cpp tests/audio/Song.cpp tests/audio/Live.cpp tests/audio/Sound.cpp tests/audio/Playing.cpp tests/audio/Sends.cpp)
     target_link_libraries(engine_tests PRIVATE engine)
     target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR} ${json_SOURCE_DIR}/single_include)
+    file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/projects" FREEBIRTH_FIXTURE_DIR)
+    target_compile_definitions(engine_tests PRIVATE FREEBIRTH_FIXTURE_DIR="${FREEBIRTH_FIXTURE_DIR}")
     freebirth_target_defaults(engine_tests)
     if(MSVC)
         # Tests keep Engine locals on the heap; leave room for test frames too.
