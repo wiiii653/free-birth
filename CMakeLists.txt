@@ -138,3 +138,10 @@ if(BUILD_TESTING)
     set_tests_properties(engine_threads PROPERTIES TIMEOUT 120)
     freebirth_test_environment(engine_threads)
 endif()
+
+if(BUILD_TESTING)
+    # Renderer for packaging/demo_pack.py. Built with the tests so CI compiles it.
+    add_executable(demo_pack packaging/demo_pack.cpp)
+    target_link_libraries(demo_pack PRIVATE engine)
+    freebirth_target_defaults(demo_pack)
+endif()

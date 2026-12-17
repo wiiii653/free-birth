@@ -5,8 +5,8 @@ import platform
 import re
 import sys
 sys.dont_write_bytecode = True
-from check import (BUNDLED, CPU_ARM64, CPU_X86_64, check, digest, mach_architectures, release_version,
-                   require, validate_profile)
+from check import (BUNDLED, CPU_ARM64, CPU_X86_64, check, digest, mach_architectures, packaged_docs,
+                   release_version, require, validate_profile)
 from notarize_macos import sign_app
 import shutil
 import subprocess
@@ -56,9 +56,9 @@ with tempfile.TemporaryDirectory() as work:
             raise SystemExit(f"macOS ad-hoc signing or verification failed: {error}") from None
     else:
         shutil.copy2(artifact, package / program)
-    for notice in ("LICENSE", "NOTICE.md", "README.md", "docs/RELEASE.md", "docs/GUIDE.md", "docs/MIDI.md",
-                   "packaging/FreeBirth.svg", "packaging/AGPL-3.0.txt"):
-        shutil.copy2(root / notice, package)
+    for doc, data in packaged_docs(commit).items():
+        (package / doc).parent.mkdir(parents=True, exist_ok=True)
+        (package / doc).write_bytes(data)
     notices = package / "notices"
     notices.mkdir()
     for filename, rel in BUNDLED.items():
@@ -80,7 +80,7 @@ Built from https://github.com/wiiii653/free-birth/commit/{commit}
 Copyright (c) 2026 Ognjen. The combined application is distributed under
 GNU AGPL version 3, without warranty. See AGPL-3.0.txt and NOTICE.md.
 The original FreeBirth code retains its MIT grant. JUCE is unmodified.
-See RELEASE.md for checks and limitations. The notices folder contains the
+See docs/RELEASE.md for checks and limitations. The notices folder contains the
 graphics and compression notices. Full notices are also in the upstream sources.
 MANIFEST.json lists SHA-256 hashes for every other file in this package.
 profile.csv records in-memory engine timing on the build host, without a device.

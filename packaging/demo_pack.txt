@@ -1,0 +1,51 @@
+FreeBirth {version}   /   Original songs and kits by Ognjen
+
+Extract this entire folder before opening either .fbproj file.
+Keep FreeBirth Samples next to the projects and kits.
+
+01 Glass Harbor      125 BPM   16 bars
+02 Velvet Circuit    112 BPM    8 bars
+
+PLAY
+Check Audio at a low volume, then press Space to play.
+Press P to edit the chords. J and K switch voices with the grid focused.
+Press R and hold A D G J together to play a seventh chord.
+Press T for Song.
+
+DRUM KITS
+Press B to open Sampler and select Drum 08 or Drum 09. Load kit restores
+the matching sounds without changing your patterns:
+  Ember 08.fbkit for Drum 08
+  Prism 09.fbkit for Drum 09
+To use the sounds in another sampler, open the FreeBirth Samples folder.
+They are mono, 48 kHz, 32-bit float WAVs. The .mid files contain note and
+tempo data.
+
+MIDI DEVICES
+Stop before connecting a MIDI output in Song. Route each track using the
+numbers below the track buttons. Picking an occupied channel swaps the
+assignments. A negative Offset sends earlier and a positive one sends later.
+Reset restores channels 1, 2, 10 and 11 and zero offset. Output ports are
+never stored in the song. Panic stops the transport and releases outgoing
+notes.
+
+For two devices, select the first and open Split MIDI. Choose Output 2, then
+click the parts to switch destinations. Try the synths on output 1 and both
+kits on output 2. For different timing, click Linked to make the offsets
+independent, delay output 2 by 10 ms and click Apply. Choose Both only if both
+devices should receive clock, and enable Clock only if the receiver should
+follow FreeBirth.
+
+ROUTING PRESETS
+Open Routing presets, choose Import and open Stage.fbroutes. Check the setups
+you want from the two pages. Select all and Clear all work across both pages.
+Add saves the checked rows. Choose a saved setup and press Recall. Clock and
+device choices remain separate. Save new stores your own setup, Export
+selected saves one to a file and Export all saves your library.
+
+User guide   https://github.com/wiiii653/free-birth/blob/{version}/docs/GUIDE.md
+MIDI guide   https://github.com/wiiii653/free-birth/blob/{version}/docs/MIDI.md
+Downloads    https://github.com/wiiii653/free-birth/releases/tag/{version}
+
+Original demo projects, kits and sounds are provided under the accompanying
+MIT license.
