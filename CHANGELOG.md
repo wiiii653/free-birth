@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Projects now use the `.fbproj` extension. Projects saved by 1.0.0-rc.1 and earlier use `.rbnext` and still open; plain Save writes a sibling `.fbproj` and leaves the legacy file untouched, refusing to overwrite an existing sibling and offering Save as. Recovery checkpoints move to `Recovery.fbproj` and `Recovery.fbproj.bak`, while old `Recovery.rbnext` files still restore.
+- Rename the user-visible drum tracks to Drum 08 and Drum 09, with D08/D09 compact labels, matching MIDI track names and stems `03-Drum-08.wav` and `04-Drum-09.wav`. Internal kit identifiers, JSON keys, schemas and existing kit, routing and project files are unchanged. See [ADR 023](docs/ADR/023-project-extension.md).
 - CI now runs Linux Debug AddressSanitizer + UndefinedBehaviorSanitizer engine tests, a ThreadSanitizer stress test, a warnings-as-errors app build and the Xvfb UI smoke test. The smoke job uploads logs and a screenshot when it fails.
 - Add `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` CMake options, the `engine_threads` concurrency stress test, and fix shadowed local names in first-party code.
 - macOS packaging ad-hoc signs the complete app before writing the archive and manifest, verifies the seal, and fails instead of shipping an unsigned bundle.

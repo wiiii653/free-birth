@@ -105,7 +105,7 @@ The Live suite covers replacement and cancellation at four launch boundaries, al
 
 - Exercise every channel number and occupied-channel swaps. Change the map before a queued release, cancel with delayed notes pending and overflow on channel 16. Verify that only delivered notes receive cleanup on their original channels.
 - At 44.1, 48 and 96 kHz, check offset bounds, pulse and gate deadlines, variable callback sizes and stall recovery. Compare both previous demo WAVs and verify MIDI file channels remain 1, 2, 10 and 11.
-- The optional ALSA test adds a pass between the two M13 routes. Send Acid A to 16, move the 808 to 2, turn off Acid B and enter +100 ms. Confirm the first pulse waits at least 100 ms from the play request, the receiver observes 16, 2 and 11, and Reset restores the original map without changing switches.
+- The optional ALSA test adds a pass between the two M13 routes. Send Acid A to 16, move Drum 08 to 2, turn off Acid B and enter +100 ms. Confirm the first pulse waits at least 100 ms from the play request, the receiver observes 16, 2 and 11, and Reset restores the original map without changing switches.
 - On hardware, compare matching transients on a local and external recording. Sweep the offset in both directions. Check the lead floor, clock drift and disconnect recovery on each platform.
 
 ## M15 · MIDI routing presets

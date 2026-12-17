@@ -9,7 +9,7 @@ Audit date: 2026-12-16, at commit `eb8cf2d` (`1.0.0-rc.1`, M20).
 | Release build | `cmake --build build -j8` | Up to date; engine, tests, profile and app built |
 | Test suite | `ctest --test-dir build -j4 --output-on-failure` | 2/2 passed. `engine_tests` 17.6 s, `engine_profile` 3.7 s |
 | Compiler warnings | Engine-only Debug build with `-Wall -Wextra -Wshadow -Wconversion` | No `-Wall`/`-Wextra` warnings. 24 int-to-float `-Wconversion` and 22 `-Wshadow` warnings, mostly `midi/Player.h:41` |
-| Stem levels | Scratch program against `libengine.a`, 400 × 512 frames at 48 kHz | Peaks at default track gain: Acid A −3.5, Acid B −8.6, 808 **+2.2**, 909 −1.5 dBFS. With +6 dB track gain and acid level, resonance and accent at maximum, all four stems exceed 0 dBFS (808 reaches +8.2 dBFS) |
+| Stem levels | Scratch program against `libengine.a`, 400 × 512 frames at 48 kHz | Peaks at default track gain: Acid A −3.5, Acid B −8.6, Drum 08 **+2.2**, Drum 09 −1.5 dBFS. With +6 dB track gain and acid level, resonance and accent at maximum, all four stems exceed 0 dBFS (Drum 08 reaches +8.2 dBFS) |
 | Code review | Engine, pattern storage, device callback, atomic saves, project loading, WAV export, CI and packaging | Findings below |
 
 Not checked: physical audio, Windows and macOS interactive runs, screen readers, ThreadSanitizer and fuzzing. Clang, clang-tidy and cppcheck are not installed on this machine.
@@ -27,7 +27,7 @@ Not checked: physical audio, Windows and macOS interactive runs, screen readers,
 ### High: release and regression risk
 
 1. **The macOS fix is not in the normal packaging path.** `packaging/desktop.py` does not sign the app. The ad-hoc seal is only in the manual `macos-community.yml` workflow. The next release will bring back the "damaged" warning unless someone remembers to run it. `build.yml` also never launches the macOS app.
-2. **Name and trademark exposure.** "FreeBirth", the `.rbnext` extension and the brief's "REBIRTH 338" heritage all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
+2. **Name and trademark exposure.** "FreeBirth", the former `.rbnext` extension and the brief's "REBIRTH 338" heritage all point to a third-party trademark. Name clearance is listed as Blocked. Do it before `1.0.0` final, because the file extension and settings paths get harder to change once users have files.
 3. **CI is weaker than local verification.** The status file reports Debug, ASan and UBSan passes, but CI runs Release only. CI has no ThreadSanitizer, no enforced warnings and no Linux Xvfb smoke test. The UI is 6,070 lines (35% of `src/`) and has no automated test in CI.
 4. **macOS is Apple Silicon only.** Intel Macs get no build.
 
@@ -42,7 +42,7 @@ Not checked: physical audio, Windows and macOS interactive runs, screen readers,
    - 16-bit WAV is rounded without dither (`export/Wave.cpp`).
    - Renders end with a 5 ms fade, so delay and reverb tails are cut off. There is no tail or loop-wrap option.
    - FLAC is disabled (`JUCE_USE_FLAC=0`).
-7. **The integer stem path has no clamp.** `Wave::stems` always writes 32-bit float, so current output is safe. However, `Wave::write` with `stem >= 0` and 16- or 24-bit output would wrap samples above full scale. The 808 stem already exceeds full scale at default gain. Add a clamp or assert before anyone exposes integer stems.
+7. **The integer stem path has no clamp.** `Wave::stems` always writes 32-bit float, so current output is safe. However, `Wave::write` with `stem >= 0` and 16- or 24-bit output would wrap samples above full scale. The Drum 08 stem already exceeds full scale at default gain. Add a clamp or assert before anyone exposes integer stems.
 
 ### Medium: maintainability
 
@@ -68,12 +68,12 @@ Each phase is a small, demonstrable slice with its own exit evidence, following 
 | --- | --- | --- |
 | A1 | Move ad-hoc signing into `desktop.py` for macOS. Add a launch check to the `build.yml` macOS job. Build universal2 (`CMAKE_OSX_ARCHITECTURES="arm64;x86_64"`). | CI shows `codesign --verify --deep --strict` passing and the app staying up. `lipo -info` lists both architectures. |
 | A2 | Add CI jobs: (a) Linux Debug with ASan and UBSan; (b) a ThreadSanitizer job running a new stress test with an editor thread, `render()` and the MIDI worker; (c) the Linux Xvfb smoke test; (d) `-Wall -Wextra -Werror` on `engine`, after fixing the `-Wshadow` hits. | All jobs pass on `main`. |
-| A3 | Decide the public name and the new file extension. Keep opening `.rbnext` and `.bak` for compatibility. Record the decision in an ADR. | ADR merged. Old projects open. Save uses the new extension. |
+| A3 | Replace `.rbnext` with `.fbproj` and rename user-visible drum tracks to Drum 08 and Drum 09. Keep opening `.rbnext` and `.bak` for compatibility. Record the decision in an ADR. | Done: [ADR 023](ADR/023-project-extension.md). Old projects open and Save uses `.fbproj`. |
 | A4 | Export quality: TPDF dither for 16-bit, an optional tail (render until −90 dBFS, capped), and a clamp guard on the integer stem path. | Unit tests cover dither statistics, tail length and no wrap. Existing demo renders stay identical when the new options are off. |
 | A5 | Docs: refresh screenshots, split the README into a quick start and a MIDI guide, and add macOS signing to `docs/RELEASE.md`. | Docs are updated and the screenshots match the release version. |
 | A6 | Hands-on verification, which needs you: listen on real hardware, launch on Windows and macOS after a browser download, and do a physical two-cable MIDI loopback. | Recorded results in `IMPLEMENTATION_STATUS.md`. |
 
-Status: A1 is implemented on `improve/a1-macos-packaging` (automatic ad-hoc seal, macOS launch check, universal2 build and archive suffix). A2 is implemented on `improve/a2-ci-hardening` (ASan/UBSan, ThreadSanitizer stress test, Xvfb UI smoke and warnings-as-errors CI jobs plus `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` options). Both are verified in GitHub CI: A1 in [PR #1](https://github.com/wiiii653/free-birth/pull/1) and A2 in [PR #2](https://github.com/wiiii653/free-birth/pull/2), [run 49938126062](https://github.com/wiiii653/free-birth/actions/runs/49938126062).
+Status: A1 is implemented on `improve/a1-macos-packaging` (automatic ad-hoc seal, macOS launch check, universal2 build and archive suffix). A2 is implemented on `improve/a2-ci-hardening` (ASan/UBSan, ThreadSanitizer stress test, Xvfb UI smoke and warnings-as-errors CI jobs plus `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` options). Both are verified in GitHub CI: A1 in [PR #1](https://github.com/wiiii653/free-birth/pull/1) and A2 in [PR #2](https://github.com/wiiii653/free-birth/pull/2), [run 49938126062](https://github.com/wiiii653/free-birth/actions/runs/49938126062). A3 is implemented on `improve/a3-fbproj-extension`: the product keeps the name "FreeBirth", projects use `.fbproj` with legacy `.rbnext` compatibility and visible drum tracks are Drum 08 and Drum 09. Public name clearance for "FreeBirth" itself remains open and is the user's call; see [ADR 023](ADR/023-project-extension.md).
 
 Then tag `1.0.0`.
 
