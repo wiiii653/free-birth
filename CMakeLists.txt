@@ -103,7 +103,7 @@ if(BUILD_TESTING)
         URL https://codeload.github.com/doctest/doctest/tar.gz/refs/tags/v2.4.11
         URL_HASH SHA256=632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186)
     FetchContent_MakeAvailable(doctest)
-    add_executable(engine_tests tests/main.cpp tests/unit/Loopback.cpp tests/unit/Presets.cpp tests/audio/Output.cpp tests/audio/Poly.cpp tests/unit/Roll.cpp tests/audio/Sampler.cpp tests/unit/Project.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp tests/audio/Performance.cpp tests/audio/Song.cpp tests/audio/Live.cpp tests/audio/Sound.cpp tests/audio/Playing.cpp)
+    add_executable(engine_tests tests/main.cpp tests/unit/Loopback.cpp tests/unit/Presets.cpp tests/audio/Output.cpp tests/audio/Poly.cpp tests/unit/Roll.cpp tests/audio/Sampler.cpp tests/unit/Project.cpp tests/unit/Export.cpp tests/unit/Clock.cpp tests/unit/PatternEditor.cpp tests/audio/Engine.cpp tests/audio/Acid.cpp tests/audio/Drums.cpp tests/audio/Performance.cpp tests/audio/Song.cpp tests/audio/Live.cpp tests/audio/Sound.cpp tests/audio/Playing.cpp)
     target_link_libraries(engine_tests PRIVATE engine)
     target_include_directories(engine_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
     freebirth_target_defaults(engine_tests)

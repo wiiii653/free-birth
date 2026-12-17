@@ -87,6 +87,9 @@ public:
 
     // Only while the device is suspended.
     void prepare(int sampleRate) noexcept;
+    // Offline render calls only, between blocks: freeze the clock and step dispatch,
+    // release held synth notes and keep voices, rack and master gain running.
+    void ringOut() noexcept;
     void render(float* const* outputs, int channels, int frames, int stem = -1, std::uint64_t micros = 0) noexcept;
 
 private:
@@ -130,6 +133,7 @@ private:
     int tailFrames = 0;
     double phase = 0, increment = 0;
     int rampLength = 1, remaining = 0;
+    bool offlineTail = false;
     float amplitude = 0, target = 0, delta = 0;
 };
 }

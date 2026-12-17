@@ -81,7 +81,7 @@ private:
     void startExport(juce::File, bool);
     void showError(const juce::String&);
     juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
-    juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"};
+    juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
     juce::ComboBox rate, depth, bars, patches;
     std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
     std::array<juce::Slider, 4> channelGain, pan;
