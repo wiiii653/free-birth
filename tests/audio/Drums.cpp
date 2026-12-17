@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include <memory>
 #include <doctest/doctest.h>
 #include <vector>
 
@@ -120,7 +121,8 @@ TEST_CASE("Drum 09 PCM changes with trim and reverse, drum velocity and accent s
 
 TEST_CASE("four tracks share exact rational timing across independent loops") {
     for (int rate : {44100, 48000, 96000}) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         e.prepare(rate);
         e.setTempo(271);
         const int lengths[]{16, 13, 7, 11};
@@ -146,7 +148,8 @@ TEST_CASE("four tracks share exact rational timing across independent loops") {
 }
 
 TEST_CASE("all four starter tracks contribute distinct audio, and editing B leaves A unchanged") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto stem = [&](int selected) {
         for (int i = 0; i < 4; ++i)
             engine.tracks[i].muted.store(selected != i);
@@ -191,7 +194,8 @@ TEST_CASE("trimmed cymbals fade at both sample boundaries and unused rows are si
 
 TEST_CASE("isolated drums sound only on their own fractional loop boundaries") {
     for (int k = 0; k < 2; ++k) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         auto& kit = e.kits[k];
         clear(kit);
         kit.lanes[drums::rim].pattern.set(0, hit);

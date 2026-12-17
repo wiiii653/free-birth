@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include <memory>
 #include <doctest/doctest.h>
 #include <array>
 #include <algorithm>
@@ -8,7 +9,8 @@ using fb::Engine;
 
 TEST_CASE("stereo smoke: 440 Hz, bounded level, variable blocks and no DC") {
     for (int rate : {44100, 48000, 96000}) {
-        Engine engine;
+        auto engineStorage = std::make_unique<Engine>();
+        Engine& engine = *engineStorage;
         engine.monitor(true);
         engine.prepare(rate);
         engine.setGain(-20);
@@ -42,7 +44,8 @@ TEST_CASE("stereo smoke: 440 Hz, bounded level, variable blocks and no DC") {
 }
 
 TEST_CASE("mute advances time, fast restart rewinds and stop fades to exact silence") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.monitor(true);
     float samples[6500];
     float* plane[]{samples};
@@ -78,7 +81,8 @@ TEST_CASE("mute advances time, fast restart rewinds and stop fades to exact sile
 }
 
 TEST_CASE("block changes preserve a partial sixteenth and select the correct sample") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.monitor(true);
     engine.prepare(48000);
     engine.play();
@@ -96,7 +100,8 @@ TEST_CASE("block changes preserve a partial sixteenth and select the correct sam
 }
 
 TEST_CASE("peak survives a silent block until read and gain clamps at the low end") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.monitor(true);
     engine.prepare(48000);
     engine.setGain(-100);
@@ -111,7 +116,8 @@ TEST_CASE("peak survives a silent block until read and gain clamps at the low en
 }
 
 TEST_CASE("tempo bounds, repeated commands, empty buffers and wrap through the engine") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.monitor(true);
     engine.prepare(48000);
     engine.play();

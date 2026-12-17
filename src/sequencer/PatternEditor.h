@@ -80,7 +80,7 @@ public:
 
 private:
     using Snapshot = std::array<Step, Pattern::capacity>;
-    using Packed = std::array<Pattern::Word, Pattern::capacity>;
+    using Packed = std::array<Pattern::Packed, Pattern::capacity>;
     using History = std::deque<std::vector<Packed>>;
     Pattern& pattern;
     Poly* synth = nullptr;

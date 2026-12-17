@@ -58,6 +58,9 @@ void Engine::updatePatch(size_t index, int row) noexcept {
     if (group.enabled) {
         if (group.lockA >= 0) patch[acid::cutoff] = 40 * std::pow(250.0, group.lockA * 0.01);
         if (group.lockB >= 0) patch[acid::resonance] = group.lockB;
+        if (group.lockC >= 0) patch[acid::decay] = 20 * std::pow(60.0, group.lockC * 0.01);
+        if (group.lockD >= 0) patch[acid::depth] = group.lockD;
+        if (group.lockE >= 0) patch[acid::accent] = group.lockE;
     }
     voices[index][row].setPatch(patch);
 }

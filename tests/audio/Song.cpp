@@ -1,11 +1,13 @@
 #include "sequencer/Session.h"
+#include <memory>
 #include <doctest/doctest.h>
 #include <cmath>
 
 using namespace fb;
 
 TEST_CASE("song scene entry latches all four clips, repeats polymeter and restarts on a loop") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     Song song;
     song.enabled = true;
     song.length = 2;
@@ -43,7 +45,8 @@ TEST_CASE("song scene entry latches all four clips, repeats polymeter and restar
 }
 
 TEST_CASE("external Start, Stop, Continue, dropout and internal takeover") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     auto& in = e.midiIn;
     in.receive(0xfa);
@@ -87,7 +90,8 @@ TEST_CASE("external Start, Stop, Continue, dropout and internal takeover") {
 }
 
 TEST_CASE("MIDI learn is channel specific and song history restores mixer, bindings and scenes") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     SessionHistory history;
     history.reset(e);
     auto& in = e.midiIn;
@@ -152,7 +156,8 @@ TEST_CASE("scene packing round trips every clip value with extreme bars, duratio
 
 TEST_CASE("playback crosses scene 16 to 17 and loops from scene 64 to 1 in uneven blocks") {
     for (bool carry : {false, true}) {
-        Engine e;
+        auto eStorage = std::make_unique<Engine>();
+        Engine& e = *eStorage;
         e.prepare(48000);
         e.setTempo(300);
         Song song;
@@ -188,7 +193,8 @@ TEST_CASE("playback crosses scene 16 to 17 and loops from scene 64 to 1 in uneve
 }
 
 TEST_CASE("song playback, rests and carry use pattern slots above three") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.selectSlot(0, 15);
     e.tracks[0].setLength(15);
@@ -218,7 +224,8 @@ TEST_CASE("song playback, rests and carry use pattern slots above three") {
 }
 
 TEST_CASE("a stale timeout cannot cancel a new MIDI pulse or restart") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto& in = engine.midiIn;
     in.arm(true);
     in.receive(0xfa);

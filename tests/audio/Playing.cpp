@@ -1,4 +1,5 @@
 #include "midi/SequenceFile.h"
+#include <memory>
 #include "sequencer/NoteBank.h"
 #include "export/Wave.h"
 #include <doctest/doctest.h>
@@ -51,7 +52,8 @@ TEST_CASE("two producers schedule timestamped notes at exact offsets and safely 
 }
 
 TEST_CASE("audition leaves transport stopped, ignores unrelated releases and panic silences held notes") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(48000);
     e.player.select(1);
     e.render(nullptr, 0, 200, -1, 100000);
@@ -83,7 +85,8 @@ TEST_CASE("capture follows swung track time at every resolution across uneven bl
         for (int resolution = 0; resolution < 4; ++resolution) {
             CAPTURE(rate);
             CAPTURE(resolution);
-            Engine e;
+            auto eStorage = std::make_unique<Engine>();
+            Engine& e = *eStorage;
             e.prepare(rate);
             e.player.select(0);
             e.swing.store(65);
@@ -115,7 +118,8 @@ TEST_CASE("capture follows swung track time at every resolution across uneven bl
 }
 
 TEST_CASE("count in spans one bar, excludes notes and click from the saved project and captures ties") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.player.select(0);
     NoteBank bank(e);
@@ -155,7 +159,8 @@ TEST_CASE("count in spans one bar, excludes notes and click from the saved proje
 }
 
 TEST_CASE("replace and overdub record independent drum rows and undo the whole pass safely") {
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     e.prepare(8000);
     e.player.select(2);
     e.selectSlot(2, 1);
@@ -194,7 +199,8 @@ TEST_CASE("replace and overdub record independent drum rows and undo the whole p
 TEST_CASE("MIDI song export keeps channel assignments, carry, partial scenes, swing and bar offsets") {
     Folder folder;
     auto file = folder.dir / "arrangement.mid";
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     auto p = Project::capture(e);
     for (auto& t : p.tracks)
         for (auto& b : t.banks) for (auto& lane : b.lanes) lane = {};
@@ -234,7 +240,8 @@ TEST_CASE("MIDI song export keeps channel assignments, carry, partial scenes, sw
 TEST_CASE("MIDI export uses pattern slots above three in pattern and carried song mode") {
     Folder folder;
     auto file = folder.dir / "pages.mid";
-    Engine e;
+    auto eStorage = std::make_unique<Engine>();
+    Engine& e = *eStorage;
     auto p = Project::capture(e);
     for (auto& t : p.tracks)
         for (auto& bank : t.banks)

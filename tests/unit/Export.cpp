@@ -1,4 +1,5 @@
 #include "export/Wave.h"
+#include <memory>
 #include "midi/SequenceFile.h"
 #include <doctest/doctest.h>
 #include <algorithm>
@@ -197,7 +198,8 @@ void setNote(Project& p, int track, int stepIndex, int note, int gate = 60) {
 }
 
 Project singleNoteProject(int gate = 60) {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto p = Project::capture(engine);
     clearProject(p);
     setNote(p, 0, 0, 48, gate);
@@ -205,7 +207,8 @@ Project singleNoteProject(int gate = 60) {
 }
 
 Project mixedProject() {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto p = Project::capture(engine);
     p.tempo = 150;
     p.swing = 58;
@@ -496,7 +499,8 @@ TEST_CASE("a still-audible tail stops at 30 seconds with a one-second fade") {
 
 TEST_CASE("a muted project gets only the minimum 5 ms tail") {
     Folder folder;
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     auto project = Project::capture(engine);
     project.mute = true;
     Wave extended{48000, 24, 1};
@@ -632,7 +636,8 @@ TEST_CASE("cancelling during the tail removes staging and preserves an earlier f
 }
 
 TEST_CASE("ringOut freezes the sequencer while released voices and effects keep running") {
-    Engine engine;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
     engine.prepare(48000);
     engine.play();
     float left[512], right[512];

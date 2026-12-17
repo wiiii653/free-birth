@@ -1,4 +1,5 @@
 #include "audio/Engine.h"
+#include <memory>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -84,7 +85,8 @@ using Timer = std::chrono::steady_clock;
 constexpr int blocks = 512;
 
 bool profile(std::ostream& out, int rate, int frames) {
-    fb::Engine e;
+    auto eStorage = std::make_unique<fb::Engine>();
+    fb::Engine& e = *eStorage;
     e.prepare(rate);
     e.setTempo(193);
     e.swing.store(64);
