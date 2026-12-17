@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add four pattern pages with 16 patterns per track. Banks A–D stay on page 1; other pages show labels such as A2 and C4. The sidebar page control, comma and full stop, Live pads and Song clip cycling use the visible page, while old page-1 projects keep their meaning. Schema 8 stores page 2–4 content, selected patterns and clips; projects that only use page 1 still save as schemas 5–7, and versions before 1.1 refuse schema 8. The project file limit rises to 4 MiB while kits stay at 1 MiB. See [ADR 025](docs/ADR/025-pattern-pages.md).
 - Windows: start without the Microsoft Visual C++ Redistributable. The runtime is now part of `FreeBirth.exe`, and packaging rejects a build that needs the separate DLLs.
 - Fix guide links in the desktop archives. The guides now sit in `docs` with their screenshots, `examples/Stage.fbroutes` is included and links to other repository files open the matching commit on GitHub.
 - Rebuild the demo pack with `.fbproj` songs, `Ember 08.fbkit`, `Prism 09.fbkit` and Drum 08 and Drum 09 names throughout. The songs sound the same. Add `packaging/demo_pack.py` to repeat the rebuild for each release.
