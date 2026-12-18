@@ -44,6 +44,14 @@ fresh complete version, and the reader takes the latest one at every latch.
 There is no lock, wait, allocation, logging, system call or unbounded loop in
 the audio callback.
 
+Bank paste and duplicate use the shared `pasteBank` helper with the caller's
+long-lived editors. A synth paste records one undo entry in the panel's synth
+editor for all voices; a kit paste records one entry in each row's own editor,
+as before C4. Undo and redo restore steps only; the slot length changed by
+paste or duplicate stays, matching 1.1 where length changes were outside
+editor history. An outer batch still publishes the pasted steps and length as
+one version.
+
 At each block start the engine latches all 16 slots of all four tracks: 64
 atomic mailbox loads, plus one index exchange per fresh slot. Dispatch,
 `playNote`, slide, probability and wrap read words, locks and the length from
@@ -98,7 +106,10 @@ whole-pattern edits to a four-voice synth and a kit, checks every block's
 latched slot across all rows, steps, locks and length, and covers paste, clear,
 restore, mutate, undo, redo, kit paste and duplicate, synth `pasteParts`,
 piano-roll paste and duplicate, overdub clear, take replace/undo/redo and a
-continuous drag. `tests/audio/Threads.cpp` runs the same whole-pattern check in
+continuous drag. It also pastes and duplicates synth and kit banks through the
+shared caller-editor path, checks undo/redo steps, the unchanged post-paste
+length and one-version publication of undo/redo. `tests/audio/Threads.cpp`
+runs the same whole-pattern check in
 the ThreadSanitizer job. `tests/unit/RenderIdentity.cpp` records fixture render
 hashes (compared on Linux x86-64 GCC 15; other builds check repeatability and
 block-size invariance) and checks fixed versus uneven blocks at all rates.
