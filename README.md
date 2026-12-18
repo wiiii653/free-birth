@@ -19,7 +19,7 @@ The [licensing notice](NOTICE.md) has the details and the third-party terms.
 
 FreeBirth is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
 
-This branch contains the published test version **1.1.0-beta.1** and later unreleased changes. 1.0.0-rc.1 remains the release candidate for 1.0. See the [changelog](CHANGELOG.md) for what 1.1 adds.
+This branch is the development version **1.2.0-dev**. It contains the published test version 1.1.0-beta.1 and later unreleased changes; builds made from it are not releases. 1.0.0-rc.1 remains the release candidate for 1.0. See the [changelog](CHANGELOG.md) for what 1.1 adds.
 
 ## Desktop downloads
 
