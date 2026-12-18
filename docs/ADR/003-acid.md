@@ -13,3 +13,5 @@ Clear accent on release and skip unnecessary synthesis while silent, retaining o
 ## Editor history
 
 The message thread retains up to 128 pattern snapshots. Slider drags coalesce into one edit. Undo, redo, clear and starter recall publish columns separately through the same atomic path. A step edge concurrent with a bulk edit can observe either version of its column. There is no shared history container on the audio thread. History is session-local and excludes knobs and transport.
+
+Whole-pattern publication: [ADR 032](032-whole-pattern-publication.md) replaces the single-column audio transfer and the no-coherent-whole-pattern rule above; the step encoding and editor history stay unchanged.

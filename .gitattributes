@@ -2,3 +2,5 @@
 tests/fixtures/projects/*.fbproj -text
 tests/fixtures/projects/*.expected -text
 "tests/fixtures/projects/FreeBirth Samples/*.wav" binary
+# Fuzz corpus files are replayed byte for byte on every platform.
+tests/fuzz/corpus/** binary

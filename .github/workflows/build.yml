@@ -143,6 +143,41 @@ jobs:
       - name: Run thread stress test
         run: ctest --test-dir build-tsan -R '^engine_threads$' --output-on-failure
 
+  fuzz:
+    name: Linux / Clang libFuzzer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Clang and sanitizer runtimes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+          version=$(clang -dumpversion | cut -d. -f1)
+          sudo apt-get install -y "libclang-rt-${version}-dev"
+      - name: Configure Clang fuzz build
+        run: |
+          cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_APP=OFF -DBUILD_TESTING=OFF -DFREEBIRTH_FUZZ=ON \
+            -DFREEBIRTH_WERROR=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+      - name: Build fuzz targets
+        run: cmake --build build-fuzz --config RelWithDebInfo
+      - name: Run fuzz targets for a bounded time
+        env:
+          FB_FUZZ_WORK: ${{ runner.temp }}/fuzz-work
+        run: tests/fuzz/run.sh build-fuzz 120
+      - name: Upload fuzz failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: fuzz-failure
+          path: ${{ runner.temp }}/fuzz-work/artifacts
+          if-no-files-found: ignore
+
   smoke-xvfb:
     name: Linux Release / Xvfb UI smoke
     runs-on: ubuntu-24.04

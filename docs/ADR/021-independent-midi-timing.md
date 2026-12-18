@@ -2,6 +2,8 @@
 
 Accepted for 0.19.0. Extends [the live scheduler](016-live-routing.md) and [two-device split](020-dual-output.md).
 
+Replaced by [ADR 031](031-midi-workers.md): per-port queues and workers replace the shared ring and dual cursors, while per-output deadlines and ledgers keep their meaning.
+
 ## Decision
 
 Keep the existing offset for output 1. By default output 2 follows it. A performer can unlink the second output and set an absolute offset for each port, in whole milliseconds from −40 through +100. Each applies to notes, Start and clock. Stop and emergency releases still cancel immediately. No offset shifts the audio, transport, count-in or file exports.

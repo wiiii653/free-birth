@@ -676,13 +676,15 @@ void Project::apply(Engine& e) const {
         t.delaySend.store(c.delaySend);
         t.reverbSend.store(c.reverbSend);
         for (int b = 0; b < Pattern::slots; ++b) {
+            t.beginEdit(b);
             t.lengths[b].store(c.banks[b].length);
             const auto& lanes = c.banks[b].lanes;
             for (int k = 0; k < (i < 2 ? Poly::count : laneCounts[i]); ++k) {
                 auto& pattern = i < 2 ? e.bass[i].lane(k) : e.kits[i - 2].lanes[k].pattern;
                 for (int s = 0; s < Pattern::capacity; ++s)
-                    pattern.set(s, k < int(lanes.size()) ? lanes[k][s] : Step{}, b);
+                    pattern.write(s, k < int(lanes.size()) ? lanes[k][s] : Step{}, b);
             }
+            t.endEdit(b);
         }
     }
 }
@@ -848,7 +850,9 @@ void loadLaunchBanks(Engine& e) {
          {0,0x8000,0x1010,0x1111,0x4444,0,0,0,0x0202,0x0100,0x0001}}
     };
     for (int i = 0; i < 2; ++i)
-        for (int b = 0; b < 3; ++b)
+        for (int b = 0; b < 3; ++b) {
+            e.tracks[i].beginEdit(b + 1);
+            e.tracks[2 + i].beginEdit(b + 1);
             for (int n = 0; n < 16; ++n) {
                 const auto bit = 1u << n;
                 Step note{pitches[i][b][n], n % 4 ? 93 : 114, i ? 43 : 65,
@@ -861,6 +865,9 @@ void loadLaunchBanks(Engine& e) {
                     e.kits[i].lanes[row].pattern.set(n, hit, b + 1);
                 }
             }
+            e.tracks[i].endEdit(b + 1);
+            e.tracks[2 + i].endEdit(b + 1);
+        }
 }
 
 void preset(Engine& e, int track, int index) {

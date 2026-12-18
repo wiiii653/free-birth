@@ -2,6 +2,8 @@
 
 Accepted for 0.18.0. Extends [live routing](016-live-routing.md) and [sender lifetime](015-midi-output.md).
 
+Replaced by [ADR 031](031-midi-workers.md): each output has its own queue and worker instead of one shared worker, so a blocked device cannot delay the other output or shutdown.
+
 ## Decision
 
 Use a single ordered stream, one worker and at most two explicitly opened JUCE outputs. Select a primary device before opening Split MIDI. Exclude its identifier from the second list. The four track switches still control whether notes are sent. A separate bit per track picks one destination. Default to both synths on output 1 and both kits on output 2. A two-bit destination mask routes Start, clock and Stop to 1, 2 or both. The main Clock button still gates transport. A second device receives no clock by default.

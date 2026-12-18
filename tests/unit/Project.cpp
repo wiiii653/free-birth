@@ -1575,3 +1575,502 @@ TEST_CASE("older schema fixtures ignore later fields and reject their own malfor
     doc["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
     loadFailure(doc, "Wrong number of tracks, patterns, rows or steps.");
 }
+
+namespace {
+using LimitJson = nlohmann::json;
+
+void writeJsonFile(const fs::path& file, const LimitJson& doc) {
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out << doc.dump();
+}
+
+bool projectLoadsJson(const fs::path& file, const LimitJson& doc) {
+    writeJsonFile(file, doc);
+    try {
+        (void)Project::load(file);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool kitLoadsJson(const fs::path& file, const LimitJson& doc, int rows) {
+    writeJsonFile(file, doc);
+    try {
+        (void)DrumPreset::load(file, rows);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+LimitJson withValue(const LimitJson& base, const std::string& path, int value) {
+    auto doc = base;
+    doc[LimitJson::json_pointer(path)] = value;
+    return doc;
+}
+
+void resizeLimitArray(LimitJson& node, int target) {
+    while (int(node.size()) > target) node.erase(node.size() - 1);
+    while (int(node.size()) < target) {
+        if (node.empty()) node.push_back(0);
+        else node.push_back(node.back());
+    }
+}
+
+LimitJson withArraySize(const LimitJson& base, const std::string& path, int target) {
+    auto doc = base;
+    auto& node = doc.at(LimitJson::json_pointer(path));
+    REQUIRE(node.is_array());
+    resizeLimitArray(node, target);
+    return doc;
+}
+
+void checkProjectRange(const fs::path& file, const LimitJson& base, const std::string& path,
+                       int low, int high) {
+    for (const int value : {low, high}) {
+        CAPTURE(path); CAPTURE(value);
+        CHECK(projectLoadsJson(file, withValue(base, path, value)));
+    }
+    for (const int value : {low - 1, high + 1}) {
+        CAPTURE(path); CAPTURE(value);
+        CHECK_FALSE(projectLoadsJson(file, withValue(base, path, value)));
+    }
+}
+
+void checkProjectAutomation(const fs::path& file, const LimitJson& base,
+                            const std::string& path, int low, int high) {
+    for (const int value : {-99, low, high}) {
+        CAPTURE(path); CAPTURE(value);
+        CHECK(projectLoadsJson(file, withValue(base, path, value)));
+    }
+    for (const int value : {-100, low - 1, high + 1}) {
+        CAPTURE(path); CAPTURE(value);
+        CHECK_FALSE(projectLoadsJson(file, withValue(base, path, value)));
+    }
+}
+
+void checkKitRange(const fs::path& file, const LimitJson& base, int rows,
+                   const std::string& path, int low, int high) {
+    for (const int value : {low, high}) {
+        CAPTURE(rows); CAPTURE(path); CAPTURE(value);
+        CHECK(kitLoadsJson(file, withValue(base, path, value), rows));
+    }
+    for (const int value : {low - 1, high + 1}) {
+        CAPTURE(rows); CAPTURE(path); CAPTURE(value);
+        CHECK_FALSE(kitLoadsJson(file, withValue(base, path, value), rows));
+    }
+}
+
+void checkProjectArray(const fs::path& file, const LimitJson& base, const std::string& path,
+                       int expected) {
+    const auto& original = base.at(LimitJson::json_pointer(path));
+    REQUIRE(original.is_array());
+    REQUIRE(int(original.size()) == expected);
+    if (expected > 0) {
+        CAPTURE(path); CAPTURE(expected - 1);
+        CHECK_FALSE(projectLoadsJson(file, withArraySize(base, path, expected - 1)));
+    }
+    CAPTURE(path); CAPTURE(expected + 1);
+    CHECK_FALSE(projectLoadsJson(file, withArraySize(base, path, expected + 1)));
+}
+
+void checkKitArray(const fs::path& file, const LimitJson& base, int rows,
+                   const std::string& path, int expected) {
+    const auto& original = base.at(LimitJson::json_pointer(path));
+    REQUIRE(original.is_array());
+    REQUIRE(int(original.size()) == expected);
+    if (expected > 0) {
+        CAPTURE(rows); CAPTURE(path); CAPTURE(expected - 1);
+        CHECK_FALSE(kitLoadsJson(file, withArraySize(base, path, expected - 1), rows));
+    }
+    CAPTURE(rows); CAPTURE(path); CAPTURE(expected + 1);
+    CHECK_FALSE(kitLoadsJson(file, withArraySize(base, path, expected + 1), rows));
+}
+
+LimitJson sampleReference(int kit, int row, int start = 0, int end = 10000) {
+    return {{"kit", kit}, {"row", row}, {"id", 7}, {"name", "sample.wav"},
+            {"start", start}, {"end", end}, {"attack", 1}, {"fade", 1},
+            {"gain", 0}, {"normalize", false}};
+}
+
+LimitJson minimalKit(int rows) {
+    LimitJson tones = LimitJson::array();
+    for (int row = 0; row < rows; ++row)
+        tones.push_back(LimitJson::array({0, 100, 80, 0, false}));
+    return {{"freeBirthKit", 1}, {"assetReferences", LimitJson::array()}, {"tones", tones}};
+}
+
+LimitJson compactSchema8(const LimitJson& fixture) {
+    auto doc = fixture;
+    for (int track = 0; track < 4; ++track) {
+        auto& pattern = doc["patterns"][track];
+        for (int bank = 0; bank < 16; ++bank) pattern["banks"][bank] = nullptr;
+        pattern["selected"] = 0;
+        pattern["resolution"] = 0;
+        pattern["voicing"] = 0;
+    }
+    return doc;
+}
+
+LimitJson schema8Bank(const LimitJson& compact, int track, int voicing, int rows) {
+    auto doc = compact;
+    auto& pattern = doc["patterns"][track];
+    pattern["voicing"] = voicing;
+    LimitJson lanes = LimitJson::array();
+    for (int row = 0; row < rows; ++row) {
+        LimitJson lane = LimitJson::array();
+        for (int step = 0; step < 64; ++step)
+            lane.push_back(LimitJson::array({36, 100, 60, false, false, false, 100, 1, -1, -1, 0, false}));
+        lanes.push_back(std::move(lane));
+    }
+    pattern["banks"][0] = LimitJson{{"lanes", std::move(lanes)}, {"length", 16}};
+    return doc;
+}
+}
+
+TEST_CASE("project and kit field limits accept boundaries and reject adjacent values and array sizes") {
+    Folder folder;
+    const auto projectFile = folder.dir / "limits.fbproj";
+    const auto kitFile = folder.dir / "limits.fbkit";
+
+    for (const int rows : {13, 11}) {
+        CAPTURE(rows);
+        const auto base = minimalKit(rows);
+        REQUIRE(kitLoadsJson(kitFile, base, rows));
+        checkKitRange(kitFile, base, rows, "/freeBirthKit", 1, 1);
+        checkKitArray(kitFile, base, rows, "/tones", rows);
+        for (int row = 0; row < rows; ++row) {
+            const auto tone = "/tones/" + std::to_string(row);
+            checkKitArray(kitFile, base, rows, tone, 5);
+            checkKitRange(kitFile, base, rows, tone + "/0", -12, 12);
+            checkKitRange(kitFile, base, rows, tone + "/1", 20, 200);
+            checkKitRange(kitFile, base, rows, tone + "/2", 0, 100);
+            checkKitRange(kitFile, base, rows, tone + "/3", 0, 90);
+        }
+        auto one = base;
+        one["assetReferences"] = LimitJson::array({sampleReference(0, 0)});
+        REQUIRE(kitLoadsJson(kitFile, one, rows));
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/kit", 0, 0);
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/row", 0, rows - 1);
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/start", 0, 9999);
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/end", 1, 10000);
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/attack", 1, 500);
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/fade", 1, 1000);
+        checkKitRange(kitFile, one, rows, "/assetReferences/0/gain", -36, 12);
+        auto badId = one;
+        badId["assetReferences"][0]["id"] = 0;
+        CHECK_FALSE(kitLoadsJson(kitFile, badId, rows));
+        LimitJson refs = LimitJson::array();
+        for (int row = 0; row < rows; ++row) refs.push_back(sampleReference(0, row));
+        auto maxRefs = base;
+        maxRefs["assetReferences"] = refs;
+        REQUIRE(kitLoadsJson(kitFile, maxRefs, rows));
+        refs.push_back(sampleReference(0, 0));
+        auto tooMany = maxRefs;
+        tooMany["assetReferences"] = refs;
+        CHECK_FALSE(kitLoadsJson(kitFile, tooMany, rows));
+        auto fewer = maxRefs;
+        fewer["assetReferences"].erase(rows - 1);
+        CHECK(kitLoadsJson(kitFile, fewer, rows));
+        CHECK_FALSE(kitLoadsJson(kitFile, base, rows == 13 ? 11 : 13));
+    }
+
+    const auto fixture8 = LimitJson::parse(bytes(fixturePath("schema8.fbproj")));
+    const auto base8 = compactSchema8(fixture8);
+    REQUIRE(projectLoadsJson(projectFile, base8));
+    checkProjectRange(projectFile, base8, "/transport/bpm", 40, 300);
+    checkProjectRange(projectFile, base8, "/transport/swing", 50, 75);
+    checkProjectRange(projectFile, base8, "/transport/seed", 1, 99999);
+    checkProjectRange(projectFile, base8, "/mixer/masterDb", -60, -12);
+    checkProjectRange(projectFile, base8, "/effects/division", 1, 4);
+    static constexpr int fxLimits[8][2]{{0, 100}, {-12, 12}, {-12, 12}, {-12, 12},
+                                        {0, 100}, {0, 85}, {0, 100}, {0, 100}};
+    for (int index = 0; index < 8; ++index) {
+        checkProjectRange(projectFile, base8, "/effects/values/" + std::to_string(index),
+                          fxLimits[index][0], fxLimits[index][1]);
+        checkProjectAutomation(projectFile, base8, "/automation/" + std::to_string(index) + "/0",
+                               fxLimits[index][0], fxLimits[index][1]);
+    }
+    static constexpr int busLimits[13][2]{{0, 30}, {0, 100}, {0, 100}, {1, 50}, {0, 100},
+                                           {0, 100}, {-48, 0}, {1, 20}, {1, 100}, {10, 800},
+                                           {0, 12}, {0, 100}, {0, 2}};
+    for (int index = 0; index < 13; ++index)
+        checkProjectRange(projectFile, base8, "/sound/bus/" + std::to_string(index),
+                          busLimits[index][0], busLimits[index][1]);
+    static constexpr int voiceLimits[6][2]{{0, 100}, {0, 100}, {-50, 50},
+                                           {15, 85}, {1, 120}, {0, 100}};
+    for (int track = 0; track < 2; ++track)
+        for (int index = 0; index < 6; ++index)
+            checkProjectRange(projectFile, base8,
+                              "/sound/voices/" + std::to_string(track) + "/" + std::to_string(index),
+                              voiceLimits[index][0], voiceLimits[index][1]);
+    static constexpr int acidLimits[10][2]{{40, 10000}, {0, 100}, {0, 100}, {20, 1200}, {0, 100},
+                                           {5, 400}, {-100, 100}, {0, 100}, {0, 100}, {0, 1}};
+    for (int track = 0; track < 2; ++track)
+        for (int index = 0; index < 10; ++index)
+            checkProjectRange(projectFile, base8,
+                              "/instruments/acid/" + std::to_string(track) + "/" + std::to_string(index),
+                              acidLimits[index][0], acidLimits[index][1]);
+    for (int kit = 0; kit < 2; ++kit) {
+        const int rows = kit == 0 ? 13 : 11;
+        for (int row = 0; row < rows; ++row) {
+            const auto tone = "/instruments/kits/" + std::to_string(kit) + "/" + std::to_string(row);
+            checkProjectArray(projectFile, base8, tone, 5);
+            checkProjectRange(projectFile, base8, tone + "/0", -12, 12);
+            checkProjectRange(projectFile, base8, tone + "/1", 20, 200);
+            checkProjectRange(projectFile, base8, tone + "/2", 0, 100);
+            checkProjectRange(projectFile, base8, tone + "/3", 0, 90);
+        }
+    }
+    for (int track = 0; track < 4; ++track) {
+        const auto mixer = "/mixer/tracks/" + std::to_string(track);
+        checkProjectRange(projectFile, base8, mixer + "/gainDb", -60, 6);
+        checkProjectRange(projectFile, base8, mixer + "/pan", -100, 100);
+        checkProjectRange(projectFile, base8, mixer + "/delaySend", 0, 100);
+        checkProjectRange(projectFile, base8, mixer + "/reverbSend", 0, 100);
+        const auto pattern = "/patterns/" + std::to_string(track);
+        checkProjectRange(projectFile, base8, pattern + "/resolution", 0, 3);
+        checkProjectRange(projectFile, base8, pattern + "/selected", 0, 15);
+        checkProjectRange(projectFile, base8, pattern + "/voicing", 0, track < 2 ? 2 : 0);
+        checkProjectArray(projectFile, base8, pattern + "/banks", 16);
+    }
+    checkProjectArray(projectFile, base8, "/patterns", 4);
+    checkProjectArray(projectFile, base8, "/midiCC", 16);
+    for (int index = 0; index < 16; ++index)
+        checkProjectRange(projectFile, base8, "/midiCC/" + std::to_string(index), -1, 2047);
+    checkProjectArray(projectFile, base8, "/effects/values", 8);
+    checkProjectArray(projectFile, base8, "/automation", 8);
+    for (int lane = 0; lane < 8; ++lane)
+        checkProjectArray(projectFile, base8, "/automation/" + std::to_string(lane), 16);
+    checkProjectArray(projectFile, base8, "/sound/bus", 13);
+    checkProjectArray(projectFile, base8, "/sound/voices", 2);
+    for (int track = 0; track < 2; ++track) {
+        checkProjectArray(projectFile, base8, "/sound/voices/" + std::to_string(track), 6);
+        checkProjectArray(projectFile, base8, "/instruments/acid", 2);
+        checkProjectArray(projectFile, base8, "/instruments/acid/" + std::to_string(track), 10);
+    }
+    checkProjectArray(projectFile, base8, "/instruments/kits", 2);
+    checkProjectArray(projectFile, base8, "/instruments/kits/0", 13);
+    checkProjectArray(projectFile, base8, "/instruments/kits/1", 11);
+    checkProjectArray(projectFile, base8, "/mixer/tracks", 4);
+    checkProjectArray(projectFile, base8, "/song/scenes/0/clips", 4);
+
+    auto singleRef8 = base8;
+    singleRef8["assetReferences"] = LimitJson::array({sampleReference(0, 0)});
+    REQUIRE(projectLoadsJson(projectFile, singleRef8));
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/kit", 0, 1);
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/row", 0, 12);
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/start", 0, 9999);
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/end", 1, 10000);
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/attack", 1, 500);
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/fade", 1, 1000);
+    checkProjectRange(projectFile, singleRef8, "/assetReferences/0/gain", -36, 12);
+    auto kit1Ref = singleRef8;
+    kit1Ref["assetReferences"][0]["kit"] = 1;
+    REQUIRE(projectLoadsJson(projectFile, kit1Ref));
+    checkProjectRange(projectFile, kit1Ref, "/assetReferences/0/row", 0, 10);
+    auto zeroId = singleRef8;
+    zeroId["assetReferences"][0]["id"] = 0;
+    CHECK_FALSE(projectLoadsJson(projectFile, zeroId));
+    LimitJson allRefs = LimitJson::array();
+    for (int row = 0; row < 13; ++row) allRefs.push_back(sampleReference(0, row));
+    for (int row = 0; row < 11; ++row) allRefs.push_back(sampleReference(1, row));
+    auto maxProjectRefs = base8;
+    maxProjectRefs["assetReferences"] = allRefs;
+    REQUIRE(projectLoadsJson(projectFile, maxProjectRefs));
+    while (allRefs.size() < 27) allRefs.push_back(sampleReference(0, 0));
+    auto tooManyProjectRefs = base8;
+    tooManyProjectRefs["assetReferences"] = allRefs;
+    CHECK_FALSE(projectLoadsJson(projectFile, tooManyProjectRefs));
+
+    auto longSong = base8;
+    longSong["song"]["length"] = 1;
+    while (longSong["song"]["scenes"].size() < 64)
+        longSong["song"]["scenes"].push_back(longSong["song"]["scenes"][0]);
+    REQUIRE(projectLoadsJson(projectFile, longSong));
+    checkProjectRange(projectFile, longSong, "/song/length", 1, 64);
+    auto shortSong = longSong;
+    resizeLimitArray(shortSong["song"]["scenes"], 16);
+    REQUIRE(projectLoadsJson(projectFile, shortSong));
+    auto tooFewScenes = shortSong;
+    resizeLimitArray(tooFewScenes["song"]["scenes"], 15);
+    CHECK_FALSE(projectLoadsJson(projectFile, tooFewScenes));
+    auto tooManyScenes = longSong;
+    tooManyScenes["song"]["scenes"].push_back(tooManyScenes["song"]["scenes"][0]);
+    CHECK_FALSE(projectLoadsJson(projectFile, tooManyScenes));
+    checkProjectRange(projectFile, longSong, "/song/scenes/0/bars", 1, 8);
+    checkProjectRange(projectFile, longSong, "/song/scenes/0/steps", 0, 128);
+    checkProjectRange(projectFile, longSong, "/song/scenes/0/clips/0", -1, 15);
+
+    for (int track = 0; track < 4; ++track) {
+        const int voicing = track < 2 ? 1 : 0;
+        const int rows = track < 2 ? 4 : (track == 2 ? 13 : 11);
+        auto bank = schema8Bank(base8, track, voicing, rows);
+        REQUIRE(projectLoadsJson(projectFile, bank));
+        checkProjectRange(projectFile, bank, "/patterns/" + std::to_string(track) + "/banks/0/length",
+                          1, 64);
+        checkProjectArray(projectFile, bank, "/patterns/" + std::to_string(track) + "/banks/0/lanes",
+                          rows);
+        checkProjectArray(projectFile, bank,
+                          "/patterns/" + std::to_string(track) + "/banks/0/lanes/0", 64);
+        const auto step = "/patterns/" + std::to_string(track) + "/banks/0/lanes/0/0";
+        checkProjectRange(projectFile, bank, step + "/0", 24, 84);
+        checkProjectRange(projectFile, bank, step + "/1", 1, 127);
+        checkProjectRange(projectFile, bank, step + "/2", 1, 100);
+        checkProjectRange(projectFile, bank, step + "/6", 0, 100);
+        checkProjectRange(projectFile, bank, step + "/7", 1, 4);
+        checkProjectRange(projectFile, bank, step + "/8", -1, 100);
+        checkProjectRange(projectFile, bank, step + "/9", -1, 100);
+        checkProjectRange(projectFile, bank, step + "/10", -12, 12);
+        auto shortStep = bank;
+        shortStep[LimitJson::json_pointer(step)].erase(11);
+        CHECK_FALSE(projectLoadsJson(projectFile, shortStep));
+        auto step13 = bank;
+        step13[LimitJson::json_pointer(step)].push_back(-1);
+        auto step14 = step13;
+        step14[LimitJson::json_pointer(step)].push_back(-1);
+        if (track < 2) {
+            CHECK_FALSE(projectLoadsJson(projectFile, step13));
+            CHECK_FALSE(projectLoadsJson(projectFile, step14));
+            auto longStep = step14;
+            longStep[LimitJson::json_pointer(step)].push_back(-1);
+            REQUIRE(projectLoadsJson(projectFile, longStep));
+            checkProjectRange(projectFile, longStep, step + "/12", -1, 100);
+            checkProjectRange(projectFile, longStep, step + "/13", -1, 100);
+            checkProjectRange(projectFile, longStep, step + "/14", -1, 100);
+            auto tooLong = longStep;
+            tooLong[LimitJson::json_pointer(step)].push_back(-1);
+            CHECK_FALSE(projectLoadsJson(projectFile, tooLong));
+        } else {
+            REQUIRE(projectLoadsJson(projectFile, step13));
+            checkProjectRange(projectFile, step13, step + "/12", -1, 100);
+            CHECK_FALSE(projectLoadsJson(projectFile, step14));
+        }
+    }
+    auto mono8 = schema8Bank(base8, 0, 0, 1);
+    REQUIRE(projectLoadsJson(projectFile, mono8));
+    checkProjectArray(projectFile, mono8, "/patterns/0/banks/0/lanes", 1);
+    auto solo8 = schema8Bank(base8, 1, 2, 4);
+    REQUIRE(projectLoadsJson(projectFile, solo8));
+    checkProjectArray(projectFile, solo8, "/patterns/1/banks/0/lanes", 4);
+
+    for (int schema = 1; schema <= 7; ++schema) {
+        CAPTURE(schema);
+        const auto fixtureFile = fs::path(FREEBIRTH_FIXTURE_DIR) / ("schema" + std::to_string(schema) + ".fbproj");
+        const auto base = LimitJson::parse(bytes(fixtureFile));
+        REQUIRE(projectLoadsJson(projectFile, base));
+        checkProjectArray(projectFile, base, "/patterns", 4);
+        checkProjectArray(projectFile, base, "/patterns/0/banks", 4);
+        checkProjectRange(projectFile, base, "/patterns/0/selected", 0, 3);
+        checkProjectRange(projectFile, base, "/patterns/0/banks/0/length", 1, 64);
+        const int laneRows[4] = {schema == 7 ? 4 : 1, schema == 7 ? 4 : 1, 13, 11};
+        for (int track : {0, 2, 3}) {
+            checkProjectArray(projectFile, base,
+                              "/patterns/" + std::to_string(track) + "/banks/0/lanes", laneRows[track]);
+            checkProjectArray(projectFile, base,
+                              "/patterns/" + std::to_string(track) + "/banks/0/lanes/0", 64);
+        }
+        const int stepSize = schema == 1 ? 6 : (schema <= 3 ? 10 : 12);
+        const std::string step = "/patterns/0/banks/0/lanes/0/0";
+        for (int delta : {-1, 1}) {
+            CAPTURE(delta);
+            CHECK_FALSE(projectLoadsJson(projectFile,
+                                         withArraySize(base, step, stepSize + delta)));
+        }
+        if (schema <= 5)
+            checkProjectArray(projectFile, base, "/assetReferences", 0);
+        if (schema == 1) {
+            checkProjectArray(projectFile, base, "/effects", 0);
+            checkProjectArray(projectFile, base, "/automation", 0);
+            checkProjectRange(projectFile, base, step + "/0", 24, 84);
+            checkProjectRange(projectFile, base, step + "/1", 1, 127);
+            checkProjectRange(projectFile, base, step + "/2", 1, 100);
+            checkProjectRange(projectFile, base, "/transport/bpm", 40, 300);
+        }
+        if (schema == 2) {
+            checkProjectRange(projectFile, base, step + "/6", 0, 100);
+            checkProjectRange(projectFile, base, step + "/7", 1, 4);
+            checkProjectRange(projectFile, base, step + "/8", -1, 100);
+            checkProjectRange(projectFile, base, step + "/9", -1, 100);
+            checkProjectRange(projectFile, base, "/transport/swing", 50, 75);
+            checkProjectRange(projectFile, base, "/transport/seed", 1, 99999);
+            checkProjectRange(projectFile, base, "/effects/division", 1, 4);
+            checkProjectRange(projectFile, base, "/effects/values/0", 0, 100);
+            checkProjectAutomation(projectFile, base, "/automation/0/0", 0, 100);
+        }
+        if (schema == 3) {
+            checkProjectRange(projectFile, base, "/midiCC/0", -1, 2047);
+            checkProjectArray(projectFile, base, "/midiCC", 16);
+        }
+        if (schema >= 3) {
+            checkProjectRange(projectFile, base, "/song/length", 1, 16);
+            checkProjectArray(projectFile, base, "/song/scenes", 16);
+            checkProjectRange(projectFile, base, "/song/scenes/0/bars", 1, 8);
+            checkProjectArray(projectFile, base, "/song/scenes/0/clips", 4);
+            checkProjectRange(projectFile, base, "/song/scenes/0/clips/0", 0, 4);
+            if (schema >= 4)
+                checkProjectRange(projectFile, base, "/song/scenes/0/steps", 0, 128);
+        }
+        if (schema == 4) {
+            checkProjectRange(projectFile, base, step + "/10", -12, 12);
+            checkProjectRange(projectFile, base, "/patterns/0/resolution", 0, 3);
+        }
+        if (schema == 5) {
+            checkProjectRange(projectFile, base, "/sound/bus/6", -48, 0);
+            checkProjectRange(projectFile, base, "/sound/voices/0/2", -50, 50);
+        }
+        if (schema == 6) {
+            auto refs = base;
+            refs["assetReferences"] = LimitJson::array({sampleReference(0, 0)});
+            REQUIRE(projectLoadsJson(projectFile, refs));
+            checkProjectRange(projectFile, refs, "/assetReferences/0/kit", 0, 1);
+            checkProjectRange(projectFile, refs, "/assetReferences/0/row", 0, 12);
+            checkProjectRange(projectFile, refs, "/assetReferences/0/start", 0, 9999);
+            checkProjectRange(projectFile, refs, "/assetReferences/0/end", 1, 10000);
+            checkProjectRange(projectFile, refs, "/assetReferences/0/attack", 1, 500);
+            checkProjectRange(projectFile, refs, "/assetReferences/0/fade", 1, 1000);
+            checkProjectRange(projectFile, refs, "/assetReferences/0/gain", -36, 12);
+            auto empty = base;
+            empty["assetReferences"] = LimitJson::array();
+            CHECK_FALSE(projectLoadsJson(projectFile, empty));
+        }
+        if (schema == 7) {
+            CHECK(projectLoadsJson(projectFile, withValue(base, "/patterns/0/voicing", 2)));
+            CHECK_FALSE(projectLoadsJson(projectFile, withValue(base, "/patterns/0/voicing", -1)));
+            CHECK_FALSE(projectLoadsJson(projectFile, withValue(base, "/patterns/0/voicing", 3)));
+            checkProjectRange(projectFile, base, "/patterns/2/voicing", 0, 0);
+            checkProjectRange(projectFile, base, "/patterns/3/voicing", 0, 0);
+            auto mono7 = base;
+            mono7["patterns"][0]["voicing"] = 0;
+            for (int bank = 0; bank < 4; ++bank) {
+                LimitJson lane = LimitJson::array();
+                lane.push_back(mono7["patterns"][0]["banks"][bank]["lanes"][0]);
+                mono7["patterns"][0]["banks"][bank]["lanes"] = std::move(lane);
+            }
+            REQUIRE(projectLoadsJson(projectFile, mono7));
+            checkProjectArray(projectFile, mono7, "/patterns/0/banks/0/lanes", 1);
+            CHECK_FALSE(projectLoadsJson(projectFile, withValue(mono7, "/patterns/0/voicing", -1)));
+            auto empty = base;
+            empty["assetReferences"] = LimitJson::array();
+            CHECK(projectLoadsJson(projectFile, empty));
+        }
+    }
+}
+
+TEST_CASE("sample display names never choose paths outside the project folder") {
+    Folder folder;
+    const auto nested = folder.dir / "nested";
+    REQUIRE(fs::create_directory(nested));
+    auto project = defaultProject();
+    project.samples[0][0] = drums::Sample::create("Original.wav", 8000, {0.5f, -0.5f});
+    project.samples[0][0].name = "../outside.wav";
+    const auto id = project.samples[0][0].id;
+    const auto file = nested / "names.fbproj";
+    project.save(file);
+    CHECK(fs::is_regular_file(nested / "FreeBirth Samples" / drums::Sample::filename(id)));
+    CHECK_FALSE(fs::exists(folder.dir / "outside.wav"));
+    const auto loaded = Project::load(file);
+    CHECK(loaded == project);
+    CHECK(loaded.samples[0][0].audio);
+}

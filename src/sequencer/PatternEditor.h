@@ -24,13 +24,17 @@ public:
         if (row < 0 || !synth || row >= synth->voices() || steps == copyVoice(row)) return;
         endDrag();
         remember();
+        beginBatch();
         apply(synth->lane(row),steps);
+        endBatch();
     }
     void pasteParts(const Poly::Parts& steps) {
         if (!synth || steps == parts()) return;
         endDrag();
         remember();
+        beginBatch();
         for (int i = 0; i < Poly::count; ++i) apply(synth->lane(i),steps[i]);
+        endBatch();
     }
     void beginDrag() { dragging = true; grouped = false; }
     void endDrag() { dragging = grouped = false; }
@@ -105,9 +109,11 @@ private:
         }
         return result;
     }
+    void beginBatch() noexcept { pattern.beginWrite(pattern.editing); }
+    void endBatch() noexcept { pattern.endWrite(pattern.editing); }
     static void apply(Pattern& lane, const Snapshot& data) {
         for (int i = 0; i < Pattern::capacity; ++i)
-            lane.set(i, data[i]);
+            lane.write(i, data[i], lane.editing);
     }
     void remember() {
         if (past().size() == 128)
@@ -120,18 +126,22 @@ private:
         if (snapshot(pattern) == data)
             return;
         remember();
+        beginBatch();
         apply(pattern,data);
+        endBatch();
     }
     void move(History& from, History& to) {
         grouped = false; // A physical drag may continue after a keyboard undo.
         if (from.empty())
             return;
         to.push_back(packed());
+        beginBatch();
         for (int r = 0; r < int(from.back().size()); ++r) {
             auto& lane = synth ? synth->lane(r) : pattern;
             for (int i = 0; i < Pattern::capacity; ++i)
-                lane.set(i, Pattern::unpack(from.back()[r][i]));
+                lane.write(i, Pattern::unpack(from.back()[r][i]), lane.editing);
         }
+        endBatch();
         from.pop_back();
     }
 };
