@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "sequencer/BankEdit.h"
 #include <filesystem>
 
 namespace fb {
@@ -289,29 +290,7 @@ void Panel::copyBank() {
 void Panel::pasteBank(bool duplicate) {
     showEffects(false);
     auto& t = device.engine.tracks[track];
-    const int n = t.steps();
-    if (n < 1 || (duplicate && n > Pattern::capacity / 2)) return;
-    const int rows = isKit() ? device.engine.kits[track - 2].size() : bass().voices();
-    if (!duplicate && clipboard.lanes.size() != size_t(rows)) return;
-    if (!isKit()) {
-        if (rows < 1 || rows > Poly::count) return;
-        auto parts = editor().parts();
-        for (int r = 0; r < rows; ++r) {
-            if (duplicate) {
-                for (int j = 0; j < n; ++j) parts[r][j+n] = parts[r][j];
-            }
-            else parts[r] = clipboard.lanes[r];
-        }
-        editor().pasteParts(parts);
-    } else for (int k = 0; k < rows; ++k) {
-        auto& ed = grid().lane(k);
-        if (duplicate) {
-            auto steps = ed.copy();
-            std::copy_n(steps.begin(), n, steps.begin() + n);
-            ed.paste(steps);
-        } else ed.paste(clipboard.lanes[k]);
-    }
-    t.setLength(duplicate ? 2 * n : clipboard.length);
+    if (!fb::pasteBank(device.engine, track, clipboard, duplicate)) return;
     length.setValue(t.steps(), dontSendNotification);
     refreshEditor();
 }
