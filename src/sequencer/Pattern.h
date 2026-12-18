@@ -38,6 +38,29 @@ public:
     static constexpr int minNote = 24, maxNote = 84;
     static constexpr int capacity = 64, pageSize = 4, pages = 4, slots = pageSize * pages;
     using Steps = std::array<Step, capacity>;
+    // Message-thread only. All lanes of a track share one publisher. Nested
+    // edits announce once, so a whole slot is copied after the last write.
+    struct Publisher {
+        using Notify = void (*)(void*, int, int) noexcept;
+        Notify notify = nullptr;
+        void* context = nullptr;
+        int track = 0;
+        std::array<int, slots> depth{};
+        void begin(int slot) noexcept {
+            if (slot < 0 || slot >= slots)
+                return;
+            ++depth[slot];
+        }
+        void end(int slot) noexcept {
+            if (slot < 0 || slot >= slots || depth[slot] <= 0)
+                return;
+            if (--depth[slot] == 0 && notify)
+                notify(context, track, slot);
+        }
+    };
+    void attach(Publisher* publisher) noexcept { source = publisher; }
+    void beginWrite(int slot) noexcept { if (source) source->begin(slot); }
+    void endWrite(int slot) noexcept { if (source) source->end(slot); }
     static std::string label(int slot) {
         if (slot < 0 || slot >= slots)
             return {};
@@ -61,17 +84,27 @@ public:
         loadStarter(initial);
     }
 
-    // Only during track construction, before publishing to the audio thread.
+    // Writes slot zero as one published version when a publisher is attached.
     void loadStarter(const Steps& steps) noexcept {
         initial = steps;
+        beginWrite(0);
         for (int i = 0; i < capacity; ++i)
-            set(i, steps[i], 0);
+            write(i, steps[i], 0);
+        endWrite(0);
     }
 
     const Steps& starter() const noexcept { return initial; }
 
     void set(int i, Step s) noexcept { set(i, s, editing); }
     void set(int i, Step s, int slot) noexcept {
+        if (i < 0 || i >= capacity || slot < 0 || slot >= slots)
+            return;
+        beginWrite(slot);
+        write(i, s, slot);
+        endWrite(slot);
+    }
+    // Caller holds beginWrite/endWrite for the slot when a publisher is attached.
+    void write(int i, Step s, int slot) noexcept {
         if (i < 0 || i >= capacity || slot < 0 || slot >= slots)
             return;
         const auto packed = pack(s);
@@ -111,6 +144,14 @@ public:
         const auto locks = lockData[slot][i].load(std::memory_order_acquire);
         return unpack({word, locks});
     }
+    void copySlot(int slot, Word* words, LockWord* locks) const noexcept {
+        if (slot < 0 || slot >= slots)
+            return;
+        for (int i = 0; i < capacity; ++i) {
+            words[i] = data[slot][i].load(std::memory_order_acquire);
+            locks[i] = lockData[slot][i].load(std::memory_order_acquire);
+        }
+    }
 
     static Step unpack(Word w) noexcept {
         return {int(w & 255), int(w >> 8 & 255), int(w >> 16 & 255),
@@ -128,6 +169,7 @@ public:
 
 private:
     Steps initial{};
+    Publisher* source = nullptr;
     static_assert(std::atomic<Word>::is_always_lock_free
                   && std::atomic<LockWord>::is_always_lock_free && sizeof(unsigned) == 4);
     std::array<std::array<std::atomic<Word>, capacity>, slots> data{};

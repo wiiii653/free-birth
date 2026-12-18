@@ -13,6 +13,25 @@ static_assert(std::atomic<unsigned>::is_always_lock_free);
 static_assert(std::atomic<int>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
 
+// One immutable version of every lane and length for a track slot. The audio
+// thread reads the reader-owned copy for its whole block. The writer fills its
+// own copy, then exchanges it with the one-buffer mailbox; a mailbox bit marks
+// a fresh version that the reader swaps in at the next block boundary.
+template<int Lanes>
+struct AudibleSlot {
+    std::array<std::array<Pattern::Word, Pattern::capacity>, Lanes> word{};
+    std::array<std::array<Pattern::LockWord, Pattern::capacity>, Lanes> lock{};
+    int length = Clock::steps;
+};
+
+template<int Lanes>
+struct AudibleTrack {
+    std::array<std::array<AudibleSlot<Lanes>, 3>, Pattern::slots> buffers{};
+    std::array<std::atomic<unsigned>, Pattern::slots> mailbox{};
+    std::array<unsigned char, Pattern::slots> reader{};
+    std::array<unsigned char, Pattern::slots> writer{};
+};
+
 class Engine {
 public:
     static constexpr int defaultGain = -30, minGain = -60, maxGain = -12;
@@ -64,8 +83,16 @@ public:
     struct Track {
         static constexpr int slotBits = 4, slotMask = (1 << slotBits) - 1;
         Track() { for (auto& n : lengths) n.store(Clock::steps); }
-        void setLength(int n) noexcept { lengths[selected()].store(std::clamp(n, 1, Pattern::capacity)); }
+        void beginEdit(int index) noexcept { publication.begin(index); }
+        void endEdit(int index) noexcept { publication.end(index); }
+        void setLength(int n) noexcept {
+            const int index = selected();
+            publication.begin(index);
+            lengths[index].store(std::clamp(n, 1, Pattern::capacity));
+            publication.end(index);
+        }
         std::array<std::atomic<int>, Pattern::slots> lengths{};
+        Pattern::Publisher publication;
         std::atomic<int> gain{0}, pan{0}, solo{0}, delaySend{0}, reverbSend{0};
         std::atomic<float> peak{0};
         int selected() const noexcept { return slot.load() & slotMask; }
@@ -86,6 +113,18 @@ public:
     void monitor(bool value) noexcept { testTone.store(value); }
     int step() const noexcept { return currentStep.load(); }
     float takePeak() noexcept { return heldPeak.exchange(0); }
+    // The complete slot version the audio thread holds for the current block.
+    // Audio thread or tests after render() returns, not the message thread while playing.
+    int audibleLength(int track, int slot) const noexcept;
+    Step audibleStep(int track, int slot, int row, int step) const noexcept;
+    // Test observation of the raw step column and length dispatch actually
+    // schedules. Set only while the caller has exclusive access to the engine.
+    using PlaybackObserver = void (*)(void*, int, int, int, int,
+                                      const Pattern::Packed*, int) noexcept;
+    void observePlayback(PlaybackObserver observer, void* context = nullptr) noexcept {
+        playbackObserver = observer;
+        playbackContext = context;
+    }
 
     // Only while the device is suspended.
     void prepare(int sampleRate) noexcept;
@@ -118,6 +157,24 @@ private:
         std::uint64_t ordinal = 0;
     };
     std::array<Sequence, 4> seq{};
+    std::array<AudibleTrack<Poly::count>, 2> audibleBass{};
+    std::array<AudibleTrack<static_cast<int>(drums::rows)>, 2> audibleKits{};
+    PlaybackObserver playbackObserver = nullptr;
+    void* playbackContext = nullptr;
+    static void publishNotify(void*, int, int) noexcept;
+    void initializeAudible() noexcept;
+    void publishSlot(int track, int slot) noexcept;
+    void latchAudible() noexcept;
+    template<int Lanes>
+    static const AudibleSlot<Lanes>& currentSlot(const AudibleTrack<Lanes>& bank, int slot) noexcept {
+        return bank.buffers[slot][bank.reader[slot]];
+    }
+    const AudibleSlot<Poly::count>& bassSlot(int track, int slot) const noexcept {
+        return currentSlot(audibleBass[track], slot);
+    }
+    const AudibleSlot<static_cast<int>(drums::rows)>& kitSlot(int kit, int slot) const noexcept {
+        return currentSlot(audibleKits[kit], slot);
+    }
     unsigned dispatch(size_t track, Groove::Time now) noexcept;
     std::array<acid::Patch, 2> manual{};
     fx::Rack rack;

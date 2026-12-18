@@ -4,6 +4,11 @@
 #include <numbers>
 
 namespace fb {
+namespace {
+constexpr unsigned mailboxIndexMask = 3u;
+constexpr unsigned mailboxFresh = 4u;
+}
+
 Engine::Engine() {
     setGain(defaultGain);
     auto& lead = bass[1];
@@ -21,6 +26,115 @@ Engine::Engine() {
     notes[12] = {58, 98, 36, true};
     notes[14] = {53, 105, 50, true, true};
     lead.pattern.loadStarter(notes);
+    for (int t = 0; t < 4; ++t) {
+        tracks[t].publication.notify = &Engine::publishNotify;
+        tracks[t].publication.context = this;
+        tracks[t].publication.track = t;
+    }
+    for (int t = 0; t < 2; ++t)
+        for (int row = 0; row < Poly::count; ++row)
+            bass[t].lane(row).attach(&tracks[t].publication);
+    for (int kit = 0; kit < 2; ++kit)
+        for (int row = 0; row < static_cast<int>(drums::rows); ++row)
+            kits[kit].lanes[row].pattern.attach(&tracks[2 + kit].publication);
+    initializeAudible();
+}
+
+void Engine::publishNotify(void* context, int track, int slot) noexcept {
+    if (context)
+        static_cast<Engine*>(context)->publishSlot(track, slot);
+}
+
+void Engine::initializeAudible() noexcept {
+    for (int t = 0; t < 2; ++t) {
+        auto& bank = audibleBass[t];
+        for (int slot = 0; slot < Pattern::slots; ++slot) {
+            bank.mailbox[slot].store(2u, std::memory_order_relaxed);
+            bank.reader[slot] = 0;
+            bank.writer[slot] = 1;
+            for (int copy = 0; copy < 3; ++copy) {
+                auto& dest = bank.buffers[slot][copy];
+                for (int row = 0; row < Poly::count; ++row)
+                    bass[t].lane(row).copySlot(slot, dest.word[row].data(), dest.lock[row].data());
+                dest.length = tracks[t].lengths[slot].load(std::memory_order_relaxed);
+            }
+        }
+    }
+    for (int k = 0; k < 2; ++k) {
+        auto& bank = audibleKits[k];
+        const int rows = kits[k].size();
+        for (int slot = 0; slot < Pattern::slots; ++slot) {
+            bank.mailbox[slot].store(2u, std::memory_order_relaxed);
+            bank.reader[slot] = 0;
+            bank.writer[slot] = 1;
+            for (int copy = 0; copy < 3; ++copy) {
+                auto& dest = bank.buffers[slot][copy];
+                for (int row = 0; row < rows; ++row)
+                    kits[k].lanes[row].pattern.copySlot(slot, dest.word[row].data(), dest.lock[row].data());
+                dest.length = tracks[2 + k].lengths[slot].load(std::memory_order_relaxed);
+            }
+        }
+    }
+}
+
+void Engine::publishSlot(int track, int slot) noexcept {
+    if (track < 0 || track >= 4 || slot < 0 || slot >= Pattern::slots)
+        return;
+    const int length = tracks[track].lengths[slot].load(std::memory_order_relaxed);
+    if (track < 2) {
+        auto& bank = audibleBass[track];
+        const unsigned back = bank.writer[slot];
+        auto& dest = bank.buffers[slot][back];
+        for (int row = 0; row < Poly::count; ++row)
+            bass[track].lane(row).copySlot(slot, dest.word[row].data(), dest.lock[row].data());
+        dest.length = length;
+        const unsigned old = bank.mailbox[slot].exchange(back | mailboxFresh, std::memory_order_acq_rel);
+        bank.writer[slot] = static_cast<unsigned char>(old & mailboxIndexMask);
+    } else {
+        auto& bank = audibleKits[track - 2];
+        const unsigned back = bank.writer[slot];
+        auto& dest = bank.buffers[slot][back];
+        const int rows = kits[track - 2].size();
+        for (int row = 0; row < rows; ++row)
+            kits[track - 2].lanes[row].pattern.copySlot(slot, dest.word[row].data(), dest.lock[row].data());
+        dest.length = length;
+        const unsigned old = bank.mailbox[slot].exchange(back | mailboxFresh, std::memory_order_acq_rel);
+        bank.writer[slot] = static_cast<unsigned char>(old & mailboxIndexMask);
+    }
+}
+
+void Engine::latchAudible() noexcept {
+    auto latch = [](auto& bank) noexcept {
+        for (int slot = 0; slot < Pattern::slots; ++slot) {
+            if ((bank.mailbox[slot].load(std::memory_order_acquire) & mailboxFresh) == 0)
+                continue;
+            const unsigned front = bank.reader[slot];
+            const unsigned old = bank.mailbox[slot].exchange(front, std::memory_order_acq_rel);
+            bank.reader[slot] = static_cast<unsigned char>(old & mailboxIndexMask);
+        }
+    };
+    for (auto& bank : audibleBass) latch(bank);
+    for (auto& bank : audibleKits) latch(bank);
+}
+
+int Engine::audibleLength(int track, int slot) const noexcept {
+    if (track < 0 || track >= 4 || slot < 0 || slot >= Pattern::slots)
+        return 0;
+    return track < 2 ? bassSlot(track, slot).length : kitSlot(track - 2, slot).length;
+}
+
+Step Engine::audibleStep(int track, int slot, int row, int step) const noexcept {
+    if (track < 0 || track >= 4 || slot < 0 || slot >= Pattern::slots
+        || row < 0 || step < 0 || step >= Pattern::capacity)
+        return {};
+    if (track < 2) {
+        if (row >= Poly::count) return {};
+        const auto& source = bassSlot(track, slot);
+        return Pattern::unpack(Pattern::Packed{source.word[row][step], source.lock[row][step]});
+    }
+    if (row >= kits[track - 2].size()) return {};
+    const auto& source = kitSlot(track - 2, slot);
+    return Pattern::unpack(Pattern::Packed{source.word[row][step], source.lock[row][step]});
 }
 
 void Engine::selectSlot(int track, int slot, int quantum) noexcept {
@@ -118,17 +232,33 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
     if (now >= s.preview) {
         const bool first = cursor[i] < 0;
         s.pending = cursor[i] + 1;
-        if (s.pending >= tracks[i].lengths[slot].load()) s.pending = 0;
+        const int length = acidTrack ? bassSlot(int(i), slot).length : kitSlot(int(i) - 2, slot).length;
+        if (s.pending >= length) s.pending = 0;
         const unsigned key = unsigned(seed.load());
+        const bool observing = playbackObserver != nullptr;
+        std::array<Pattern::Packed, static_cast<int>(drums::rows)> observedRows{};
         for (int row = 0; row < count; ++row) {
-            const auto& pattern = acidTrack ? bass[i].lane(row) : kits[i - 2].lanes[row].pattern;
-            const auto step = pattern.get(s.pending, slot).decide(key, s.ordinal, int(i), row);
+            const Step raw = [&]() noexcept {
+                if (acidTrack) {
+                    const auto& source = bassSlot(int(i), slot);
+                    return Pattern::unpack(Pattern::Packed{source.word[row][s.pending],
+                                                           source.lock[row][s.pending]});
+                }
+                const auto& source = kitSlot(int(i) - 2, slot);
+                return Pattern::unpack(Pattern::Packed{source.word[row][s.pending],
+                                                       source.lock[row][s.pending]});
+            }();
+            if (observing) observedRows[row] = Pattern::pack(raw);
+            const auto step = raw.decide(key, s.ordinal, int(i), row);
             s.lanes[row].schedule(step, s.nominal, s.span, first);
             if (first && acidTrack && s.lanes[row].onset > now) {
                 midiOut.release(int(i),row);
                 if (!(player.track == int(i) && player.holding(row))) voices[i][row].release();
             }
         }
+        if (observing)
+            playbackObserver(playbackContext, int(i), slot, s.pending, length,
+                             observedRows.data(), count);
         ++s.ordinal;
         s.preview = s.nominal + s.span - s.span * 12 / 100;
     }
@@ -184,7 +314,9 @@ void Engine::playNote(midi::Player::Event event, Groove::Time now, bool capture)
     if (t < 0 || t >= 4) return;
     auto& s = seq[t];
     const bool ready = capture && playingSlot[t] == tracks[t].selected() && timeline.position.load() < 0;
-    const int row = player.process(event,ready ? cursor[t] : -1,tracks[t].steps(),
+    const int slot = playingSlot[t] >= 0 && playingSlot[t] < Pattern::slots
+                     ? playingSlot[t] : tracks[t].selected();
+    const int row = player.process(event,ready ? cursor[t] : -1,audibleLength(t,slot),
                                    s.span,now,s.nominal,t < 2 ? parts[t] : 1);
     if (row < 0) return;
     if (t < 2) {
@@ -330,6 +462,7 @@ float Engine::synthSample(size_t t) noexcept {
 
 void Engine::render(float* const* outputs, int channels, int frames, int stem, std::uint64_t micros) noexcept {
     if (frames <= 0) return;
+    latchAudible();
     for (auto& kit : kits) kit.block();
     listen.block(rate);
     const auto outputEpoch = midiOut.epoch();

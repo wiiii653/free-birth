@@ -2,7 +2,9 @@
 #include "midi/Output.h"
 #include "midi/Ports.h"
 #include "midi/Split.h"
+#include "sequencer/BankEdit.h"
 #include "sequencer/PatternEditor.h"
+#include "PatternProbe.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -151,6 +153,94 @@ struct ThreadFactory final : midi::DeviceFactory {
         return {};
     }
 };
+}
+
+namespace {
+int wholePatternStress() {
+    using namespace fb::probe;
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
+    engine.bass[0].mode.store(Poly::poly);
+    engine.selectSlot(0, 0);
+    engine.selectSlot(2, 0);
+    engine.prepare(48000);
+    engine.setGain(-30);
+    engine.play();
+    std::vector<SlotState> synth{canonicalState(0, 0), canonicalState(0, 1), canonicalState(0, 2)};
+    std::vector<SlotState> kit{canonicalState(2, 0), canonicalState(2, 1), canonicalState(2, 2)};
+    std::array<Bank, 3> synthBanks{};
+    std::array<Bank, 3> kitBanks{};
+    for (int v = 0; v < 3; ++v) {
+        synthBanks[v] = canonicalBank(0, v);
+        kitBanks[v] = canonicalBank(2, v);
+    }
+    write(engine, 0, 0, synth[0]);
+    write(engine, 2, 0, kit[0]);
+    PatternEditor synthEditor(engine.bass[0]);
+    std::vector<std::unique_ptr<PatternEditor>> kitEditors;
+    for (int row = 0; row < engine.kits[0].size(); ++row)
+        kitEditors.push_back(std::make_unique<PatternEditor>(engine.kits[0].lanes[row].pattern));
+    const auto synthAt = [&](int) -> PatternEditor& { return synthEditor; };
+    const auto kitAt = [&](int row) -> PatternEditor& { return *kitEditors[row]; };
+    std::atomic<bool> stop{false}, failed{false}, started{false};
+    std::atomic<unsigned> blocks{0}, operations{0};
+    std::thread audio([&] {
+        constexpr int sizes[]{64, 97, 128, 257, 37, 511, 83, 301};
+        std::array<float, 1024> left{}, right{};
+        float* outputs[]{left.data(), right.data()};
+        PlaybackCapture capture;
+        engine.observePlayback(&captureRead, &capture);
+        unsigned block = 0;
+        std::uint64_t frames = 0;
+        started.store(true, std::memory_order_release);
+        while (!stop.load(std::memory_order_relaxed)) {
+            const int count = sizes[block % std::size(sizes)];
+            capture.clear();
+            engine.render(outputs, 2, count, -1, frames * 1000000u / 48000u);
+            frames += std::uint64_t(count);
+            for (int side = 0; side < 2; ++side)
+                for (int i = 0; i < count; ++i)
+                    if (!std::isfinite(outputs[side][i]))
+                        failed.store(true, std::memory_order_relaxed);
+            int whichSynth = -1, whichKit = -1;
+            if (capture.overflow
+                || !matchesAny(engine, 0, 0, synth, &whichSynth)
+                || !matchesAny(engine, 2, 0, kit, &whichKit)) {
+                failed.store(true, std::memory_order_relaxed);
+                break;
+            }
+            for (int i = 0; i < capture.count; ++i) {
+                const auto& read = capture.reads[i];
+                if (read.track == 0 && read.slot == 0
+                    && !matchesRead(read, 0, 0, synth[whichSynth]))
+                    failed.store(true, std::memory_order_relaxed);
+                if (read.track == 2 && read.slot == 0
+                    && !matchesRead(read, 2, 0, kit[whichKit]))
+                    failed.store(true, std::memory_order_relaxed);
+            }
+            ++block;
+        }
+        engine.observePlayback(nullptr, nullptr);
+        blocks.store(block, std::memory_order_relaxed);
+    });
+    while (!started.load(std::memory_order_acquire))
+        std::this_thread::yield();
+    const auto deadline = Timer::now() + std::chrono::milliseconds(600);
+    unsigned version = 0, count = 0;
+    while (!failed.load(std::memory_order_relaxed) && Timer::now() < deadline) {
+        pasteBank(engine, 0, synthBanks[version], false, synthAt);
+        pasteBank(engine, 2, kitBanks[(version + 1) % 3], false, kitAt);
+        version = (version + 1) % 3;
+        ++count;
+    }
+    stop.store(true, std::memory_order_relaxed);
+    audio.join();
+    operations.store(count, std::memory_order_relaxed);
+    std::printf("engine_threads: whole-pattern stress %llu blocks, %llu operations\n",
+                static_cast<unsigned long long>(blocks.load()),
+                static_cast<unsigned long long>(operations.load()));
+    return failed.load() || blocks.load() == 0 || operations.load() == 0 ? 1 : 0;
+}
 }
 
 int main() {
@@ -492,5 +582,6 @@ int main() {
         blockPorts.close();
         if (fresh->closes.load() != 1 || good->closes.load() != 1) return 14;
     }
+    if (wholePatternStress() != 0) return 15;
     return 0;
 }

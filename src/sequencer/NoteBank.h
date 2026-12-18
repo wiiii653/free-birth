@@ -17,9 +17,12 @@ class NoteBank {
         return t < 2 ? engine.bass[t].lane(row) : engine.kits[t - 2].lanes[row].pattern;
     }
     void apply(int track, int slot, const Bank& bank) {
+        auto& target = engine.tracks[track];
+        target.beginEdit(slot);
         for (int r = 0; r < int(bank.lanes.size()); ++r)
-            for (int i = 0; i < bank.length; ++i)
-                lane(track, r).set(i, bank.lanes[r][i], slot);
+            for (int i = 0; i < bank.length && i < Pattern::capacity; ++i)
+                lane(track, r).write(i, bank.lanes[r][i], slot);
+        target.endEdit(slot);
     }
     void remember(Edit change) {
         if (change.before == change.after) return;
