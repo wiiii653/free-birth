@@ -69,14 +69,15 @@ thread only. The audio callback copies nothing; it performs 64 mailbox loads
 and at most 64 index exchanges per block, then reads only the latched slot
 words and length.
 
-`sizeof(Engine)` measures 1,841,568 bytes (about 1.76 MiB) on this build;
+`sizeof(Engine)` measures 1,841,584 bytes (about 1.76 MiB) on this build;
 the same header before C4 measured 585,632 bytes (earlier milestone notes
-recorded 618,072 or 618,312 bytes), a growth of 1,255,936 bytes. The new
+recorded 618,072 or 618,312 bytes), a growth of 1,255,952 bytes. The new
 `AudibleTrack` members account for 1,255,296 bytes: three role buffers for
 every track slot, with both kits reserving the 13-row maximum (34 lanes × 16
 slots × 64 steps × 12 bytes = 417,792 bytes of payload per copy, three copies
 plus alignment padding) and the small mailbox/index arrays. The rest is the
-per-pattern publisher pointer and per-track publisher metadata. Three buffers
+per-pattern publisher pointer, per-track publisher metadata and the pair of
+test-only playback-observer fields (16 bytes). Three buffers
 are the minimum for a single writer and single reader to exchange complete
 versions without a copy, lock or wait in the audio callback. The application
 and offline renderer own engines on the heap; tests keep engines on the heap.
@@ -106,10 +107,13 @@ whole-pattern edits to a four-voice synth and a kit, checks every block's
 latched slot across all rows, steps, locks and length, and covers paste, clear,
 restore, mutate, undo, redo, kit paste and duplicate, synth `pasteParts`,
 piano-roll paste and duplicate, overdub clear, take replace/undo/redo and a
-continuous drag. It also pastes and duplicates synth and kit banks through the
-shared caller-editor path, checks undo/redo steps, the unchanged post-paste
+continuous drag. An engine playback observer records the raw step column and
+length that dispatch actually schedules, and each test checks those reads
+against the same latched slot version and verifies the final version is heard
+after the operation. It also pastes and duplicates synth and kit banks through
+the shared caller-editor path, checks undo/redo steps, the unchanged post-paste
 length and one-version publication of undo/redo. `tests/audio/Threads.cpp`
-runs the same whole-pattern check in
+runs the same whole-pattern observer check in
 the ThreadSanitizer job. `tests/unit/RenderIdentity.cpp` records fixture render
 hashes (compared on Linux x86-64 GCC 15; other builds check repeatability and
 block-size invariance) and checks fixed versus uneven blocks at all rates.
