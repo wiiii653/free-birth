@@ -115,5 +115,98 @@ inline Bank canonicalBank(int track, int version) {
     return bank;
 }
 
+struct ObservedRead {
+    int track = -1, slot = -1, column = -1, length = 0, rows = 0;
+    std::array<Pattern::Packed, maxRows> lanes{};
+};
+
+struct PlaybackCapture {
+    static constexpr int capacity = 64;
+    std::array<ObservedRead, capacity> reads{};
+    int count = 0;
+    bool overflow = false;
+    void clear() noexcept {
+        count = 0;
+        overflow = false;
+    }
+};
+
+inline void captureRead(void* context, int track, int slot, int column, int length,
+                        const Pattern::Packed* lanes, int rows) noexcept {
+    auto* out = static_cast<PlaybackCapture*>(context);
+    if (!out) return;
+    if (out->count >= PlaybackCapture::capacity) {
+        out->overflow = true;
+        return;
+    }
+    auto& read = out->reads[out->count++];
+    read.track = track;
+    read.slot = slot;
+    read.column = column;
+    read.length = length;
+    read.rows = std::clamp(rows, 0, maxRows);
+    for (int row = 0; row < read.rows; ++row)
+        read.lanes[row] = lanes[row];
+}
+
+inline bool matchesRead(const ObservedRead& read, int track, int slot, const SlotState& state) {
+    if (read.track != track || read.slot != slot || read.length != state.length) return false;
+    if (read.column < 0 || read.column >= state.length || read.column >= Pattern::capacity)
+        return false;
+    if (read.rows != state.rows) return false;
+    for (int row = 0; row < state.rows; ++row)
+        if (Pattern::unpack(read.lanes[row]) != state.lanes[row][read.column]) return false;
+    return true;
+}
+
+struct FinalHeard {
+    int track = -1, slot = -1;
+    const SlotState* state = nullptr;
+    std::uint64_t seen = 0;
+    bool failed = false;
+};
+
+inline void finalRead(void* context, int track, int slot, int column, int length,
+                      const Pattern::Packed* lanes, int rows) noexcept {
+    auto* out = static_cast<FinalHeard*>(context);
+    if (!out || track != out->track || slot != out->slot) return;
+    if (!out->state || length != out->state->length || rows != out->state->rows
+        || column < 0 || column >= out->state->length || column >= Pattern::capacity) {
+        out->failed = true;
+        return;
+    }
+    for (int row = 0; row < rows; ++row)
+        if (Pattern::unpack(lanes[row]) != out->state->lanes[row][column]) {
+            out->failed = true;
+            return;
+        }
+    out->seen |= std::uint64_t(1) << column;
+}
+
+inline bool heardFinal(Engine& engine, int track, int slot, const SlotState& state) {
+    const int oldTempo = engine.bpm();
+    engine.setTempo(Clock::maxBpm);
+    engine.stop();
+    engine.play();
+    FinalHeard heard;
+    heard.track = track;
+    heard.slot = slot;
+    heard.state = &state;
+    const std::uint64_t all = state.length >= 64
+        ? ~std::uint64_t(0) : ((std::uint64_t(1) << state.length) - 1);
+    engine.observePlayback(&finalRead, &heard);
+    std::array<float, 512> left{}, right{};
+    float* outputs[]{left.data(), right.data()};
+    const int limit = (state.length * 2 + 4) * 3000;
+    int frames = 0;
+    while ((heard.seen & all) != all && !heard.failed && frames < limit) {
+        engine.render(outputs, 2, 512);
+        frames += 512;
+    }
+    engine.observePlayback(nullptr, nullptr);
+    engine.setTempo(oldTempo);
+    return !heard.failed && (heard.seen & all) == all;
+}
+
 }
 }

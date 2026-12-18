@@ -117,6 +117,14 @@ public:
     // Audio thread or tests after render() returns, not the message thread while playing.
     int audibleLength(int track, int slot) const noexcept;
     Step audibleStep(int track, int slot, int row, int step) const noexcept;
+    // Test observation of the raw step column and length dispatch actually
+    // schedules. Set only while the caller has exclusive access to the engine.
+    using PlaybackObserver = void (*)(void*, int, int, int, int,
+                                      const Pattern::Packed*, int) noexcept;
+    void observePlayback(PlaybackObserver observer, void* context = nullptr) noexcept {
+        playbackObserver = observer;
+        playbackContext = context;
+    }
 
     // Only while the device is suspended.
     void prepare(int sampleRate) noexcept;
@@ -151,6 +159,8 @@ private:
     std::array<Sequence, 4> seq{};
     std::array<AudibleTrack<Poly::count>, 2> audibleBass{};
     std::array<AudibleTrack<static_cast<int>(drums::rows)>, 2> audibleKits{};
+    PlaybackObserver playbackObserver = nullptr;
+    void* playbackContext = nullptr;
     static void publishNotify(void*, int, int) noexcept;
     void initializeAudible() noexcept;
     void publishSlot(int track, int slot) noexcept;

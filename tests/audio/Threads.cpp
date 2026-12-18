@@ -188,21 +188,39 @@ int wholePatternStress() {
         constexpr int sizes[]{64, 97, 128, 257, 37, 511, 83, 301};
         std::array<float, 1024> left{}, right{};
         float* outputs[]{left.data(), right.data()};
+        PlaybackCapture capture;
+        engine.observePlayback(&captureRead, &capture);
         unsigned block = 0;
         std::uint64_t frames = 0;
         started.store(true, std::memory_order_release);
         while (!stop.load(std::memory_order_relaxed)) {
             const int count = sizes[block % std::size(sizes)];
+            capture.clear();
             engine.render(outputs, 2, count, -1, frames * 1000000u / 48000u);
             frames += std::uint64_t(count);
             for (int side = 0; side < 2; ++side)
                 for (int i = 0; i < count; ++i)
                     if (!std::isfinite(outputs[side][i]))
                         failed.store(true, std::memory_order_relaxed);
-            if (!matchesAny(engine, 0, 0, synth) || !matchesAny(engine, 2, 0, kit))
+            int whichSynth = -1, whichKit = -1;
+            if (capture.overflow
+                || !matchesAny(engine, 0, 0, synth, &whichSynth)
+                || !matchesAny(engine, 2, 0, kit, &whichKit)) {
                 failed.store(true, std::memory_order_relaxed);
+                break;
+            }
+            for (int i = 0; i < capture.count; ++i) {
+                const auto& read = capture.reads[i];
+                if (read.track == 0 && read.slot == 0
+                    && !matchesRead(read, 0, 0, synth[whichSynth]))
+                    failed.store(true, std::memory_order_relaxed);
+                if (read.track == 2 && read.slot == 0
+                    && !matchesRead(read, 2, 0, kit[whichKit]))
+                    failed.store(true, std::memory_order_relaxed);
+            }
             ++block;
         }
+        engine.observePlayback(nullptr, nullptr);
         blocks.store(block, std::memory_order_relaxed);
     });
     while (!started.load(std::memory_order_acquire))

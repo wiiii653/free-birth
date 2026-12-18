@@ -235,8 +235,10 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
         const int length = acidTrack ? bassSlot(int(i), slot).length : kitSlot(int(i) - 2, slot).length;
         if (s.pending >= length) s.pending = 0;
         const unsigned key = unsigned(seed.load());
+        const bool observing = playbackObserver != nullptr;
+        std::array<Pattern::Packed, static_cast<int>(drums::rows)> observedRows{};
         for (int row = 0; row < count; ++row) {
-            const auto step = [&]() noexcept {
+            const Step raw = [&]() noexcept {
                 if (acidTrack) {
                     const auto& source = bassSlot(int(i), slot);
                     return Pattern::unpack(Pattern::Packed{source.word[row][s.pending],
@@ -245,13 +247,18 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
                 const auto& source = kitSlot(int(i) - 2, slot);
                 return Pattern::unpack(Pattern::Packed{source.word[row][s.pending],
                                                        source.lock[row][s.pending]});
-            }().decide(key, s.ordinal, int(i), row);
+            }();
+            if (observing) observedRows[row] = Pattern::pack(raw);
+            const auto step = raw.decide(key, s.ordinal, int(i), row);
             s.lanes[row].schedule(step, s.nominal, s.span, first);
             if (first && acidTrack && s.lanes[row].onset > now) {
                 midiOut.release(int(i),row);
                 if (!(player.track == int(i) && player.holding(row))) voices[i][row].release();
             }
         }
+        if (observing)
+            playbackObserver(playbackContext, int(i), slot, s.pending, length,
+                             observedRows.data(), count);
         ++s.ordinal;
         s.preview = s.nominal + s.span - s.span * 12 / 100;
     }

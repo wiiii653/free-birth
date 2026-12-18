@@ -69,21 +69,34 @@ TEST_CASE("whole-pattern publication never mixes a synth or kit block") {
         constexpr int sizes[]{64, 97, 128, 257, 37, 511, 83, 301};
         std::array<float, 1024> left{}, right{};
         float* outputs[]{left.data(), right.data()};
+        PlaybackCapture capture;
+        engine.observePlayback(&captureRead, &capture);
         unsigned block = 0;
         std::uint64_t frames = 0;
         started.store(true, std::memory_order_release);
         while (!stop.load(std::memory_order_relaxed)) {
             const int count = sizes[block % std::size(sizes)];
+            capture.clear();
             engine.render(outputs, 2, count, -1, frames * 1000000u / 48000u);
             frames += std::uint64_t(count);
             for (int side = 0; side < 2; ++side)
                 for (int i = 0; i < count; ++i)
                     if (!std::isfinite(outputs[side][i])) failed.store(true, std::memory_order_relaxed);
             int whichSynth = -1, whichKit = -1;
-            if (!matchesAny(engine, 0, 0, synth, &whichSynth)
+            if (capture.overflow
+                || !matchesAny(engine, 0, 0, synth, &whichSynth)
                 || !matchesAny(engine, 2, 0, kit, &whichKit)) {
                 failed.store(true, std::memory_order_relaxed);
                 break;
+            }
+            for (int i = 0; i < capture.count; ++i) {
+                const auto& read = capture.reads[i];
+                if (read.track == 0 && read.slot == 0
+                    && !matchesRead(read, 0, 0, synth[whichSynth]))
+                    failed.store(true, std::memory_order_relaxed);
+                if (read.track == 2 && read.slot == 0
+                    && !matchesRead(read, 2, 0, kit[whichKit]))
+                    failed.store(true, std::memory_order_relaxed);
             }
             synthSeen[whichSynth].fetch_add(1, std::memory_order_relaxed);
             kitSeen[whichKit].fetch_add(1, std::memory_order_relaxed);
@@ -91,6 +104,7 @@ TEST_CASE("whole-pattern publication never mixes a synth or kit block") {
                 log[block] = {static_cast<signed char>(whichSynth), static_cast<signed char>(whichKit)};
             ++block;
         }
+        engine.observePlayback(nullptr, nullptr);
         blocks.store(std::min(block, maxBlocks), std::memory_order_relaxed);
     });
     while (!started.load(std::memory_order_acquire))
@@ -121,6 +135,10 @@ TEST_CASE("whole-pattern publication never mixes a synth or kit block") {
     }
     CHECK(distinctSynth >= 2);
     CHECK(distinctKit >= 2);
+    pasteBank(engine, 0, synthBanks[2], false, synthAt);
+    pasteBank(engine, 2, kitBanks[1], false, kitAt);
+    CHECK(heardFinal(engine, 0, 0, synth[2]));
+    CHECK(heardFinal(engine, 2, 0, kit[1]));
 }
 
 TEST_CASE("paste publishes all steps as one version") {
@@ -147,6 +165,8 @@ TEST_CASE("paste publishes all steps as one version") {
     CHECK(stats.operations > 0);
     CHECK(stats.blocks > 0);
     CHECK((stats.seen[0] > 0 || stats.seen[1] > 0));
+    editor.paste(after.lanes[0]);
+    CHECK(heardFinal(engine, 0, 0, after));
 }
 
 TEST_CASE("clear and restore publish whole rows as one version") {
@@ -171,12 +191,18 @@ TEST_CASE("clear and restore publish whole rows as one version") {
     CHECK_FALSE(clearStats.mixed);
     CHECK(clearStats.operations > 0);
     editor.paste(original.lanes[0]);
+    editor.clear();
+    CHECK(heardFinal(engine, 0, 0, cleared));
+    editor.paste(original.lanes[0]);
     auto restoreStats = raceStates(engine, 0, 0, {original, starter}, [&] {
         editor.paste(original.lanes[0]);
         editor.restore();
     });
     CHECK_FALSE(restoreStats.mixed);
     CHECK(restoreStats.operations > 0);
+    editor.paste(original.lanes[0]);
+    editor.restore();
+    CHECK(heardFinal(engine, 0, 0, starter));
 }
 
 TEST_CASE("mutate publishes its whole result as one version") {
@@ -201,6 +227,9 @@ TEST_CASE("mutate publishes its whole result as one version") {
     });
     CHECK_FALSE(stats.mixed);
     CHECK(stats.operations > 0);
+    write(engine, 0, 0, before);
+    editor.mutate(64, 0x51a7u, 90, false);
+    CHECK(heardFinal(engine, 0, 0, after));
 }
 
 TEST_CASE("undo and redo publish every row as one version") {
@@ -227,6 +256,10 @@ TEST_CASE("undo and redo publish every row as one version") {
     });
     CHECK_FALSE(stats.mixed);
     CHECK(stats.operations > 0);
+    editor.undo();
+    CHECK(heardFinal(engine, 0, 0, before));
+    editor.redo();
+    CHECK(heardFinal(engine, 0, 0, after));
 }
 
 TEST_CASE("kit paste and duplicate publish all rows and length as one version") {
@@ -251,6 +284,8 @@ TEST_CASE("kit paste and duplicate publish all rows and length as one version") 
     CHECK_FALSE(pasteStats.mixed);
     CHECK(pasteStats.operations > 0);
     CHECK((pasteStats.seen[0] > 0 || pasteStats.seen[1] > 0));
+    pasteBank(engine, 2, banks[1], false, kitAt);
+    CHECK(heardFinal(engine, 2, 0, states[1]));
 
     SlotState base = canonicalState(2, 2);
     base.length = 8;
@@ -267,6 +302,10 @@ TEST_CASE("kit paste and duplicate publish all rows and length as one version") 
     });
     CHECK_FALSE(duplicateStats.mixed);
     CHECK(duplicateStats.operations > 0);
+    write(engine, 2, 0, base);
+    pasteBank(engine, 2, baseBank, false, kitAt);
+    REQUIRE(pasteBank(engine, 2, baseBank, true, kitAt));
+    CHECK(heardFinal(engine, 2, 0, doubled));
 }
 
 TEST_CASE("synth pasteParts publishes all four voices and length as one version") {
@@ -293,6 +332,12 @@ TEST_CASE("synth pasteParts publishes all four voices and length as one version"
     });
     CHECK_FALSE(stats.mixed);
     CHECK(stats.operations > 0);
+    write(engine, 0, 0, a);
+    track.beginEdit(0);
+    synthEditor.pasteParts(partsB);
+    track.setLength(b.length);
+    track.endEdit(0);
+    CHECK(heardFinal(engine, 0, 0, b));
 }
 
 TEST_CASE("synth bank paste and duplicate undo through the caller editor") {
@@ -325,15 +370,18 @@ TEST_CASE("synth bank paste and duplicate undo through the caller editor") {
         const auto editorAt = [&](int) -> PatternEditor& { return editor; };
         REQUIRE(pasteBank(engine, 0, clip, duplicate, editorAt));
         CHECK(capture(engine, 0, 0) == expected);
+        CHECK(heardFinal(engine, 0, 0, expected));
         REQUIRE(editor.canUndo());
         editor.undo();
         SlotState undone = base;
         undone.length = expected.length;
         CHECK(capture(engine, 0, 0) == undone);
+        CHECK(heardFinal(engine, 0, 0, undone));
         CHECK_FALSE(editor.canUndo());
         REQUIRE(editor.canRedo());
         editor.redo();
         CHECK(capture(engine, 0, 0) == expected);
+        CHECK(heardFinal(engine, 0, 0, expected));
         CHECK_FALSE(editor.canRedo());
         auto stats = raceStates(engine, 0, 0, {undone, expected}, [&] {
             editor.undo();
@@ -341,6 +389,7 @@ TEST_CASE("synth bank paste and duplicate undo through the caller editor") {
         });
         CHECK_FALSE(stats.mixed);
         CHECK(stats.operations > 0);
+        CHECK(heardFinal(engine, 0, 0, expected));
     };
     run(false);
     run(true);
@@ -377,6 +426,7 @@ TEST_CASE("kit bank paste and duplicate undo through the row editors") {
         }
         REQUIRE(pasteBank(engine, 2, clip, duplicate, kitAt));
         CHECK(capture(engine, 2, 0) == expected);
+        CHECK(heardFinal(engine, 2, 0, expected));
         for (int row = 0; row < expected.rows; ++row)
             REQUIRE(editors[row]->canUndo());
         SlotState oneUndone = expected;
@@ -394,6 +444,7 @@ TEST_CASE("kit bank paste and duplicate undo through the row editors") {
         SlotState undone = base;
         undone.length = expected.length;
         CHECK(capture(engine, 2, 0) == undone);
+        CHECK(heardFinal(engine, 2, 0, undone));
         for (int row = 0; row < expected.rows; ++row)
             CHECK_FALSE(editors[row]->canUndo());
         for (int row = 0; row < expected.rows; ++row) {
@@ -401,6 +452,7 @@ TEST_CASE("kit bank paste and duplicate undo through the row editors") {
             editors[row]->redo();
         }
         CHECK(capture(engine, 2, 0) == expected);
+        CHECK(heardFinal(engine, 2, 0, expected));
         for (int row = 0; row < expected.rows; ++row)
             CHECK_FALSE(editors[row]->canRedo());
     };
@@ -446,6 +498,8 @@ TEST_CASE("piano-roll paste and duplicate publish a whole voice version") {
     });
     CHECK_FALSE(stats.mixed);
     CHECK(stats.operations > 0);
+    editor.pasteVoice(0, c.lanes[0]);
+    CHECK(heardFinal(engine, 0, 0, c));
 }
 
 TEST_CASE("a continuous drag of single-step edits is heard in the next block") {
@@ -460,7 +514,7 @@ TEST_CASE("a continuous drag of single-step edits is heard in the next block") {
     initial.rows = Poly::count;
     initial.length = Clock::steps;
     write(engine, 0, 0, initial);
-    std::atomic<bool> stop{false}, started{false};
+    std::atomic<bool> stop{false}, started{false}, failed{false};
     std::atomic<unsigned> startedBlocks{0};
     std::array<std::atomic<unsigned>, 128> firstSeen{};
     for (auto& seen : firstSeen) seen.store(0);
@@ -468,12 +522,15 @@ TEST_CASE("a continuous drag of single-step edits is heard in the next block") {
         constexpr int sizes[]{64, 97, 128, 257, 37, 511, 83, 301};
         std::array<float, 1024> left{}, right{};
         float* outputs[]{left.data(), right.data()};
+        PlaybackCapture capture;
+        engine.observePlayback(&captureRead, &capture);
         unsigned block = 0;
         std::uint64_t frames = 0;
         started.store(true, std::memory_order_release);
         while (!stop.load(std::memory_order_relaxed)) {
             const unsigned currentBlock = startedBlocks.fetch_add(1, std::memory_order_acq_rel) + 1;
             const int count = sizes[block % std::size(sizes)];
+            capture.clear();
             engine.render(outputs, 2, count, -1, frames * 1000000u / 48000u);
             frames += std::uint64_t(count);
             const Step heard = engine.audibleStep(0, 0, 0, 0);
@@ -481,8 +538,21 @@ TEST_CASE("a continuous drag of single-step edits is heard in the next block") {
                 unsigned expected = 0;
                 firstSeen[heard.velocity].compare_exchange_strong(expected, currentBlock);
             }
+            if (capture.overflow) failed.store(true, std::memory_order_relaxed);
+            for (int i = 0; i < capture.count; ++i) {
+                const auto& read = capture.reads[i];
+                if (read.track != 0 || read.slot != 0) continue;
+                if (read.column < 0 || read.column >= Pattern::capacity
+                    || read.length != engine.audibleLength(0, 0))
+                    failed.store(true, std::memory_order_relaxed);
+                for (int row = 0; row < Poly::count; ++row)
+                    if (read.column >= 0 && read.column < Pattern::capacity
+                        && Pattern::unpack(read.lanes[row]) != engine.audibleStep(0, 0, row, read.column))
+                        failed.store(true, std::memory_order_relaxed);
+            }
             ++block;
         }
+        engine.observePlayback(nullptr, nullptr);
     });
     while (!started.load(std::memory_order_acquire))
         std::this_thread::yield();
@@ -508,7 +578,10 @@ TEST_CASE("a continuous drag of single-step edits is heard in the next block") {
     stop.store(true, std::memory_order_relaxed);
     audio.join();
     CHECK_FALSE(late);
+    CHECK_FALSE(failed.load());
     CHECK(engine.audibleStep(0, 0, 0, 0).velocity == 100);
+    const SlotState finalState = capture(engine, 0, 0);
+    CHECK(heardFinal(engine, 0, 0, finalState));
 }
 
 TEST_CASE("overdub clear at the start of a recording publishes as one version") {
@@ -523,45 +596,73 @@ TEST_CASE("overdub clear at the start of a recording publishes as one version") 
     NoteBank bank(engine);
     std::atomic<bool> stop{false}, failed{false}, started{false};
     std::atomic<unsigned> blocks{0};
+    const auto clearedStepAllowed = [](int row, const Step& s) {
+        if (s == Step{}) return true;
+        return row == drums::kick && s.enabled && s.note == 36
+            && s.velocity == 110 && !s.accent
+            && s.probability == 100 && s.ratchets == 1
+            && s.lockA == -1 && s.lockB == -1 && s.lockC == -1
+            && s.lockD == -1 && s.lockE == -1 && !s.protect;
+    };
     auto allowed = [&](Engine& e) {
         if (matches(e, 2, 0, old))
             return true;
         if (e.audibleLength(2, 0) != old.length)
             return false;
         for (int row = 0; row < 13; ++row)
-            for (int step = 0; step < Pattern::capacity; ++step) {
-                const Step s = e.audibleStep(2, 0, row, step);
-                if (s == Step{}) continue;
-                const bool recordedKick = row == drums::kick && s.enabled && s.note == 36
-                    && s.velocity == 110 && !s.accent
-                    && s.probability == 100 && s.ratchets == 1
-                    && s.lockA == -1 && s.lockB == -1 && s.lockC == -1
-                    && s.lockD == -1 && s.lockE == -1 && !s.protect;
-                if (!recordedKick) return false;
-            }
+            for (int step = 0; step < Pattern::capacity; ++step)
+                if (!clearedStepAllowed(row, e.audibleStep(2, 0, row, step)))
+                    return false;
         return true;
     };
     std::thread audio([&] {
         constexpr int sizes[]{64, 97, 128, 257, 37, 511, 83, 301};
         std::array<float, 1024> left{}, right{};
         float* outputs[]{left.data(), right.data()};
+        PlaybackCapture capture;
+        engine.observePlayback(&captureRead, &capture);
         unsigned block = 0;
         std::uint64_t frames = 0;
         started.store(true, std::memory_order_release);
         while (!stop.load(std::memory_order_relaxed)) {
             const int count = sizes[block % std::size(sizes)];
+            capture.clear();
             engine.render(outputs, 2, count, -1, frames * 1000000u / 48000u);
             frames += std::uint64_t(count);
             for (int side = 0; side < 2; ++side)
                 for (int i = 0; i < count; ++i)
                     if (!std::isfinite(outputs[side][i]))
                         failed.store(true, std::memory_order_relaxed);
-            if (!allowed(engine)) {
+            if (capture.overflow || !allowed(engine)) {
                 failed.store(true, std::memory_order_relaxed);
                 break;
             }
+            for (int i = 0; i < capture.count; ++i) {
+                const auto& read = capture.reads[i];
+                if (read.track != 2 || read.slot != 0) continue;
+                if (read.length != old.length || read.column < 0
+                    || read.column >= Pattern::capacity) {
+                    failed.store(true, std::memory_order_relaxed);
+                    break;
+                }
+                bool oldColumn = true;
+                for (int row = 0; row < 13; ++row)
+                    if (Pattern::unpack(read.lanes[row]) != old.lanes[row][read.column])
+                        oldColumn = false;
+                if (!oldColumn) {
+                    bool clearedColumn = true;
+                    for (int row = 0; row < 13; ++row)
+                        if (!clearedStepAllowed(row, Pattern::unpack(read.lanes[row])))
+                            clearedColumn = false;
+                    if (!clearedColumn) {
+                        failed.store(true, std::memory_order_relaxed);
+                        break;
+                    }
+                }
+            }
             ++block;
         }
+        engine.observePlayback(nullptr, nullptr);
         blocks.store(block, std::memory_order_relaxed);
     });
     while (!started.load(std::memory_order_acquire))
@@ -590,6 +691,20 @@ TEST_CASE("overdub clear at the start of a recording publishes as one version") 
     audio.join();
     CHECK_FALSE(failed.load());
     CHECK(cycles > 0);
+    engine.stop();
+    write(engine, 2, 0, old);
+    engine.player.select(2);
+    REQUIRE(bank.begin(2, false, false));
+    engine.player.post(36, 110, 0, 1);
+    std::array<float, 512> left{}, right{};
+    float* outputs[]{left.data(), right.data()};
+    for (int block = 0; block < 12; ++block)
+        engine.render(outputs, 2, 512, -1, std::uint64_t(block) * 512 * 1000000u / 48000u);
+    bank.poll();
+    bank.finish();
+    const SlotState clearedState = capture(engine, 2, 0);
+    REQUIRE(clearedState != old);
+    CHECK(heardFinal(engine, 2, 0, clearedState));
 }
 
 TEST_CASE("take replace and undo/redo publish all rows and steps as one version") {
@@ -615,4 +730,8 @@ TEST_CASE("take replace and undo/redo publish all rows and steps as one version"
     CHECK_FALSE(moveFailed);
     CHECK_FALSE(stats.mixed);
     CHECK(stats.operations > 0);
+    REQUIRE(bank.move(false) == 2);
+    CHECK(heardFinal(engine, 2, 0, before));
+    REQUIRE(bank.move(true) == 2);
+    CHECK(heardFinal(engine, 2, 0, after));
 }
