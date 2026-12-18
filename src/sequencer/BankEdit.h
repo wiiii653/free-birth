@@ -6,8 +6,12 @@
 
 namespace fb {
 // Paste or double one track slot's whole bank as one published version,
-// including the slot length. UI and tests share this path.
-inline bool pasteBank(Engine& engine, int track, const Bank& clip, bool duplicate) {
+// including the slot length. The caller's editors record the undo entries
+// exactly as before: one synth editor entry for all voices, or one entry in
+// each row's kit editor. Length changes stay outside editor history, as in 1.1.
+template<class EditorAt>
+inline bool pasteBank(Engine& engine, int track, const Bank& clip, bool duplicate,
+                      EditorAt&& editorAt) {
     if (track < 0 || track >= 4) return false;
     auto& t = engine.tracks[track];
     const int n = t.steps();
@@ -18,7 +22,7 @@ inline bool pasteBank(Engine& engine, int track, const Bank& clip, bool duplicat
     const int slot = t.selected();
     t.beginEdit(slot);
     if (track < 2) {
-        PatternEditor editor(engine.bass[track]);
+        auto& editor = editorAt(0);
         auto parts = editor.parts();
         for (int r = 0; r < rows; ++r) {
             if (duplicate) {
@@ -30,7 +34,7 @@ inline bool pasteBank(Engine& engine, int track, const Bank& clip, bool duplicat
         editor.pasteParts(parts);
     } else {
         for (int k = 0; k < rows; ++k) {
-            PatternEditor editor(engine.kits[track - 2].lanes[k].pattern);
+            auto& editor = editorAt(k);
             if (duplicate) {
                 auto steps = editor.copy();
                 std::copy_n(steps.begin(), n, steps.begin() + n);

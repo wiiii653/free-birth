@@ -176,6 +176,12 @@ int wholePatternStress() {
     }
     write(engine, 0, 0, synth[0]);
     write(engine, 2, 0, kit[0]);
+    PatternEditor synthEditor(engine.bass[0]);
+    std::vector<std::unique_ptr<PatternEditor>> kitEditors;
+    for (int row = 0; row < engine.kits[0].size(); ++row)
+        kitEditors.push_back(std::make_unique<PatternEditor>(engine.kits[0].lanes[row].pattern));
+    const auto synthAt = [&](int) -> PatternEditor& { return synthEditor; };
+    const auto kitAt = [&](int row) -> PatternEditor& { return *kitEditors[row]; };
     std::atomic<bool> stop{false}, failed{false}, started{false};
     std::atomic<unsigned> blocks{0}, operations{0};
     std::thread audio([&] {
@@ -204,8 +210,8 @@ int wholePatternStress() {
     const auto deadline = Timer::now() + std::chrono::milliseconds(600);
     unsigned version = 0, count = 0;
     while (!failed.load(std::memory_order_relaxed) && Timer::now() < deadline) {
-        pasteBank(engine, 0, synthBanks[version], false);
-        pasteBank(engine, 2, kitBanks[(version + 1) % 3], false);
+        pasteBank(engine, 0, synthBanks[version], false, synthAt);
+        pasteBank(engine, 2, kitBanks[(version + 1) % 3], false, kitAt);
         version = (version + 1) % 3;
         ++count;
     }

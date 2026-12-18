@@ -48,6 +48,12 @@ TEST_CASE("whole-pattern publication never mixes a synth or kit block") {
     std::array<Bank, 3> kitBanks{canonicalBank(2, 0), canonicalBank(2, 1), canonicalBank(2, 2)};
     write(engine, 0, 0, synth[0]);
     write(engine, 2, 0, kit[0]);
+    PatternEditor synthEditor(engine.bass[0]);
+    std::vector<std::unique_ptr<PatternEditor>> kitEditors;
+    for (int row = 0; row < engine.kits[0].size(); ++row)
+        kitEditors.push_back(std::make_unique<PatternEditor>(engine.kits[0].lanes[row].pattern));
+    const auto synthAt = [&](int) -> PatternEditor& { return synthEditor; };
+    const auto kitAt = [&](int row) -> PatternEditor& { return *kitEditors[row]; };
     struct BlockRead {
         signed char synthVersion = -1;
         signed char kitVersion = -1;
@@ -93,8 +99,8 @@ TEST_CASE("whole-pattern publication never mixes a synth or kit block") {
     unsigned operations = 0, version = 0;
     while (!failed.load(std::memory_order_relaxed)
            && std::chrono::steady_clock::now() < deadline) {
-        pasteBank(engine, 0, synthBanks[version], false);
-        pasteBank(engine, 2, kitBanks[(version + 1) % 3], false);
+        pasteBank(engine, 0, synthBanks[version], false, synthAt);
+        pasteBank(engine, 2, kitBanks[(version + 1) % 3], false, kitAt);
         version = (version + 1) % 3;
         ++operations;
     }
@@ -233,9 +239,13 @@ TEST_CASE("kit paste and duplicate publish all rows and length as one version") 
     std::array<SlotState, 2> states{canonicalState(2, 0), canonicalState(2, 1)};
     std::array<Bank, 2> banks{canonicalBank(2, 0), canonicalBank(2, 1)};
     write(engine, 2, 0, states[0]);
+    std::vector<std::unique_ptr<PatternEditor>> kitEditors;
+    for (int row = 0; row < engine.kits[0].size(); ++row)
+        kitEditors.push_back(std::make_unique<PatternEditor>(engine.kits[0].lanes[row].pattern));
+    const auto kitAt = [&](int row) -> PatternEditor& { return *kitEditors[row]; };
     bool second = false;
     auto pasteStats = raceStates(engine, 2, 0, {states[0], states[1]}, [&] {
-        pasteBank(engine, 2, banks[second ? 1 : 0], false);
+        pasteBank(engine, 2, banks[second ? 1 : 0], false, kitAt);
         second = !second;
     });
     CHECK_FALSE(pasteStats.mixed);
@@ -252,8 +262,8 @@ TEST_CASE("kit paste and duplicate publish all rows and length as one version") 
     Bank baseBank = toBank(base);
     write(engine, 2, 0, base);
     auto duplicateStats = raceStates(engine, 2, 0, {base, doubled}, [&] {
-        pasteBank(engine, 2, baseBank, false);
-        REQUIRE(pasteBank(engine, 2, baseBank, true));
+        pasteBank(engine, 2, baseBank, false, kitAt);
+        REQUIRE(pasteBank(engine, 2, baseBank, true, kitAt));
     });
     CHECK_FALSE(duplicateStats.mixed);
     CHECK(duplicateStats.operations > 0);
@@ -271,17 +281,131 @@ TEST_CASE("synth pasteParts publishes all four voices and length as one version"
     SlotState b = canonicalState(0, 1);
     auto partsA = toParts(a), partsB = toParts(b);
     write(engine, 0, 0, a);
+    PatternEditor synthEditor(engine.bass[0]);
     bool second = false;
     auto& track = engine.tracks[0];
     auto stats = raceStates(engine, 0, 0, {a, b}, [&] {
         track.beginEdit(0);
-        PatternEditor(engine.bass[0]).pasteParts(second ? partsA : partsB);
+        synthEditor.pasteParts(second ? partsA : partsB);
         track.setLength(second ? a.length : b.length);
         track.endEdit(0);
         second = !second;
     });
     CHECK_FALSE(stats.mixed);
     CHECK(stats.operations > 0);
+}
+
+TEST_CASE("synth bank paste and duplicate undo through the caller editor") {
+    const auto run = [](bool duplicate) {
+        CAPTURE(duplicate);
+        auto engineStorage = std::make_unique<Engine>();
+        Engine& engine = *engineStorage;
+        engine.bass[0].mode.store(Poly::poly);
+        engine.selectSlot(0, 0);
+        engine.prepare(48000);
+        engine.setGain(-30);
+        engine.play();
+        SlotState base = canonicalState(0, duplicate ? 2 : 0);
+        base.length = duplicate ? 8 : 10;
+        write(engine, 0, 0, base);
+        PatternEditor editor(engine.bass[0]);
+        SlotState expected;
+        Bank clip;
+        if (duplicate) {
+            expected = base;
+            expected.length = 16;
+            for (int row = 0; row < base.rows; ++row)
+                for (int step = 0; step < 8; ++step)
+                    expected.lanes[row][step + 8] = base.lanes[row][step];
+        } else {
+            expected = canonicalState(0, 1);
+            expected.length = 20;
+            clip = toBank(expected);
+        }
+        const auto editorAt = [&](int) -> PatternEditor& { return editor; };
+        REQUIRE(pasteBank(engine, 0, clip, duplicate, editorAt));
+        CHECK(capture(engine, 0, 0) == expected);
+        REQUIRE(editor.canUndo());
+        editor.undo();
+        SlotState undone = base;
+        undone.length = expected.length;
+        CHECK(capture(engine, 0, 0) == undone);
+        CHECK_FALSE(editor.canUndo());
+        REQUIRE(editor.canRedo());
+        editor.redo();
+        CHECK(capture(engine, 0, 0) == expected);
+        CHECK_FALSE(editor.canRedo());
+        auto stats = raceStates(engine, 0, 0, {undone, expected}, [&] {
+            editor.undo();
+            editor.redo();
+        });
+        CHECK_FALSE(stats.mixed);
+        CHECK(stats.operations > 0);
+    };
+    run(false);
+    run(true);
+}
+
+TEST_CASE("kit bank paste and duplicate undo through the row editors") {
+    const auto run = [](bool duplicate) {
+        CAPTURE(duplicate);
+        auto engineStorage = std::make_unique<Engine>();
+        Engine& engine = *engineStorage;
+        engine.selectSlot(2, 0);
+        engine.prepare(48000);
+        engine.setGain(-30);
+        engine.play();
+        SlotState base = canonicalState(2, duplicate ? 2 : 0);
+        base.length = duplicate ? 8 : 10;
+        write(engine, 2, 0, base);
+        std::vector<std::unique_ptr<PatternEditor>> editors;
+        for (int row = 0; row < engine.kits[0].size(); ++row)
+            editors.push_back(std::make_unique<PatternEditor>(engine.kits[0].lanes[row].pattern));
+        const auto kitAt = [&](int row) -> PatternEditor& { return *editors[row]; };
+        SlotState expected;
+        Bank clip;
+        if (duplicate) {
+            expected = base;
+            expected.length = 16;
+            for (int row = 0; row < base.rows; ++row)
+                for (int step = 0; step < 8; ++step)
+                    expected.lanes[row][step + 8] = base.lanes[row][step];
+        } else {
+            expected = canonicalState(2, 1);
+            expected.length = 20;
+            clip = toBank(expected);
+        }
+        REQUIRE(pasteBank(engine, 2, clip, duplicate, kitAt));
+        CHECK(capture(engine, 2, 0) == expected);
+        for (int row = 0; row < expected.rows; ++row)
+            REQUIRE(editors[row]->canUndo());
+        SlotState oneUndone = expected;
+        oneUndone.lanes[0] = base.lanes[0];
+        auto stats = raceStates(engine, 2, 0, {oneUndone, expected}, [&] {
+            editors[0]->undo();
+            editors[0]->redo();
+        });
+        CHECK_FALSE(stats.mixed);
+        CHECK(stats.operations > 0);
+        for (int row = 0; row < expected.rows; ++row) {
+            REQUIRE(editors[row]->canUndo());
+            editors[row]->undo();
+        }
+        SlotState undone = base;
+        undone.length = expected.length;
+        CHECK(capture(engine, 2, 0) == undone);
+        for (int row = 0; row < expected.rows; ++row)
+            CHECK_FALSE(editors[row]->canUndo());
+        for (int row = 0; row < expected.rows; ++row) {
+            REQUIRE(editors[row]->canRedo());
+            editors[row]->redo();
+        }
+        CHECK(capture(engine, 2, 0) == expected);
+        for (int row = 0; row < expected.rows; ++row)
+            CHECK_FALSE(editors[row]->canRedo());
+    };
+    run(false);
+    run(true);
 }
 
 TEST_CASE("piano-roll paste and duplicate publish a whole voice version") {

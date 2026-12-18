@@ -290,7 +290,10 @@ void Panel::copyBank() {
 void Panel::pasteBank(bool duplicate) {
     showEffects(false);
     auto& t = device.engine.tracks[track];
-    if (!fb::pasteBank(device.engine, track, clipboard, duplicate)) return;
+    const auto editorAt = [this](int row) -> PatternEditor& {
+        return isKit() ? grid().lane(row) : editor();
+    };
+    if (!fb::pasteBank(device.engine, track, clipboard, duplicate, editorAt)) return;
     length.setValue(t.steps(), dontSendNotification);
     refreshEditor();
 }
