@@ -50,5 +50,6 @@ private:
     juce::Label report;
     juce::String status;
     int base = 36, flash = 0, last = 0;
+    unsigned long long paintState = 0;
 };
 }

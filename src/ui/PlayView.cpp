@@ -180,6 +180,7 @@ void PlayView::sync() {
     flash = last = 0;
     engine.player.activity.store(0);
     status.clear();
+    paintState = 0;
     const bool kit = panel.isKit();
     int white = 0;
     for (int i = 0; i < int(keys.size()); ++i) {
@@ -351,7 +352,35 @@ void PlayView::poll() {
             handler->notifyAccessibilityEvent(AccessibilityEvent::valueChanged);
     }
     if (flash) --flash;
-    repaint();
+    const auto& track = engine.tracks[panel.trackIndex()];
+    const int position = engine.playing() && !engine.player.counting.load()
+                             && track.sounding.load() == track.selected()
+                         ? track.position.load() : -1;
+    unsigned long long fingerprint = 1469598103934665603ull;
+    auto mix = [&](unsigned long long value) {
+        fingerprint ^= value;
+        fingerprint *= 1099511628211ull;
+    };
+    mix(unsigned(panel.trackIndex()));
+    mix(unsigned(panel.isKit()));
+    mix(unsigned(track.selected()));
+    mix(unsigned(track.steps()));
+    mix(unsigned(position + 1));
+    const int start = jmax(0, position / 16) * 16;
+    for (int i = 0; i < 16; ++i) {
+        const int col = i + start;
+        bool active = false;
+        if (panel.isKit()) {
+            for (int r = 0; r < engine.kits[panel.trackIndex() - 2].size(); ++r)
+                active |= engine.kits[panel.trackIndex() - 2].lanes[r].pattern.get(col).enabled;
+        } else for (int r = 0; r < panel.bass().voices(); ++r)
+            active |= panel.bass().lane(r).get(col).enabled;
+        mix(active ? 1u : 0u);
+    }
+    if (fingerprint != paintState) {
+        paintState = fingerprint;
+        repaint();
+    }
 }
 
 void PlayView::paint(Graphics& g) {
