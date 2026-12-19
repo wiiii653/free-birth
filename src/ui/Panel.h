@@ -10,6 +10,7 @@
 #include "SynthVoicePanel.h"
 #include "SynthPatternPanel.h"
 #include "TrackControls.h"
+#include "DrumPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -43,6 +44,7 @@ public:
     SynthVoicePanel& synthVoice() { return *voiceUi; }
     SynthPatternPanel& synthPattern() { return *patternUi; }
     TrackControls& trackControls() { return *trackControlsUi; }
+    DrumPanel& drumEditor() { return *drumUi; }
     void syncControlsFromEngine();
 
 private:
@@ -110,6 +112,7 @@ private:
     std::unique_ptr<SynthVoicePanel> voiceUi;
     std::unique_ptr<SynthPatternPanel> patternUi;
     std::unique_ptr<TrackControls> trackControlsUi;
+    std::unique_ptr<DrumPanel> drumUi;
     Bank clipboard;
     Project saved, blank;
     juce::File currentFile;
@@ -138,14 +141,13 @@ private:
     ui::Style style;
     Device& device;
     std::array<PatternEditor, 2> editors;
-    std::array<std::unique_ptr<DrumGrid>, 2> grids;
     std::array<int, 2> selections{};
     int track = 0;
     void setupTracks();
     void selectTrack(int, bool stay = false);
     void refreshEditor();
     bool isKit() const { return track >= 2; }
-    DrumGrid& grid() { return *grids[track - 2]; }
+    DrumGrid& grid() { return drumUi->activeGrid(); }
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     Engine::Bass& bass() { return device.engine.bass[track]; }
     int selected = 0;

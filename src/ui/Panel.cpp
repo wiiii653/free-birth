@@ -98,6 +98,13 @@ Panel::Panel(Device& d) : device(d),
         [this](int i) { selectStep(i); }, [this] { updateHistory(); });
     addAndMakeVisible(*patternUi);
     patternUi->setBounds(18, 352, 924, 298);
+    drumUi = std::make_unique<DrumPanel>(device.engine, [this] {
+        updateHistory();
+        syncPages();
+        syncStepTools();
+    });
+    addAndMakeVisible(*drumUi);
+    drumUi->setBounds(18, 158, 924, 492);
     TrackControls::Actions trackActions;
     trackActions.activeEditor = [this]() -> PatternEditor& { return editor(); };
     trackActions.onLengthChanged = [this] { refreshEditor(); };
@@ -118,14 +125,6 @@ Panel::Panel(Device& d) : device(d),
 }
 
 void Panel::setupTracks() {
-    for (int i = 0; i < 2; ++i) {
-        grids[i] = std::make_unique<DrumGrid>(device.engine.kits[i]);
-        auto& g = *grids[i];
-        addChildComponent(g);
-        g.setLookAndFeel(&style);
-        g.setBounds(20, 205, 920, 438);
-        g.changed = [this] { updateHistory(); syncPages(); syncStepTools(); };
-    }
     selectTrack(0);
 }
 
@@ -160,8 +159,7 @@ void Panel::selectTrack(int i, bool stay) {
     group = -1;
     header->setTrack(track);
     mixerUi->setTrack(track);
-    for (int j = 0; j < 2; ++j)
-        grids[j]->setVisible(track == j + 2);
+    drumUi->setTrack(track);
     voiceUi->setTrack(track, isKit());
     patternUi->setTrack(track, isKit());
     syncPoly();
@@ -413,18 +411,11 @@ void Panel::timerCallback() {
         header->setStatus(status);
         footerUi->setStatus(status, ready);
     }
-    if (isKit()) {
-        const auto& t = device.engine.tracks[track];
-        grid().setPosition(device.engine.playing() && t.sounding.load() == t.selected() ? t.position.load() : -1, t.steps());
-    }
+    drumUi->poll();
     patternUi->poll();
 }
 
 void Panel::paint(Graphics& g) {
     g.fillAll(base);
-    if (isKit()) {
-        box(g, {20, 160, 920, 488.f}, surface, rim);
-        label(g, track == 2 ? "DRUM / 08" : "DRUM / 09", 40, 169, 120, 32, 18, mint);
-    }
 }
 }

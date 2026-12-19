@@ -298,7 +298,7 @@ void Panel::install(Project state, File file) {
     message = recovered ? "Recovered" : "";
     syncProjectPanel();
     for (auto& ed : editors) ed.reset();
-    for (auto& g : grids) g->reset();
+    drumUi->reset();
     transport->sync(saved);
     mixerUi->sync(saved);
     header->syncMutes(saved);
