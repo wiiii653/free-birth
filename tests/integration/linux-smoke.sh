@@ -128,15 +128,22 @@ stop_rec() {
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" >"$tmp/app.log" 2>&1 &
 pid=$!
-# JUCE can replace its initial X11 window during startup, on a busy machine more than a
-# second later. Some Xvfb starts also leave it at a tiny size. Coordinate-driven tests need
-# the 1260 x 726 workspace, so wait until the same window keeps that size for 1.5 seconds.
-wait_for_window FreeBirth >/dev/null
-local attempt settled=0 found
+# JUCE always replaces its initial X11 window once during startup, normally after about
+# 0.1 seconds but seconds later on a busy machine. Poll quickly to catch the first window,
+# then wait until its replacement keeps the 1260 x 726 workspace for 1.5 seconds. If only
+# one window was ever seen, the first may have been missed: require six seconds instead.
+local attempt settled=0 needed=40 first= found
+for attempt in {1..400}; do
+    first=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || first=
+    if [[ -n "$first" ]]; then break; fi
+    sleep .03
+done
+if [[ -z "$first" ]]; then echo "Missing test window: FreeBirth" >&2; return 1; fi
 win=
-for attempt in {1..100}; do
+for attempt in {1..200}; do
     sleep .15
     found=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || found=
+    if [[ -n "$found" && "$found" != "$first" ]]; then needed=10; fi
     if [[ -z "$found" ]]; then
         settled=0
     elif ! xdotool getwindowgeometry "$found" 2>/dev/null | grep -q 'Geometry: 1260x726'; then
@@ -148,9 +155,9 @@ for attempt in {1..100}; do
         settled=$((settled + 1))
     fi
     win=$found
-    if (( settled >= 10 )); then break; fi
+    if (( settled >= needed )); then break; fi
 done
-if (( settled < 10 )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
+if (( settled < needed )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
 xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys
