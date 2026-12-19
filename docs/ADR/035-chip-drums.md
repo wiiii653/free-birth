@@ -16,10 +16,12 @@ The generator uses the chip source directly instead of a second implementation:
 - **Square waves** come from `chip::Oscillator` with its band-limited polyBLEP
   edges. Kick, snare tone, toms and rim change pitch in steps every 10 ms.
   Claves is a high square blip and cowbell mixes two squares (540 and 800 Hz).
-- **Shift-register noise** uses the same oscillator's 4-bit (`x^4+x^3+1`),
-  5-bit (`x^5+x^3+1`) and 17-bit (`x^17+x^3+1`) registers: snare uses the
-  5-bit register, clap uses the 4-bit register for its repeated bursts, and
-  hats, cymbal and maracas use the 17-bit register.
+- **Shift-register noise** uses the same oscillator's 17-bit register
+  (`x^17+x^3+1`) for clap, hats, cymbal, maracas and most of the snare. The
+  snare adds a little of the 5-bit loop (`x^5+x^3+1`) as grit. The short loops
+  are not used alone: they repeat so fast that they sound as a tone. A first
+  clap made from the 15-step loop was mostly an 8.7 kHz whistle. A test now
+  compares each noise row with itself to catch this.
 - **Volume** is snapped with `chip::snapVolume` to zero or one of the 15
   magnitudes 3 dB apart, updated on 2 ms frames (shorter than the 20 ms
   limit). The last frame of every row is exact zero and the first sample is
@@ -30,7 +32,7 @@ Each row has its own duration, pitch range and decay: kick 600 ms, snare 340 ms
 closed hat 100 ms, open hat 500 ms, low/mid/high toms 540/460/400 ms, rim 80 ms,
 cowbell 360 ms, cymbal 1200 ms, claves 110 ms and maracas 60 ms. Peaks are
 0.82–0.90 and whole-sample RMS is 0.126–0.248, between the matching Ember and
-Prism rows; the largest absolute mean is 0.0112, within the 0.02 bound.
+Prism rows; the largest absolute mean is 0.0041, within the 0.006 bound.
 
 Baking at startup reuses the existing factory-sample path: Pixel is an ordinary
 `drums::Samples` value, so preview, pad assignment, project collection into
@@ -49,7 +51,8 @@ Six presets follow them: **Square lead**, **Thin pulse**, **Chord ladder**,
 all eight chip settings together in one call, so the shared Sound/Song undo
 history records both changes as one step. A preset never changes Mono/Poly or
 any track's Crunch settings. Measured over a fixed full-gate pattern, the old
-eight span 0.049–0.086 RMS and the new six 0.051–0.084 at the same master gain.
+eight span 0.049–0.086 RMS and the new six 0.051–0.081 at the same master gain,
+without any constant offset.
 
 ## Schema and alternatives
 

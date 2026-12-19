@@ -2,7 +2,7 @@
 
 Accepted for 1.2 (Phase E2). Each synth (Acid A and Acid B) can switch from
 its saw/pulse oscillators to an original **Chip** source: divider-snapped
-squares and pulses, shift-register grit and noise, unipolar buzzing ramps and
+squares and pulses, shift-register grit and noise, buzzing ramps and
 stepped or fading volume, with fast per-voice arpeggios. It is written from the
 published behaviour below, with no emulator, tracker-player or plugin source.
 
@@ -60,9 +60,9 @@ reach the all-zero state; their ±1 output has a bounded DC of at most `1/L`
 Buzz ramps have 32 levels: `10^(−1.5k/20)` for `k = 0…30` (0 dB down to
 −45 dB in 1.5 dB steps) and zero for `k = 31`. Saw falls through those levels
 each ramp period; triangle falls in one ramp period and rises in the next.
-The ramps are deliberately unipolar, not DC-blocked: the mean level is about
-0.17, bounded below 0.18; the filter and output DC blocking can remove it when
-wanted. The lowest level is exact zero, as documented.
+The ramps sound around the mean of their 32 levels (0.196), like the pulses, so
+they carry no DC. The first version was unipolar; its constant offset was
+larger than the audible part of a buzz bass and took headroom from the mix.
 
 ## Band-limited edges and bounded work
 
@@ -184,8 +184,8 @@ tooltips when the selected synth has Chip on with Filter off.
 - **Crossfade on/off immediately**: adds per-voice dual paths and smoothing
   state; waiting for the next fresh note is deterministic and keeps old
   renders exact.
-- **DC-block all ramps/registers**: changes the documented 32 levels and
-  register polarity; bounded DC is stated and the existing filter can remove
-  it when desired.
+- **DC-block the output with a filter**: adds state and bends the held levels.
+  Subtracting the known mean keeps the 32 levels and their 1.5 dB spacing; the
+  registers' bounded DC is stated.
 - **Per-synth project field outside schema 9**: would make existing projects
   change schema; the optional schema 9 field keeps all older saves identical.
