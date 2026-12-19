@@ -14,6 +14,19 @@ The round kit has 13 parts, the punch kit 11. Both trigger a single finite voice
 
 Sine sweeps generate kick and tom bodies. Snare combines a tuned body and first-differenced noise. A short cluster of noise bursts makes the clap. Rim, bell, cymbal and hats use inharmonic partials. The punch kit adds a saturated kick with a faster sweep. Its hats, ride and crash use two-second mono 48 kHz buffers synthesized on construction from noise and detuned, modulated partials. Trim skips 0–90% from the chosen playback direction. Linear interpolation and a final 1 ms fade prevent abrupt truncation. No third-party recordings or external samples are used.
 
+
+## Track Crunch
+
+Each of the four tracks has an independent mono Crunch insert on its source before track gain, pan, mute/solo, sends and the master rack. Stems contain Crunch. Seven integer controls per track default to 8-bit levels, 25033 Hz rate, 0 dB push, 0 dB low and high tone, filter on and 0% mix. Controls are lock-free atomics clamped on write.
+
+Signal order is push gain (`10^(dB/20)`) → clamp to ±1 → sample at the chosen rate → quantise → hold → 7 kHz one-pole output low-pass (corner clamped to `0.45 × deviceRate`) → low shelf at 240 Hz and high shelf at 2700 Hz (corners clamped likewise) → blend with the untouched source by `mix`. Shelves use `y = x + (gLow − 1) × lpLow(x) + (gHigh − 1) × (x − lpHigh(x))` with `g = 10^(dB/20)`, exactly neutral at 0 dB. Filter on/off blends smoothly; its state clears when fully off.
+
+Rates are full (device rate), 50066, 25033, 15700, 12517 and 6258 Hz. The chosen rate is capped at the device rate; at or above the device rate it behaves as full and quantises every frame. Otherwise a double-precision fractional latch phase puts latches at `t_k = k × deviceRate / effectiveRate`; input at a fractional latch is linearly interpolated between adjacent device frames. Frame `n` covers `(n−1, n]` after the initial latch at frame 0; a latch strictly inside a frame outputs the time-weighted average `r × old + (1 − r) × new` for the fraction `r` before the latch. No anti-alias filter precedes the latch, so low device rates retain their intentional aliasing.
+
+8-bit quantisation is mid-tread `round(x × 127) / 127` (±127 levels plus zero). 4-bit is `round(x × 7) / 7` (±7 plus zero). 16 steps keeps the sign and snaps the magnitude to zero or one of 15 magnitudes `10^(−3k/20)` (`k = 0…14`, top at full scale), with geometric-mean thresholds `10^(−3(k+0.5)/20)` between adjacent magnitudes and a zero threshold of half the bottom magnitude. Silence gives exact zero in every mode.
+
+Push gain, low/high gains, filter blend and mix use the existing 5 ms one-pole (`1 − exp(−200 / rate)`). Changing rate or level steps may step at the next latch. When a track's mix target and smoothed mix are both zero, Crunch returns the source bit for bit and leaves its latch, filter, shelf and smoothing state cleared; raising mix begins cleanly with only the mix fade-in. State resets with the voices on restart and in `prepare()`/`resetTracks()`, while `ringOut()` keeps it running.
+
 ## Stereo effects
 
 All stages process two channels in place with zero added dry-path latency. Processing order is EQ, Drive, distortion, chorus, delay, reverb, linked compression, master tanh, monitor crossfade and master gain. The eight original FX controls support [step automation](SEQUENCER_SPEC.md). Bypass crossfades to dry while processing continues. Effects never change the sample count of an export.
