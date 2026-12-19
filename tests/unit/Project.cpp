@@ -2143,6 +2143,17 @@ TEST_CASE("schema 9 round trips Crunch settings and selects the lowest fitting s
     CHECK(bytes(file) == clean5);
     CHECK(schemaVersion(bytes(file)) == 5);
 
+    // Valid boundary values save, reopen and validate.
+    for (int edge = 0; edge < 2; ++edge) {
+        auto bounds = defaultProject();
+        for (int k = 0; k < fx::Crunch::count; ++k)
+            bounds.tracks[0].crunch.values[size_t(k)] = edge == 0
+                ? fx::Crunch::ranges[size_t(k)].low : fx::Crunch::ranges[size_t(k)].high;
+        bounds.save(file);
+        CHECK(schemaVersion(bytes(file)) == 9);
+        CHECK(Project::load(file) == bounds);
+    }
+
     // A schema 9 file with no Crunch keys loads defaults, and a missing key is
     // equivalent to the default array.
     auto defaults = defaultProject();
@@ -2151,7 +2162,10 @@ TEST_CASE("schema 9 round trips Crunch settings and selects the lowest fitting s
     withCrunch.save(file);
     auto stripped = nlohmann::json::parse(bytes(file));
     stripped["mixer"]["tracks"][3].erase("crunch");
-    std::ofstream(file, std::ios::binary) << stripped.dump();
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << stripped.dump();
+    }
     const auto loadedDefault = Project::load(file);
     CHECK(loadedDefault == defaults);
     CHECK(loadedDefault.tracks[3].crunch == fx::Crunch::Settings{});
@@ -2179,59 +2193,81 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
     const auto base = bytes(file);
     REQUIRE(schemaVersion(base) == 9);
     const auto doc = nlohmann::json::parse(base);
-    auto reject = [&](const nlohmann::json& bad) {
-        std::ofstream(file, std::ios::binary) << bad.dump();
-        CHECK_THROWS(Project::load(file));
+    const char* sizeMessage = "Wrong number of tracks, patterns, rows or steps.";
+    const char* rangeMessage = "Out of range project integer.";
+    const char* invalidMessage = "Invalid project parameter.";
+    auto reject = [&](const nlohmann::json& bad, const char* message) {
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << bad.dump();
+        }
+        try {
+            (void)Project::load(file);
+            FAIL("expected Crunch rejection: " << message);
+        } catch (const std::exception& error) {
+            CHECK(std::string(error.what()) == message);
+        }
     };
     for (const auto& value : {nlohmann::json(-1), nlohmann::json(3), nlohmann::json("0"),
                               nlohmann::json(true), nlohmann::json(nullptr), nlohmann::json(1.5)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][0] = value;
-        reject(bad);
+        const bool high = value.is_number_integer() && value.get<int>() == 3;
+        reject(bad, high ? rangeMessage : invalidMessage);
     }
     for (const auto& value : {nlohmann::json(-13), nlohmann::json(13)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][3] = value;
-        reject(bad);
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
         bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][4] = value;
-        reject(bad);
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
     }
     for (const auto& value : {nlohmann::json(-1), nlohmann::json(25)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][2] = value;
-        reject(bad);
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
     }
     for (const auto& value : {nlohmann::json(-1), nlohmann::json(6)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][1] = value;
-        reject(bad);
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
     }
     for (const auto& value : {nlohmann::json(-1), nlohmann::json(2)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][5] = value;
-        reject(bad);
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
     }
     for (const auto& value : {nlohmann::json(-1), nlohmann::json(101)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][6] = value;
-        reject(bad);
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
     }
     for (size_t size : {size_t(0), size_t(6), size_t(8)}) {
         auto bad = doc;
         auto& array = bad["mixer"]["tracks"][0]["crunch"];
         while (array.size() > size) array.erase(array.size() - 1);
         while (array.size() < size) array.push_back(0);
-        reject(bad);
+        reject(bad, sizeMessage);
     }
     for (const auto& value : {nlohmann::json("crunch"), nlohmann::json(7), nlohmann::json(nullptr)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"] = value;
-        reject(bad);
+        reject(bad, sizeMessage);
     }
     auto missingTrack = doc;
     missingTrack["mixer"]["tracks"][1]["crunch"] = "ignored"; // Still schema 9: rejects it.
-    reject(missingTrack);
+    reject(missingTrack, sizeMessage);
+
+    // A valid boundary array loads where each rejected sibling does not.
+    auto boundary = doc;
+    boundary["mixer"]["tracks"][0]["crunch"] = nlohmann::json::array({2, 5, 24, 12, -12, 1, 100});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << boundary.dump();
+    }
+    const auto loadedBoundary = Project::load(file);
+    CHECK(loadedBoundary.tracks[0].crunch.values == (std::array<int, 7>{2, 5, 24, 12, -12, 1, 100}));
 
     fs::create_directory(folder.dir / "FreeBirth Samples");
     fs::copy(fixturePath("FreeBirth Samples"), folder.dir / "FreeBirth Samples",
@@ -2245,7 +2281,10 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
         for (auto& track : legacy["mixer"]["tracks"]) {
             track["crunch"] = nlohmann::json::array({99, "ignored", true});
         }
-        std::ofstream(file, std::ios::binary) << legacy.dump();
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << legacy.dump();
+        }
         const auto loaded = Project::load(file);
         CHECK(loaded == original);
         CHECK(loaded.tracks[0].crunch == fx::Crunch::Settings{});
@@ -2255,7 +2294,10 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
     const auto schema8Original = Project::load(fixturePath("schema8.fbproj"));
     auto validKey = nlohmann::json::parse(bytes(fixturePath("schema8.fbproj")));
     validKey["mixer"]["tracks"][0]["crunch"] = nlohmann::json::array({2, 5, 24, 12, -12, 0, 100});
-    std::ofstream(file, std::ios::binary) << validKey.dump();
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << validKey.dump();
+    }
     const auto loadedValidKey = Project::load(file);
     CHECK(loadedValidKey == schema8Original);
     CHECK(loadedValidKey.tracks[0].crunch == fx::Crunch::Settings{});
