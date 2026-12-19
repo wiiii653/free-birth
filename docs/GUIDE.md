@@ -59,6 +59,12 @@ Extract the whole demo pack. Open **01 Glass Harbor.fbproj** for a 16-bar arrang
 
 All three Sound effect mixes start at zero. Sound changes are saved with the project. Automation and MIDI control still target the original eight effects controls.
 
+## Use the Chip voice
+
+Each synth (Acid A and Acid B) can switch from its saw/pulse oscillators to **Chip**. Open **Chip** on **C** and use the **Chip voice** rows below Crunch: **On**, **Wave**, **Clock**, **Volume**, **Fade**, **Arp**, **Speed** and **Filter**. Switching On or Off waits for the next fresh note, so a held note keeps its source until it is played again. **Wave** selects square, 25% or 12.5% pulse, short or long gritty shift-register loops, 17-bit noise, or buzz saw and triangle ramps; **Clock** chooses fine or coarse dividers, so high coarse notes can sound deliberately out of tune. **Volume** is smooth or snaps to 15 levels 3 dB apart held for a 20 ms frame. **Fade** (0–100%) lets the Decay envelope pull the volume down while gated. **Arp** chooses octave, minor, major, fourth, seventh or chord, with **Speed** (1–6 frames per note); in Poly, Chord plays the held notes in turn lowest first on one voice, while in Mono it is off. Arpeggio notes are heard only—never recorded, saved to patterns or exported.
+
+**Filter Off** sends the chip waveform straight to the volume stage and skips Drive, the low-pass, Sub, Saw II, Detune and the filter LFO; the step editor shows a line when the selected synth is affected, and Cutoff, Resonance, Env mod and Drive tooltips say they have no effect. **Filter On** runs the chip waveform through those controls. Level, Tune, Slide, velocity, accent and all five locks keep working where they have meaning; the Decay lock also drives Fade. Chip settings are part of the shared Sound/Song undo history, reset with **New** and when applying a factory voice preset, and save with the project in schema 9 only when used. See [ADR 034](ADR/034-chip-voice.md).
+
 ## Crunch each track
 
 Press **C** or click **Chip** in the free space beside the Track length control to open the four-track Crunch insert view. Click **Chip**, **Back**, or press **Escape** or **C** to return to the steps; opening another view closes Chip and opening Chip closes the others. The selected track does not change, so you can edit any row from either a synth or drum screen.

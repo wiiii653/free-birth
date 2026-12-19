@@ -40,6 +40,19 @@ CI runs the base test on ubuntu-24.04 with PulseAudio, Xvfb, evilwm (with `xfont
 
 The test launches the executable in a private display, checks its audio route before Play, enters 150 BPM, tests the 440 Hz monitor with mute and stop, plays Acid A while editing waveform, note and step flags, clears the pattern, undoes the clear with Ctrl+Z, unmutes all tracks, edits Acid B and both kits, opens and dismisses Audio setup and saves a panned 32-step variation with swing, chance, four hits, both locks, delay automation, automation undo/redo and a low EQ point. It closes the app, relaunches, verifies the new route, opens the project, captures stereo playback and checks the exported 307,200-frame 24-bit WAV. It requires clean exit, two matching channels before panning, expected peak, two 440 Hz spans, silent gaps, a distinct bassline, at least 300 ms of silence on clear and resumed playback after undo. The monitor records at 48 kHz, which may involve system resampling. Mouse positions assume the current 1260 × 726 layout. Verify the step readout and numeric fields visually when changing the layout. A later pass uses only the mouse to choose locks: Env lock on the first synth slider, Acc lock on the second, then Level lock on a drum step, sets them, saves, revisits another step and changes the same sliders, and checks that only the expected lock fields in the file differ. A mouse-only sends pass opens a schema 8 project, switches to **Sends**, drags the Delay send of Acid A and the Reverb send of Drum 09, switches back, changes Acid A gain, saves and verifies that only those three values differ while pan and other sends do not. It then undoes in Song, saves again and checks the sends returned to zero and the file matches the baseline.
 
+## Chip voice
+
+`tests/audio/Chip.cpp` verifies the E2 chip source:
+
+- Divider formulas for every wave, clock, note 24–84 and 44.1/48/96 kHz, snapped wrong high notes, audible square/pulse periods, full 15/31/131071 shift-register periods with no zero state, and the documented 32 buzz levels and bounded DC.
+- Stepped volume levels and frame rounding, trigger-aligned frame boundaries with a pre-roll offset, smooth versus stepped behaviour, exact release silence, and buzzer plateau levels.
+- Exact arpeggio offset sequences and change frames for modes 1–5 and speeds 1–6 at 48 kHz plus boundary checks at 44.1/96 kHz, Mono mode 6 equivalence, Poly chord one-to-four notes, joins, leaves, block-size invariance, Poly→Mono, mute, Stop/Panic, note-off and MIDI export equality.
+- Filter-off skipping and filter-on tone, velocity, accent, tune, fade, Decay lock, slide, ratchets, filter locks, live keys, recording, external clock, offline Tail, preset reset and Session undo/redo.
+- Loudness trim ratio, the square alias-error bound at 44.1 and 48 kHz, extremes at 8 and 768 kHz, and huge artificial oscillator increments.
+- Schema 9 chip defaults, boundaries, reject messages, ignored stray keys in schemas 1–8, undo, New, recovery, equality and the second schema 9 fixture.
+
+The project fuzz mutator alternates the two schema 9 fixtures, and the dictionary and corpus include the chip fields. See [ADR 034](ADR/034-chip-voice.md).
+
 ## Pattern pages and schema 8
 
 - Run CTest cases for 16-slot startup defaults, all 16 slot labels, launch quantization and per-pattern lengths above slot 3, song playback and carry with high slots and rests, take recording above slot 3, and MIDI export in pattern and carried song mode. Check Scene packing round trips every clip value with bars 1/8, durations 0–128 and carry, plus Timeline publication.
