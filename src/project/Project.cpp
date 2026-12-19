@@ -76,6 +76,13 @@ bool usesCrunch(const Project& p) {
     return false;
 }
 
+bool usesChip(const Project& p) {
+    const chip::Settings defaults;
+    for (const auto& settings : p.chips)
+        if (!(settings == defaults)) return true;
+    return false;
+}
+
 bool hasReferences(const Project& p) {
     for (const auto& kit : p.samples)
         for (const auto& s : kit)
@@ -171,6 +178,11 @@ void validateProject(const Project& p) {
         for (int k = 0; k < acid::count; ++k) {
             const auto& range = acid::ranges[k];
             check(p.synths[i][k] >= range.low && p.synths[i][k] <= range.high, "Invalid synth control.");
+        }
+        for (int k = 0; k < chip::count; ++k) {
+            const auto& range = chip::ranges[k];
+            check(p.chips[i].values[k] >= range.low && p.chips[i].values[k] <= range.high,
+                  "Invalid chip control.");
         }
         check(p.kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
         for (const auto& tone : p.kits[i]) {
@@ -294,11 +306,13 @@ void appendSteps(std::string& out, const Pattern::Steps& steps, bool synth, bool
 
 std::string encode(const Project& p) {
     const bool crunchData = usesCrunch(p);
+    const bool chipData = usesChip(p);
+    const bool schema9 = crunchData || chipData;
     const bool sendData = usesSends(p);
     const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p)
-                       || sendData || crunchData;
+                       || sendData || schema9;
     const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
-    const int schema = crunchData ? 9 : pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
+    const int schema = schema9 ? 9 : pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
     out.reserve(128 * 1024);
     out.push_back('{');
@@ -361,7 +375,16 @@ std::string encode(const Project& p) {
         }
         out.push_back(']');
     }
-    out += "]},\"midiCC\":"; appendIntList(out, p.mapping.keys); out.push_back(',');
+    out += "]";
+    if (schema9 && chipData) {
+        out += ",\"chip\":[";
+        for (int i = 0; i < 2; ++i) {
+            if (i) out.push_back(',');
+            appendIntList(out, p.chips[i].values);
+        }
+        out.push_back(']');
+    }
+    out += "},\"midiCC\":"; appendIntList(out, p.mapping.keys); out.push_back(',');
     appendKey(out, "mixer");
     out += "{\"masterDb\":"; appendNumber(out, p.master);
     out += ",\"mute\":"; appendBool(out, p.mute);
@@ -543,6 +566,17 @@ Project decode(Json document) {
                                  number(t[2], 0, 100), number(t[3], 0, 90), t[4].get<bool>()});
         }
     }
+    if (instruments.contains("chip")) {
+        const auto& chipData = instruments.at("chip");
+        arraySize(chipData, 2);
+        for (int synth = 0; synth < 2; ++synth) {
+            arraySize(chipData[synth], chip::count);
+            for (int k = 0; k < chip::count; ++k) {
+                const auto& range = chip::ranges[k];
+                p.chips[synth].values[k] = number(chipData[synth][k], range.low, range.high);
+            }
+        }
+    }
     arraySize(mixer.at("tracks"), 4);
     arraySize(j.at("patterns"), 4);
     for (int i = 0; i < 4; ++i) {
@@ -627,6 +661,7 @@ Project Project::capture(const Engine& e) {
     for (int i = 0; i < 2; ++i) {
         p.samples[i] = e.kits[i].custom();
         p.synths[i] = e.bass[i].synth.read();
+        p.chips[i] = e.bass[i].chip.read();
         check(e.kits[i].size() == laneCounts[i + 2], "Kit layout differs from the project schema.");
         for (int k = 0; k < e.kits[i].size(); ++k)
             p.kits[i].push_back(e.kits[i].lanes[k].tone());
@@ -662,6 +697,12 @@ Project Project::capture(const Engine& e) {
 void Project::apply(Engine& e) const {
     for (int i = 0; i < 2; ++i)
         check(kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
+    for (int i = 0; i < 2; ++i)
+        for (int k = 0; k < chip::count; ++k) {
+            const auto& range = chip::ranges[k];
+            check(chips[i].values[k] >= range.low && chips[i].values[k] <= range.high,
+                  "Invalid chip control.");
+        }
     for (const auto& scene : song.scenes)
         for (int clip : scene.clips)
             check(clip == Scene::rest || (clip >= 0 && clip < Pattern::slots), "Invalid pattern clip.");
@@ -690,6 +731,7 @@ void Project::apply(Engine& e) const {
     e.setGain(master);
     e.mute(mute);
     for (int i = 0; i < 2; ++i) {
+        e.bass[i].chip.apply(chips[i]);
         e.kits[i].assign(samples[i]);
         setPatch(e.bass[i].synth, synths[i]);
         for (int k = 0; k < e.kits[i].size(); ++k)
@@ -917,6 +959,7 @@ void preset(Engine& e, int track, int index) {
     if (track < 0 || track >= 4 || index < 0 || index >= (track < 2 ? 8 : 4)) return;
     if (track < 2) {
         setPatch(e.bass[track].synth, sounds[index]);
+        e.bass[track].chip.apply(chip::Settings{});
     } else {
         auto& kit = e.kits[track - 2];
         constexpr int transpose[] = {0, 2, -3, 5}, decay[] = {100, 60, 150, 85};

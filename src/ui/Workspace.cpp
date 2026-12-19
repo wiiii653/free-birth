@@ -30,6 +30,7 @@ void Panel::setupWorkspace() {
     addButton(save, {1086, 42, 60, 30}, mint);
     addButton(saveAs, {1147, 42, 80, 30}, mint);
     blank = saved;
+    blank.chips = {chip::Settings{}, chip::Settings{}};
     for (auto& t : blank.tracks) {
         t.delaySend = 0;
         t.reverbSend = 0;

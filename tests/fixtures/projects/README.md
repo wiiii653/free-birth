@@ -18,6 +18,7 @@ only `appVersion` with `"0.0.0"`.
 | `schema7-rc1.fbproj` | tag `1.0.0-rc.1` | 7 | The 1.0 release candidate with different values |
 | `schema8.fbproj` | this branch before C1 | 8 | 16 banks with null defaults, patterns on pages 2-4, 23 scenes, long and short lock steps and track sends |
 | `schema9.fbproj` | this branch E1 encoder | 9 | Provisional: Crunch on Acid A and Acid B (Acid B with mix 0), inherited sample assignments and page-4 patterns |
+| `schema9-chip.fbproj` | this branch E2 encoder | 9 | Provisional: varied chip voice settings on Acid A and Acid B plus the E1 Crunch, sample and page-4 content |
 
 To make a fixture, the tag was checked out in a temporary `git worktree`
 outside the repository and built as an engine-only Release library. A small

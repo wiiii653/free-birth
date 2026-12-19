@@ -121,6 +121,17 @@ bool profile(std::ostream& out, int rate, int frames, bool sendsActive) {
         synth.synth.set(fb::acid::sub, 55);
         synth.synth.set(fb::acid::lfoDepth, 92);
     }
+    for (int i = 0; i < 2; ++i) {
+        auto& chipControls = e.bass[i].chip;
+        chipControls.set(fb::chip::on, 1);
+        chipControls.set(fb::chip::wave, i ? 4 : 1);
+        chipControls.set(fb::chip::clock, i);
+        chipControls.set(fb::chip::volume, 1);
+        chipControls.set(fb::chip::fade, 55 + i * 25);
+        chipControls.set(fb::chip::arp, i ? 5 : 1);
+        chipControls.set(fb::chip::speed, 1 + i);
+        chipControls.set(fb::chip::filter, 1);
+    }
     auto samples = fb::drums::factory(0);
     samples[0].normalize = true;
     e.kits[0].assign(samples);

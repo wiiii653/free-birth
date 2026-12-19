@@ -40,6 +40,7 @@ struct Project {
     Song song;
     midi::Mapping mapping;
     std::array<acid::Patch, 2> synths{};
+    std::array<chip::Settings, 2> chips{};
     std::array<std::vector<drums::Tone>, 2> kits;
     std::array<drums::Samples, 2> samples;
     bool missing() const;

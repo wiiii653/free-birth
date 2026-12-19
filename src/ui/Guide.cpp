@@ -10,20 +10,22 @@ class Guide final : public Component, private Timer {
 public:
     explicit Guide(Device& d) : device(d) {
         setTitle("FreeBirth keyboard and audio guide");
-        setSize(670, 490);
+        setSize(670, 516);
         label(title, "Keyboard shortcuts", 24, 16, 390, 34, 23, bright);
         label(version, "FreeBirth " FREEBIRTH_VERSION, 420, 18, 225, 30, 16, mint);
         const char* keys[]{"F6 / Shift + F6", "Tab / Shift + Tab", "Enter", "Arrows / Backspace",
                            "1 through 4", "[  ]    /    G", "A / S       Z / X", "L/T/F/V/R/B/P/C", "Space / M",
-                           "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E", "Ctrl + plus / minus / 0"};
+                           "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E", "Ctrl + plus / minus / 0",
+                           "C  (Chip view)"};
         const char* actions[]{"Jump between sections, forward or back", "Move through individual controls",
                               "Press a button or type a slider value", "Adjust a slider or reset it to default",
                               "Select a track. Up and Down change drum rows", "Select a step or toggle its note or hit",
                               "Accent / synth slide, lower or raise synth note", "Live, Song, FX, Sound, Keys, Sampler, Piano roll, Chip",
                               "Play or stop  /  mute or unmute", "Undo in this view. Add Shift to redo",
                               "Undo song, sound and mix edits from any view", "New, open, save or export a WAV",
-                              "Enlarge, shrink or restore the window"};
-        for (int i = 0; i < 13; ++i) {
+                              "Enlarge, shrink or restore the window",
+                              "Crunch each track plus Acid A/B chip voice. Esc or C returns"};
+        for (int i = 0; i < 14; ++i) {
             String key = keys[i];
 #if JUCE_MAC
             key = key.replace("Ctrl", "Cmd").replace("Alt", "Option");
@@ -32,11 +34,11 @@ public:
             label(shortcuts[i], key, 25, y, 195, 22, 15, mint);
             label(details[i], actions[i], 220, y, 427, 22, 15, bright);
         }
-        label(audio, "AUDIO OUTPUT", 26, 364, 215, 25, 14, amber);
-        label(route, "", 26, 391, 619, 25, 16, bright);
-        label(load, "", 26, 425, 446, 30, 15, dim);
+        label(audio, "AUDIO OUTPUT", 26, 388, 215, 25, 14, amber);
+        label(route, "", 26, 415, 619, 25, 16, bright);
+        label(load, "", 26, 449, 446, 30, 15, dim);
         addAndMakeVisible(copy);
-        copy.setBounds(479, 426, 162, 34);
+        copy.setBounds(479, 450, 162, 34);
         copy.setTooltip("Copy app version, audio device, rate, buffer size, CPU load and xrun count.");
         copy.setColour(TextButton::buttonColourId, Colour{0xff246457});
         copy.onClick = [this] {
@@ -51,7 +53,7 @@ public:
     void paint(Graphics& g) override {
         g.fillAll(base);
         g.setColour(surface);
-        g.fillRoundedRectangle(12, 356, 646, 121, 9);
+        g.fillRoundedRectangle(12, 380, 646, 121, 9);
         g.setColour(rim);
         g.drawHorizontalLine(54, 25, 645);
     }
@@ -84,7 +86,7 @@ private:
     }
     Device& device;
     Label title, version, audio, route, load;
-    std::array<Label, 13> shortcuts, details;
+    std::array<Label, 14> shortcuts, details;
     TextButton copy{"Copy diagnostics"};
     int copied = 0;
 };

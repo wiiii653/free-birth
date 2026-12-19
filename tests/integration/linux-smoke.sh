@@ -128,15 +128,22 @@ stop_rec() {
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" >"$tmp/app.log" 2>&1 &
 pid=$!
-# JUCE can replace its initial X11 window during startup, on a busy machine more than a
-# second later. Some Xvfb starts also leave it at a tiny size. Coordinate-driven tests need
-# the 1260 x 726 workspace, so wait until the same window keeps that size for 1.5 seconds.
-wait_for_window FreeBirth >/dev/null
-local attempt settled=0 found
+# JUCE always replaces its initial X11 window once during startup, normally after about
+# 0.1 seconds but seconds later on a busy machine. Poll quickly to catch the first window,
+# then wait until its replacement keeps the 1260 x 726 workspace for 1.5 seconds. If only
+# one window was ever seen, the first may have been missed: require six seconds instead.
+local attempt settled=0 needed=40 first= found
+for attempt in {1..400}; do
+    first=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || first=
+    if [[ -n "$first" ]]; then break; fi
+    sleep .03
+done
+if [[ -z "$first" ]]; then echo "Missing test window: FreeBirth" >&2; return 1; fi
 win=
-for attempt in {1..100}; do
+for attempt in {1..200}; do
     sleep .15
     found=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || found=
+    if [[ -n "$found" && "$found" != "$first" ]]; then needed=10; fi
     if [[ -z "$found" ]]; then
         settled=0
     elif ! xdotool getwindowgeometry "$found" 2>/dev/null | grep -q 'Geometry: 1260x726'; then
@@ -148,9 +155,9 @@ for attempt in {1..100}; do
         settled=$((settled + 1))
     fi
     win=$found
-    if (( settled >= 10 )); then break; fi
+    if (( settled >= needed )); then break; fi
 done
-if (( settled < 10 )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
+if (( settled < needed )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
 xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys
@@ -487,7 +494,7 @@ for i in 1 2; do
     xdotool windowfocus "$win" key F1
     guide=$(wait_for_window "FreeBirth help")
     sleep 0.5
-    xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
+    xdotool windowfocus "$guide" mousemove --window "$guide" 560 466 click 1
     sleep 0.4
     python3 - <<'PY'
 import os
@@ -1159,6 +1166,16 @@ click 892 357 # Drum 08 Crunch mix text box.
 sleep .3
 xdotool key ctrl+a 4 0 Return
 sleep .35
+click 125 499 # Acid A chip voice on.
+sleep .25
+click 520 499 # Acid A chip fade text box.
+sleep .25
+xdotool key ctrl+a 2 5 Return
+sleep .25
+click 823 499 # Acid A chip filter on.
+sleep .25
+click 125 551 # Acid B chip voice on.
+sleep .3
 xdotool windowfocus "$win" key Escape
 sleep .45
 xdotool windowfocus "$win" key c
@@ -1180,7 +1197,8 @@ tracks = d['mixer']['tracks']
 assert tracks[0].get('crunch') == [0, 2, 0, 0, 0, 1, 65], tracks[0]
 assert tracks[2].get('crunch') == [0, 2, 0, 0, 0, 1, 40], tracks[2]
 assert 'crunch' not in tracks[1] and 'crunch' not in tracks[3]
-print('Chip view opened, mixes changed, Escape/Back/toggle returned and schema 9 Crunch saved')
+assert d['instruments'].get('chip') == [[1, 0, 0, 1, 25, 0, 1, 1], [1, 0, 0, 1, 0, 0, 1, 0]], d['instruments']
+print('Chip view opened, Crunch mixes and chip voices changed, Escape/Back/toggle returned and schema 9 saved')
 PY
 click 994 57 # New resets the project and Crunch settings.
 sleep .5
@@ -1193,7 +1211,8 @@ d = json.loads(Path(sys.argv[1]).read_bytes())
 assert d['schemaVersion'] == 5, d['schemaVersion']
 for track in d['mixer']['tracks']:
     assert 'crunch' not in track, track
-print('New reset Crunch back to defaults and schema 5')
+assert 'chip' not in d['instruments'], d['instruments']
+print('New reset Crunch and chip voices back to defaults and schema 5')
 PY
 "$tmp/close-window" "$win"
 wait_app

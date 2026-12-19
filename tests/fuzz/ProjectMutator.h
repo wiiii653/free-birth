@@ -11,22 +11,24 @@
 
 extern "C" size_t LLVMFuzzerMutate(uint8_t* data, size_t size, size_t maxSize);
 
-inline const fbfuzz::Json& cachedFixture(int schema) {
-    static std::array<fbfuzz::Json, 10> fixtures;
-    static std::array<bool, 10> loaded{};
+inline const fbfuzz::Json& cachedFixture(int schema, unsigned variant) {
+    static std::array<std::array<fbfuzz::Json, 2>, 10> fixtures;
+    static std::array<std::array<bool, 2>, 10> loaded{};
     static constexpr const char* names[]{
         "", "schema1.fbproj", "schema2.fbproj", "schema3.fbproj", "schema4.fbproj",
         "schema5.fbproj", "schema6.fbproj", "schema7.fbproj", "schema8.fbproj",
         "schema9.fbproj"};
-    if (!loaded[size_t(schema)]) {
-        const auto path = std::filesystem::path(FREEBIRTH_FIXTURE_DIR) / names[schema];
+    const int slot = schema == 9 && (variant & 1u) ? 1 : 0;
+    if (!loaded[size_t(schema)][size_t(slot)]) {
+        const char* name = slot ? "schema9-chip.fbproj" : names[schema];
+        const auto path = std::filesystem::path(FREEBIRTH_FIXTURE_DIR) / name;
         std::ifstream input(path, std::ios::binary);
         const std::string bytes{std::istreambuf_iterator<char>(input),
                                 std::istreambuf_iterator<char>()};
-        fixtures[size_t(schema)] = fbfuzz::Json::parse(bytes);
-        loaded[size_t(schema)] = true;
+        fixtures[size_t(schema)][size_t(slot)] = fbfuzz::Json::parse(bytes);
+        loaded[size_t(schema)][size_t(slot)] = true;
     }
-    return fixtures[size_t(schema)];
+    return fixtures[size_t(schema)][size_t(slot)];
 }
 
 inline int schemaFromDocument(const fbfuzz::Json& document) {
@@ -75,7 +77,7 @@ inline size_t fbfuzzProjectJsonMutator(uint8_t* data, size_t size, size_t maxSiz
             if ((rng() % 2) == 0) {
                 const int schema = configuredSchema();
                 if (schema) {
-                    auto fresh = cachedFixture(schema);
+                    auto fresh = cachedFixture(schema, rng());
                     if (const auto written = emit(fresh); written) return written;
                 }
             }
@@ -83,7 +85,7 @@ inline size_t fbfuzzProjectJsonMutator(uint8_t* data, size_t size, size_t maxSiz
         }
         if ((rng() % 2) == 0) {
             const int schema = schemaFromDocument(document);
-            if (schema) document = cachedFixture(schema);
+            if (schema) document = cachedFixture(schema, rng());
         }
         if (const auto written = emit(document); written) return written;
         return LLVMFuzzerMutate(data, size, maxSize);

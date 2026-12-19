@@ -255,7 +255,7 @@ Json migrateV7toV8(Json document) {
 
 // Version 8 adds optional per-track Crunch settings. Schema 9 keeps every
 // other schema 8 rule, so the decoder enforces them after migration; this step
-// removes later crunch keys that schema 8 ignored and advances the version.
+// removes later crunch and chip keys that schema 8 ignored and advances the version.
 Json migrateV8toV9(Json document) {
     if (document.contains("mixer") && document["mixer"].is_object()) {
         auto& mixer = document["mixer"];
@@ -263,6 +263,8 @@ Json migrateV8toV9(Json document) {
             for (auto& track : mixer["tracks"])
                 if (track.is_object()) track.erase("crunch");
     }
+    if (document.contains("instruments") && document["instruments"].is_object())
+        document["instruments"].erase("chip");
     document["schemaVersion"] = 9;
     return document;
 }
