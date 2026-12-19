@@ -149,7 +149,18 @@ if(BUILD_APP)
         URL https://codeload.github.com/juce-framework/JUCE/tar.gz/refs/tags/8.0.6
         URL_HASH SHA256=95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11)
     FetchContent_MakeAvailable(JUCE)
-    juce_add_gui_app(FreeBirth ICON_BIG packaging/FreeBirth.svg PRODUCT_NAME "FreeBirth" BUNDLE_ID "local.freebirth.standalone")
+    juce_add_gui_app(FreeBirth
+        ICON_BIG packaging/FreeBirth.svg
+        ICON_SMALL packaging/icons/FreeBirth-32.png
+        PRODUCT_NAME "FreeBirth" BUNDLE_ID "local.freebirth.standalone")
+    if(APPLE)
+        # The generated ICNS from two images lacks intermediate sizes; ship our
+        # own complete iconset built from the same SVG artwork.
+        get_target_property(_freebirth_icon_dir FreeBirth JUCE_GENERATED_SOURCES_DIRECTORY)
+        if(_freebirth_icon_dir)
+            configure_file(packaging/FreeBirth.icns "${_freebirth_icon_dir}/Icon.icns" COPYONLY)
+        endif()
+    endif()
     set(FREEBIRTH_UI_SOURCES src/ui/HeaderPanel.cpp src/ui/TransportPanel.cpp src/ui/ProjectPanel.cpp src/ui/PatternBankPanel.cpp src/ui/MixerPanel.cpp src/ui/FooterPanel.cpp src/ui/SynthVoicePanel.cpp src/ui/SynthPatternPanel.cpp src/ui/TrackControls.cpp src/ui/DrumPanel.cpp src/ui/ProjectFiles.cpp src/ui/TimingCheck.cpp src/ui/OutputSplit.cpp src/ui/RouteLibrary.cpp src/ui/RollView.cpp src/ui/Sampler.cpp src/ui/Panel.cpp src/ui/LiveView.cpp src/ui/SoundView.cpp src/ui/PlayView.cpp src/ui/Guide.cpp src/ui/Workspace.cpp src/ui/Performance.cpp src/ui/TimelineView.cpp src/ui/DrumGrid.cpp src/ui/ChipView.cpp src/audio/Device.cpp)
     add_library(freebirth_ui STATIC ${FREEBIRTH_UI_SOURCES})
     target_compile_definitions(freebirth_ui PRIVATE
@@ -211,7 +222,7 @@ if(BUILD_TESTING)
     add_test(NAME engine_tests COMMAND engine_tests)
     freebirth_test_environment(engine_tests)
     if(TARGET freebirth_ui)
-        set(FREEBIRTH_UI_TEST_SOURCES tests/ui/main.cpp tests/ui/UiStyle.cpp tests/ui/Components.cpp tests/ui/EditorComponents.cpp tests/ui/ProjectFiles.cpp tests/ui/Assembled.cpp)
+        set(FREEBIRTH_UI_TEST_SOURCES tests/ui/main.cpp tests/ui/UiStyle.cpp tests/ui/Components.cpp tests/ui/EditorComponents.cpp tests/ui/ProjectFiles.cpp tests/ui/Assembled.cpp tests/ui/LayoutTests.cpp tests/ui/TextFit.cpp tests/ui/Responsive.cpp)
         add_executable(ui_tests ${FREEBIRTH_UI_TEST_SOURCES})
         target_link_libraries(ui_tests PRIVATE freebirth_ui)
         target_include_directories(ui_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
