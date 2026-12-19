@@ -4,7 +4,7 @@
 #include <functional>
 
 namespace fb {
-class FooterPanel final : public juce::Component {
+class FooterPanel final : public ui::Group {
 public:
     struct Actions {
         std::function<bool()> isKit;
@@ -25,6 +25,9 @@ public:
     void setSongOpen(bool open);
     void setSongEnabled(bool enabled);
     void focusSong() { ui::focus(showSong); }
+    ui::Button& soundOpener() { return soundButton; }
+    ui::Button& songOpener() { return showSong; }
+    ui::Button& effectsOpener() { return showRack; }
 private:
     void showLockMenu(int selector);
     void selectLock(int selector, int choice);
@@ -32,11 +35,11 @@ private:
     void setToolTextBoxWidth(int width);
     ui::Style style;
     Actions actions;
-    std::array<juce::Slider, 4> tools;
-    std::array<juce::TextButton, 2> lockButtons;
+    std::array<ui::Slider, 4> tools;
+    std::array<ui::Button, 2> lockButtons;
     std::array<int, 2> synthLockChoice{0, 1}, drumLockChoice{0, 1};
-    juce::TextButton soundButton{"Sound"}, showSong{"Song"}, showRack{"FX + Swing"};
-    juce::TextButton help{"Help  F1"}, license{"License"};
+    ui::Button soundButton{"Sound"}, showSong{"Song"}, showRack{"FX + Swing"};
+    ui::Button help{"Help  F1"}, license{"License"};
     juce::String statusText, hintText;
     bool readyState = false;
     bool narrowLayout = false, shortLayout = false;

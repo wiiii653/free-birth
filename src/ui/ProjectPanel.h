@@ -4,7 +4,7 @@
 #include <functional>
 
 namespace fb {
-class ProjectPanel final : public juce::Component {
+class ProjectPanel final : public ui::Group {
 public:
     struct Actions {
         std::function<void()> onNew, onOpen, onSave, onSaveAs, onExport;
@@ -29,9 +29,9 @@ public:
     void focusSave() { ui::focus(save); }
 private:
     ui::Style style;
-    juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
+    ui::Button empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
     juce::ComboBox rate, depth, bars;
-    juce::TextButton tail{"Tail"}, bounce{"Export WAV"};
+    ui::Button tail{"Tail"}, bounce{"Export WAV"};
     juce::String shownFile, shownMessage;
     bool shownDirty = false, shownExporting = false;
     int shownProgress = 0;

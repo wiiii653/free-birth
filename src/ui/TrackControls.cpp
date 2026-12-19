@@ -13,6 +13,7 @@ TrackControls::TrackControls(Engine& e, Actions a) : engine(e), actions(std::mov
     sampleButton.onClick = [this] { if (actions.onSample) actions.onSample(); };
     ui::addButton(style, *this, chipButton, {}, ui::violet);
     chipButton.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
+    chipButton.setToggleable(true);
     chipButton.setTooltip("Per-track Crunch insert: stepped rate, levels, push, filter and tone (C)");
     chipButton.onClick = [this] { if (actions.onChip) actions.onChip(); };
     ui::addSlider(style, *this, length, {}, "Track length", 1, Pattern::capacity, 16, "");
@@ -26,8 +27,8 @@ TrackControls::TrackControls(Engine& e, Actions a) : engine(e), actions(std::mov
     ui::addButton(style, *this, restore, {}, ui::mint);
     undo.setTooltip("Undo the last pattern edit (Ctrl/Cmd + Z).");
     redo.setTooltip("Redo a pattern edit (Ctrl/Cmd + Shift + Z).");
-    undo.onClick = [this] { actions.activeEditor().undo(); if (actions.onEditorChanged) actions.onEditorChanged(); };
-    redo.onClick = [this] { actions.activeEditor().redo(); if (actions.onEditorChanged) actions.onEditorChanged(); };
+    undo.onClick = [this] { if (actions.onHistory) actions.onHistory(false); else actions.activeEditor().undo(); if (actions.onEditorChanged) actions.onEditorChanged(); };
+    redo.onClick = [this] { if (actions.onHistory) actions.onHistory(true); else actions.activeEditor().redo(); if (actions.onEditorChanged) actions.onEditorChanged(); };
     clear.onClick = [this] { actions.activeEditor().clear(); if (actions.onEditorChanged) actions.onEditorChanged(); };
     restore.onClick = [this] { actions.activeEditor().restore(); if (actions.onEditorChanged) actions.onEditorChanged(); };
 }
@@ -58,6 +59,7 @@ void TrackControls::setTrack(int track, bool kit) {
     kitMode = kit;
     resized();
     sampleButton.setVisible(kit);
+    length.setTitle(ui::trackName(track) + " length");
     length.setValue(engine.tracks[size_t(track)].steps(), dontSendNotification);
     clear.setTooltip(kit ? "Clear the selected drum row." : "Clear voice one. Use the piano roll to edit the other voices.");
     restore.setTooltip(kit ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");

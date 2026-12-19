@@ -21,8 +21,12 @@ constexpr int chipBandY(int synth) { return synth == 0 ? 318 : 370; }
 }
 
 ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Chip");
     setOpaque(true);
-    auto button = [&](TextButton& b, Rectangle<int> bounds, Colour c, String text,
+    for (auto& toggle : filter) toggle.setToggleable(true);
+    for (auto& toggle : chipOn) toggle.setToggleable(true);
+    for (auto& toggle : chipFilter) toggle.setToggleable(true);
+    auto button = [&](ui::Button& b, Rectangle<int> bounds, Colour c, String text,
                       String name, String hint) {
         ui::addButton(panel.style(), *this, b, bounds, c);
         addAndMakeVisible(b);
@@ -303,9 +307,11 @@ void Panel::showChip(bool visible) {
         showTimeline(false);
         showEffects(false);
     }
+    if (visible) startView(*chip);
     if (visible) placeChipButton();
-    chip->setVisible(visible);
     coverEditor(visible);
+    if (!visible) endView(*chip, trackControlsUi->chip());
+    chip->setVisible(visible);
     trackControlsUi->setChipActive(visible);
     if (visible) {
         chip->toFront(false);
@@ -318,6 +324,7 @@ void Panel::showChip(bool visible) {
         refreshEditor();
     }
     footerPanel().setHint(visible ? "Crunch shapes each track before its fader. Stems include it. C or Esc returns to steps." : String());
+    viewChanged(*chip, visible, &trackControlsUi->chip());
     repaint();
 }
 }

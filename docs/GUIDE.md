@@ -163,11 +163,16 @@ Dialogs fit the minimum display. On a HiDPI display the window icon and Sampler 
 | Key | Action |
 | --- | --- |
 | F1 | Keyboard reference, device load, reported xruns and Copy diagnostics |
-| F6 / Shift + F6 | Jump forward or back between sections |
+| F6 / Shift + F6 | Header, Transport, editor or open view, Footer, Project, Pattern bank, Mixer |
 | I | Open or close the side panel in a narrow window |
 | Tab / Shift + Tab | Move between controls |
 | Enter / Backspace | Activate or type a value / reset the focused slider |
-| Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
+| Arrow keys | Adjust a focused slider. Left and Right move along a focused synth row or drum grid. Up and Down change drum rows. |
+| Enter / Shift+Enter on a song cell | Activate the cell / cycle a clip or duration backwards |
+| Ctrl/Cmd+Enter on a song clip | Open the clip for editing |
+| Ctrl/Cmd+Shift+M | Open Song and focus the MIDI output port |
+| Alt/Option+Up or Down in Roll | Pan the pitch view without moving notes |
+| Alt/Option+Enter in Roll | Audition the pitch at the cursor |
 | Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the standard window |
 | 1 through 4 | Choose Acid A, Acid B, Drum 08 or Drum 09 |
 | , / . | Previous or next pattern page in the step editor and Live |
@@ -195,7 +200,13 @@ Dialogs fit the minimum display. On a HiDPI display the window icon and Sampler 
 
 Use **Clear** to start with rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
-The white outline marks keyboard focus. Use **F6** to jump to tempo, the editor, Song, Save, the selected pattern and the track fader. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
+The light and dark outline marks keyboard focus. **Tab** visits the controls in each section and **F6** jumps to the next section. Use **Enter** to operate the focused button and **Space** to start or stop playback in the main window. An open menu or text box handles its own keys. In a file chooser, Ctrl/Cmd+L focuses the file name.
+
+Use **Left** and **Right** to move across a focused synth row. Each row has one Tab stop. The drum grid has one Tab stop. Enter toggles the hit, A accents it, and arrows move the cursor. Brackets still move steps. Arrow and bracket moves repeat when held.
+
+In Song, select a scene and use **Left** or **Right** buttons to replace dragging its number. In Sampler, focus **Start** or **End** to enter a trim percentage. Use the waveform arrows to pan. In the piano roll, arrows and Shift+Left/Right replace dragging and resizing notes, and **Gate** sets the final note length. Load a WAV through the **Load WAV** button in Sampler to assign it without dragging.
+
+JUCE 8.0.6 has no screen reader bridge on Linux. The Linux app says nothing to a screen reader. See [Accessibility](ACCESSIBILITY.md) for what the controls expose on Windows and macOS and what still needs testing. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
 
 ![Keyboard shortcuts and audio diagnostics](images/help.png)
 

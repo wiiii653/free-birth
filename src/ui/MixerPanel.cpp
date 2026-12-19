@@ -11,7 +11,8 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
     setOpaque(true);
     ui::addButton(style, *this, mixerButton, {}, ui::violet);
     mixerButton.setName("Mixer view");
-    mixerButton.setClickingTogglesState(false);
+    mixerButton.setToggleable(true);
+    mixerButton.setTitle("Mixer sends view");
     mixerButton.onClick = [this] { sendView = !sendView; applyView(); };
     for (int i = 0; i < 4; ++i) {
         const int y = 390 + i * 79;
@@ -21,8 +22,9 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
         solo[size_t(i)].setButtonText("S");
         channelMute[size_t(i)].setTooltip("Mute " + ui::trackName(i));
         solo[size_t(i)].setTooltip("Solo " + ui::trackName(i) + ". Mute takes priority.");
+        channelMute[size_t(i)].setTitle(ui::trackName(i) + " mixer mute");
+        solo[size_t(i)].setTitle(ui::trackName(i) + " solo");
         for (auto* button : {&channelMute[size_t(i)], &solo[size_t(i)]}) {
-            button->setTitle(button->getTooltip());
             button->setClickingTogglesState(true);
         }
         channelMute[size_t(i)].onClick = [this, i] {
@@ -133,7 +135,6 @@ void MixerPanel::refreshButton() {
     buttonState = state;
     mixerButton.setButtonText(sendView ? "Sends" : "Mixer");
     mixerButton.setToggleState(sendView, dontSendNotification);
-    mixerButton.setTitle(sendView ? "Sends view: show gain and pan" : "Mixer view: show delay and reverb sends");
     mixerButton.setTooltip(state == 2
         ? "Showing Delay and Reverb sends. Click to show gain and pan. WAV and Tail include sends; stems stay dry."
         : state == 1

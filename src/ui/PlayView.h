@@ -1,10 +1,11 @@
 #pragma once
+#include "UiStyle.h"
 #include "sequencer/NoteBank.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace fb {
 class Panel;
-class PlayView final : public juce::Component {
+class PlayView final : public ui::Group {
 public:
     explicit PlayView(Panel&);
     void paint(juce::Graphics&) override;
@@ -44,9 +45,9 @@ private:
     NoteBank bank;
     std::array<Key, 25> keys;
     std::array<bool, 13> typing{};
-    juce::TextButton poly, record, overdub, count, undo, redo, panic, mode, down, up, ports, read, write;
+    ui::Button poly, record, overdub, count, undo, redo, panic, mode, down, up, ports, read, write;
     juce::ComboBox channel, quantize, click;
-    juce::Slider velocity, volume, bar;
+    ui::Slider velocity, volume, bar;
     juce::Label report;
     juce::String status;
     int base = 36, flash = 0, last = 0;

@@ -65,6 +65,12 @@ public:
     void placeChipButton();
     void raiseSidePanel();
     void pollWorkspace();
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override;
+    using AnnouncementListener = std::function<void(const juce::String&)>;
+    void setAnnouncementListener(AnnouncementListener listener) { announcementListener = std::move(listener); }
+    void announce(const juce::String&);
+    void pollUi();
+    void patternHistory(bool redo);
     Engine& engine() { return device.engine; }
     Device& audioDevice() { return device; }
     int trackIndex() const { return track; }
@@ -75,7 +81,7 @@ public:
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     DrumGrid& grid() { return drumUi->activeGrid(); }
     bool hasDialog() const { return dialog != nullptr; }
-    void setDialog(juce::DialogWindow* window) { dialog = window; }
+    void launchDialog(juce::DialogWindow::LaunchOptions&);
     void chooseFile(Action action);
     ui::Style& style() { return look; }
     void showError(const juce::String&);
@@ -102,6 +108,16 @@ private:
     bool keyStateChanged(bool) override;
     std::unique_ptr<PlayView> playingView;
     void coverEditor(bool);
+    void viewChanged(juce::Component&, bool, juce::Component* opener);
+    void startView(juce::Component&);
+    void endView(juce::Component&, juce::Component& fallback);
+    void restoreFocus(juce::Component*);
+    int focusGroup(const juce::Component*) const;
+    std::vector<juce::Component*> focusStops(juce::Component* subtree = nullptr) const;
+    class Traverser;
+    juce::Component::SafePointer<juce::Component> viewOpener;
+    juce::Component::SafePointer<juce::Component> openView;
+    AnnouncementListener announcementListener;
     std::unique_ptr<LiveView> live;
     void setupRecovery();
     void checkpoint(const Project&);
@@ -121,6 +137,7 @@ private:
     SideBackdrop sideBackdrop;
     ui::Layout layout;
     bool sidePanelOpen = false;
+    bool spaceHeld = false;
     bool f6OpenedPanel = false;
     void syncProjectPanel();
     void syncPages();
@@ -156,7 +173,7 @@ private:
     void globalFocusChanged(juce::Component*) override;
     void paintOverChildren(juce::Graphics&) override;
     void jump(bool backwards);
-    int group = -1;
+
     void togglePlayback();
     void editStep(Step);
     void setupPattern();

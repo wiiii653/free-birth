@@ -112,6 +112,7 @@ void Panel::setupRecovery() {
         case RecoveryStore::OpenResult::recovered:
             recovered = true;
             install(std::move(*loaded), {});
+            announce("Recovered project. Use Save as to keep it.");
             return;
     }
 }
@@ -146,8 +147,11 @@ void Panel::pollWorkspace() {
             const auto errorText = exporter->errorMessage();
             const auto error = String::fromUTF8(errorText.c_str());
             message = error.isEmpty() ? "Exported" : "";
-            if (error == "Cancelled") message = error;
-            else if (error.isNotEmpty()) showError(error);
+            if (error == "Cancelled") {
+                message = error;
+                announce("Export cancelled");
+            } else if (error.isNotEmpty()) showError("Export failed. " + error);
+            else announce("WAV export finished");
         } else projectUi->setExporting(true, exporter->progress());
     }
     syncProjectPanel();
@@ -203,7 +207,9 @@ void Panel::requestClose() {
 }
 
 void Panel::showError(const String& error) {
-    AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "FreeBirth", error);
+    announce(error);
+    if (getPeer() != nullptr)
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "FreeBirth", error);
 }
 
 void Panel::chooseFile(Action action) {
@@ -242,6 +248,7 @@ void Panel::chooseFile(Action action) {
         }
         safe->processFile(action, result);
     });
+    ui::focusCurrentFileName();
 }
 
 void Panel::openProject(const File& file) {
@@ -264,6 +271,7 @@ void Panel::processFile(Action action, const File& file) {
             recovered = recoveryStore && pathOf(file) == recoveryStore->path();
             if (!recovered) recovered = !(file.hasFileExtension("fbproj") || file.hasFileExtension("rbnext"));
             install(std::move(project), recovered ? File{} : file);
+            announce("Opened " + file.getFileNameWithoutExtension());
         } else {
             auto destination = file;
             if (action == Action::save) destination = fileOf(projectSavePath(pathOf(file)));
@@ -278,9 +286,11 @@ void Panel::processFile(Action action, const File& file) {
             dirty = false;
             message = "Saved";
             syncProjectPanel();
+            announce("Saved " + destination.getFileNameWithoutExtension());
         }
     } catch (const std::exception& e) {
-        showError(String::fromUTF8(e.what()));
+        const auto failure = String::fromUTF8(e.what());
+        showError(action == Action::wave || action == Action::stems ? "Export failed. " + failure : failure);
     }
 }
 

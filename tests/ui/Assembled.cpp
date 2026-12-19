@@ -152,8 +152,9 @@ TEST_CASE("Assembled new, edit, save and reopen keeps visible values") {
     CHECK(cutoff2->getValue() == 555);
     CHECK(note2->getValue() == 48);
     CHECK(reopened->engine().bass[0].pattern.get(0).enabled == !wasEnabled);
-    const auto title = juce::String("Acid A step 1, ") + (!wasEnabled ? "on" : "rest");
-    CHECK(find<juce::TextButton>(reopened->synthPattern(), title) != nullptr);
+    auto* stepToggle = find<juce::TextButton>(reopened->synthPattern(), "Acid A step 1 on");
+    REQUIRE(stepToggle != nullptr);
+    CHECK(stepToggle->getToggleState() == !wasEnabled);
 }
 
 TEST_CASE("Assembled undo refreshes the visible pattern controls") {

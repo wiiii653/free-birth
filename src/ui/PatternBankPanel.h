@@ -4,7 +4,7 @@
 #include <functional>
 
 namespace fb {
-class PatternBankPanel final : public juce::Component {
+class PatternBankPanel final : public ui::Group {
 public:
     struct Actions {
         std::function<void(int)> onBank;
@@ -30,10 +30,10 @@ private:
     Actions actions;
     int currentTrack = 0, patternPage = 0;
     juce::ComboBox patches;
-    juce::TextButton prev{"<"}, next{">"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"};
+    ui::Button prev{"<"}, next{">"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"};
     juce::Label pageLabel;
-    std::array<juce::TextButton, 4> bankButtons, pages;
-    juce::String currentStatus(bool& inSong) const;
+    std::array<ui::Button, 4> bankButtons, pages;
+    int statusSlot = -2;
     juce::String status;
     bool statusInSong = false;
 };

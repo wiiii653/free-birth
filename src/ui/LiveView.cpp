@@ -14,22 +14,31 @@ void Panel::showLive(bool visible) {
         showEffects(false);
         showChip(false);
     }
+    if (visible) startView(*live);
     coverEditor(visible);
     headerPanel().setLiveActive(visible);
+    if (!visible) endView(*live, header->liveOpener());
     live->setVisible(visible);
     if (visible) { live->toFront(false); raiseSidePanel(); }
     else refreshEditor();
     footerPanel().setHint(visible ? "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor" : String());
+    viewChanged(*live, visible, &header->liveOpener());
     repaint();
 }
 
 LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Live");
     setOpaque(true);
+    for (auto& row : padAppearance) row.fill(-1);
+    mode.setTitle("Song mode");
+    mode.setToggleable(true);
+    record.setToggleable(true);
+    protect.setToggleable(true);
     auto button = [&](TextButton& b, Rectangle<int> rect, Colour c, String text, String hint) {
         ui::addButton(panel.style(), *this, b, rect, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
-        b.setTitle(hint);
+        b.setTitle(text);
         b.setTooltip(hint);
     };
     auto combo = [&](ComboBox& b, Rectangle<int> rect, String title, StringArray items, int initial) {
@@ -43,6 +52,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.engine()) {
         b.setSelectedId(initial, dontSendNotification);
     };
     addAndMakeVisible(report);
+    report.setAccessible(false);
     report.setBounds(280, 13, 332, 34);
     report.setFont(FontOptions(15.f, Font::bold));
     report.setTitle("Live transport and recording status");
@@ -63,12 +73,19 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.engine()) {
         const int y = 68 + 55 * i;
         const auto color = i < 2 ? mint : violet;
         button(names[i], {17, y, 100, 46}, color, tracks[i], String("Edit groove for ") + tracks[i]);
+        names[i].setTitle(String(tracks[i]) + " groove track");
+        names[i].setChoice();
         names[i].onClick = [this, i] { panel.selectTrack(i, true); sync(); };
         for (int j = 0; j < 4; ++j) {
             auto& pad = pads[i][j];
             const auto initial = String(Pattern::label(j));
             button(pad, {126 + j * 153, y, 146, 46}, color, initial,
                    String(tracks[i]) + " launch pattern " + initial);
+            pad.setChoice();
+            pad.readSelection = [this, i, j] {
+                return engine.tracks[i].selected() == panel.patternPageNumber() * Pattern::pageSize + j;
+            };
+            pad.readValue = [&pad] { return pad.getProperties()["paintText"].toString(); };
             pad.onClick = [this, i, j] { launch(i, panel.patternPageNumber() * Pattern::pageSize + j); };
         }
         combo(rates[i], {746, y + 4, 154, 38}, String(tracks[i]) + " step resolution",
@@ -107,16 +124,22 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.engine()) {
         sync();
     };
     button(undo, {822, 366, 79, 37}, mint, "Undo", "Undo one pattern or drum row edit");
-    undo.onClick = [this] { panel.editor().undo(); panel.refreshEditor(); sync(); };
+    undo.onClick = [this] { panel.patternHistory(false); panel.refreshEditor(); sync(); };
     for (int i = 0; i < 16; ++i) {
         button(steps[i], {63 + 50 * i, 425, 47, 42}, mint, "", "Select step");
+        steps[i].setChoice();
+        steps[i].readValue = [this, i] { return steps[i].getButtonText(); };
         steps[i].onClick = [this, i] { move(i - selected() % 16); };
     }
     button(prev, {16, 425, 42, 42}, mint, "<", "Previous 16 steps");
     button(next, {866, 425, 38, 42}, mint, ">", "Next 16 steps");
+    prev.setTitle("Previous Live step page");
+    next.setTitle("Next Live step page");
     prev.onClick = [this] { move(-16); };
     next.onClick = [this] { move(16); };
+    mode.setTitle("Live song mode");
     addAndMakeVisible(otherPages);
+    otherPages.setAccessible(false);
     otherPages.setBounds(18, 468, 884, 19);
     otherPages.setFont(FontOptions(13.f, Font::bold));
     otherPages.setColour(Label::textColourId, dim);
@@ -160,12 +183,11 @@ void LiveView::sync() {
         const auto& hit = row[col];
         auto& b = steps[i];
         b.setButtonText(String(col + 1) + (hit.enabled ? "+" : "") + (hit.protect ? "*" : ""));
-        b.setTitle("Step " + String(col + 1) + (hit.enabled ? " on" : " rest") + (hit.protect ? " protected" : "")
-                   + ", offset " + String(hit.shift) + "%");
-        b.setTooltip(b.getTitle() + ". Plus marks a hit, star protects it from mutation.");
+        b.setTitle(ui::trackName(panel.trackIndex()) + " Live step " + String(col + 1));
+        b.setTooltip("Plus marks a hit, star protects it from mutation.");
         b.setToggleState(pos == col, dontSendNotification);
         b.setColour(TextButton::buttonColourId, hit.enabled ? Colour(0xff31605b) : ink);
-        b.setAlpha(col < engine.tracks[panel.trackIndex()].steps() ? 1.f : 0.45f);
+        b.getProperties().set("outsideLoop", col >= engine.tracks[panel.trackIndex()].steps());
     }
     repaint();
 }
@@ -188,7 +210,11 @@ bool LiveView::shortcut(const KeyPress& key) {
         return true;
     }
     const auto code = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
-    if (code >= '1' && code <= '4') panel.selectTrack(code - '1', true);
+    if (code >= '1' && code <= '4') {
+        const int before = panel.trackIndex();
+        panel.selectTrack(code - '1', true);
+        if (before != panel.trackIndex()) panel.announce(ui::trackName(panel.trackIndex()));
+    }
     else if (code >= 'A' && code <= 'D')
         launch(panel.trackIndex(), panel.patternPageNumber() * Pattern::pageSize + int(code - 'A'));
     else if (code == '[' || code == ']') move(code == '[' ? -1 : 1);
@@ -204,6 +230,7 @@ void LiveView::recordTake() {
     if (!panel.audioDevice().ready() || engine.midiIn.external() || engine.timeline.read().enabled) return;
     recording = engine.record();
     if (!recording) status = "Transport changed. Try again.";
+    panel.announce(recording ? "Song recording started" : status);
     poll();
 }
 
@@ -218,6 +245,7 @@ void LiveView::finish() {
         panel.timelinePanel().refresh();
         status = engine.take.complete() ? "Full   /   Kept " + String(Song::capacity) + " scenes" : "Saved to Song   /   " + String(song.length) + " scenes";
     } else status = "Cancelled before first bar";
+    panel.announce("Song recording stopped. " + status);
     poll();
 }
 
@@ -253,16 +281,21 @@ void LiveView::poll() {
             const int slot = base + j;
             const bool live = playing == slot;
             const bool queued = !song && !live && queuedSlot == slot;
-            const auto patternName = String(Pattern::label(slot));
-            const auto text = patternName + (queued ? "   NEXT" : live ? running ? "   LIVE" : "   READY" : "");
-            if (pad.getButtonText() != text) {
-                pad.setButtonText(text);
-                pad.setTitle(String(tracks[i]) + " pattern " + text);
-                pad.setName(String(tracks[i]) + " pattern " + patternName);
-                pad.setTooltip(String(tracks[i]) + " pattern " + patternName + ". Launch A to D use the visible pattern page.");
+            const int appearance = slot * 4 + (queued ? 1 : live ? running ? 2 : 3 : 0);
+            auto& previous = padAppearance[size_t(i)][size_t(j)];
+            if (previous != appearance) {
+                if (previous < 0 || previous / 4 != slot) {
+                    const auto name = String(tracks[i]) + " launch " + String(Pattern::label(slot));
+                    pad.setTitle(name);
+                    pad.setTooltip("Launch A to D use the visible pattern page.");
+                }
+                previous = appearance;
+                pad.getProperties().set("paintText", String(Pattern::label(slot))
+                    + (queued ? "   NEXT" : live ? running ? "   LIVE" : "   READY" : ""));
+                pad.getProperties().set("launchLit", live);
+                pad.repaint();
                 pad.setColour(TextButton::buttonColourId, queued ? Colour(0xff82531f) : Colour(0xff353942));
             }
-            pad.setToggleState(live, dontSendNotification);
             pad.setEnabled(!song);
         }
         String state;

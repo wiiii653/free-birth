@@ -170,6 +170,101 @@ if routes != [index]:
     sys.exit('Could not verify an isolated audio route')
 PY
 }
+# This pass uses the same isolated audio route and no pointer input.
+keyboard_pass() {
+    mkdir -p "$tmp/Documents"
+    launch
+    keyboard_file() {
+        local dialog
+        dialog=$(wait_for_window "$1")
+        xdotool windowfocus "$dialog"
+        sleep .4
+        xdotool key ctrl+l ctrl+a
+        xdotool type --delay 8 "$2"
+        for attempt in 1 2 3 4; do
+            xdotool key Return
+            sleep .5
+            if ! xdotool search --onlyvisible --name "^$1$" >/dev/null; then
+                return
+            fi
+        done
+        echo "Keyboard could not close $1" >&2
+        return 1
+    }
+    xdotool key ctrl+n
+    sleep .3
+    xdotool key Tab 2 bracketright g a s F6 F6
+    xdotool key --repeat 6 Tab
+    xdotool key Up Up Return
+    sleep .2
+    xdotool key ctrl+a 6 1 0 Return
+    sleep .25
+    xdotool key BackSpace F6 F6 F6 Down
+    sleep .25
+    xdotool key 3 F6 F6 F6 F6 Down bracketright a
+    for view in p v c r b l f; do
+        xdotool key "$view"
+        sleep .15
+        xdotool key Escape
+    done
+    xdotool key t Tab Up Up Up Up Down
+    sleep .2
+    xdotool key shift+Tab Return
+    sleep .2
+    xdotool key Escape ctrl+alt+z ctrl+alt+shift+z
+    # From the drum editor, jump to Mixer, then past Mute and Solo to gain.
+    xdotool key bracketleft bracketright F6 F6 F6 F6 Tab Tab Tab Left Left
+    xdotool key F6
+    xdotool key --repeat 9 Tab
+    xdotool key Return
+    local setup
+    setup=$(wait_for_window 'Audio setup')
+    xdotool windowfocus "$setup" key Tab Escape
+    sleep .4
+    xdotool windowfocus "$win"
+    xdotool key ctrl+shift+m Return
+    sleep .25
+    xdotool key Escape Escape
+    xdotool key ctrl+minus ctrl+minus ctrl+minus ctrl+minus i Escape ctrl+0
+    xdotool key space
+    sleep .35
+    xdotool key space ctrl+s
+    keyboard_file 'Save project' "Keyboard.fbproj"
+    test -s "$tmp/Documents/Keyboard.fbproj"
+    xdotool key ctrl+o
+    keyboard_file 'Open project' "Keyboard.fbproj"
+    xdotool key ctrl+e
+    keyboard_file 'Export WAV' "Keyboard.wav"
+    xdotool key F1
+    local guide
+    guide=$(wait_for_window 'FreeBirth help')
+    xdotool windowfocus "$guide" key Escape
+    for attempt in {1..20}; do
+        [[ -s "$tmp/Documents/Keyboard.wav" ]] && break
+        sleep .25
+    done
+    python3 - "$tmp/Documents" <<'PYKEY'
+import json, sys, wave
+from pathlib import Path
+root = Path(sys.argv[1])
+project = json.loads((root / 'Keyboard.fbproj').read_bytes())
+assert project['patterns'][1]['banks'][0]['lanes'][0][1][3:6] == [True, True, True]
+assert project['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True, True]
+assert project['mixer']['tracks'][0]['gainDb'] == -2
+assert project['song']['length'] == 2
+with wave.open(str(root / 'Keyboard.wav')) as audio:
+    assert audio.getnchannels() == 2 and audio.getnframes() > 0
+print('Keyboard-only project creation, view navigation, save, reopen and WAV export passed')
+PYKEY
+    "$tmp/close-window" "$win"
+    wait_app
+    pid=
+}
+if [[ ${FB_SMOKE_KEYBOARD_ONLY:-0} == 1 ]]; then
+    keyboard_pass
+    exit
+fi
+
 launch
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/audio.raw" &
 rec=$!
@@ -474,7 +569,7 @@ launch
 xdotool windowfocus "$win" key ctrl+minus
 sleep 0.3
 xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1134$' >/dev/null
-xdotool key F6 Return
+xdotool key Tab F6 Return
 sleep 0.2
 xdotool key ctrl+a 1 4 5 F1
 guide=$(wait_for_window "FreeBirth help")
@@ -483,7 +578,7 @@ xdotool windowfocus "$guide" key Escape
 sleep 0.35
 xdotool windowfocus "$win"
 sleep 0.3
-xdotool key 3 F6 F6 Down bracketright a
+xdotool key 3 F6 Down bracketright a
 sleep 0.4
 xdotool key ctrl+0
 sleep 0.5
@@ -518,7 +613,7 @@ choose_file 'Save project' "$tmp/keyboard.fbproj"
 python3 - "$tmp/keyboard.fbproj" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
-assert d['transport']['bpm']==145
+assert d['transport']['bpm']==145, d['transport']['bpm']
 assert d['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True,True]
 print('Keyboard tempo, drum navigation, accent and scaled workspace passed')
 PY
@@ -1315,6 +1410,8 @@ wait_app
 pid=
 
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
+keyboard_pass
+
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null
     [[ $(aconnect -o | grep -c '^client ') == 1 ]]

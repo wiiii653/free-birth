@@ -17,15 +17,17 @@ std::filesystem::path pathOf(const File& f) {
 #endif
 }
 
-class RouteLibrary final : public Component {
+class RouteLibrary final : public ui::Group {
 public:
     using Apply = std::function<bool(const midi::RoutePreset&)>;
     RouteLibrary(midi::RoutePreset live, Apply callback)
         : current(std::move(live)), apply(std::move(callback)) {
+        setTitle("MIDI routing presets");
         setSize(680,414);
         addAndMakeVisible(choices);
         choices.setBounds(20,54,324,34);
         choices.setName("Saved MIDI routing preset");
+        choices.setTitle(choices.getName());
         choices.setTextWhenNothingSelected("No saved presets");
         choices.setColour(ComboBox::backgroundColourId,ink);
         choices.setColour(ComboBox::outlineColourId,rim);
@@ -44,7 +46,7 @@ public:
             b.setColour(TextButton::buttonColourId,colour);
             b.setColour(TextButton::textColourOffId,ink);
             b.setTooltip(tip);
-            b.setTitle(tip);
+            b.setTitle(b.getButtonText());
         };
         button(recall,356,54,99,mint,"Apply the selected preset and close");
         button(update,462,54,95,amber,"Replace the selected preset with the current routing");
@@ -211,7 +213,8 @@ private:
             for (int track = 0; track < 4; ++track)
                 title += String(", ") + labels[track] + ((row.tracks & (1u << track)) ? " on " : " off ")
                          + String(row.channels[track]);
-            box.setTitle(title + ", offset " + String(row.offsetMs) + " ms");
+            box.setTitle("Import setup " + String(int(idx) + 1) + " " + box.getButtonText());
+            box.setDescription(title + ", offset " + String(row.offsetMs) + " ms");
             box.setToggleState(plan.included.test(idx),dontSendNotification);
         }
         const auto count = plan.included.count();
@@ -276,6 +279,7 @@ private:
                 safe->report(String::fromUTF8(e.what()),amber);
             }
         });
+        ui::focusCurrentFileName();
     }
     void write(const File& target, Transfer type, const midi::Presets* previous) {
         if (reviewing() || !selected()) return;
@@ -400,7 +404,7 @@ void TimelineView::showPresets() {
         options.dialogBackgroundColour = surface;
         options.componentToCentreAround = this;
         options.resizable = false;
-        panel.setDialog(options.launchAsync());
+        panel.launchDialog(options);
     } catch (const std::exception& e) {
         panel.showError(String::fromUTF8(e.what()));
     }

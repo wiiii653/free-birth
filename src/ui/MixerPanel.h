@@ -5,7 +5,7 @@
 
 namespace fb {
 struct Project;
-class MixerPanel final : public juce::Component {
+class MixerPanel final : public ui::Group {
 public:
     MixerPanel(Engine& engine, std::function<void(int, bool)> onMuteChanged);
     void paint(juce::Graphics&) override;
@@ -27,8 +27,8 @@ private:
     int buttonState = -1;
     std::array<float, 4> peaks{};
     std::array<unsigned, 4> litBars{};
-    juce::TextButton mixerButton{"Mixer"};
-    std::array<juce::TextButton, 4> channelMute, solo;
-    std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;
+    ui::Button mixerButton{"Mixer"};
+    std::array<ui::Button, 4> channelMute, solo;
+    std::array<ui::Slider, 4> channelGain, pan, sendDelay, sendReverb;
 };
 }

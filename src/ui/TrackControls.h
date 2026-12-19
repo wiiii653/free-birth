@@ -5,11 +5,12 @@
 #include <functional>
 
 namespace fb {
-class TrackControls final : public juce::Component {
+class TrackControls final : public ui::Group {
 public:
     struct Actions {
         std::function<PatternEditor&()> activeEditor;
         std::function<void()> onLengthChanged, onEditorChanged;
+        std::function<void(bool)> onHistory;
         std::function<void()> onSample, onChip;
     };
     TrackControls(Engine& engine, Actions actions);
@@ -23,15 +24,16 @@ public:
     void setPatternTop(int top);
     void floatChipAbove(juce::Component& parent, int x, int y);
     void dockChip();
-    juce::TextButton& chip() { return chipButton; }
+    ui::Button& chip() { return chipButton; }
+    ui::Button& sampleOpener() { return sampleButton; }
 private:
     ui::Style style;
     Engine& engine;
     Actions actions;
     int currentTrack = 0, patternTop = 192;
     bool kitMode = false;
-    juce::TextButton sampleButton{"Sampler   B"}, chipButton{"Chip"};
-    juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
-    juce::Slider length;
+    ui::Button sampleButton{"Sampler   B"}, chipButton{"Chip"};
+    ui::Button undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
+    ui::Slider length;
 };
 }

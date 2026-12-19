@@ -106,3 +106,8 @@ result, so resizing keeps views, focus, values and playback. The Sampler
 waveform draws at physical resolution on HiDPI desktops and the window icon
 comes from the project's own SVG artwork. See
 [ADR 037](ADR/037-responsive-layout.md).
+
+
+## Keyboard and accessibility
+
+The panel's focus traverser supplies both Tab and the F6 section jumps. It uses the same component bounds that the layout applies. Drawn grids answer cursor value requests through a small shared accessibility handler. Events such as saving and recording are announced on the message thread. Playback meters and lights only draw. See [ADR 038](ADR/038-accessibility.md).

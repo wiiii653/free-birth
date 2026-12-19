@@ -40,7 +40,7 @@ PROGRAM = {
 # their repository layout so relative links and screenshots work offline.
 DOCS = {
     **{name: name for name in ("LICENSE", "NOTICE.md", "README.md", "docs/GUIDE.md", "docs/MIDI.md",
-                               "docs/RELEASE.md", "examples/Stage.fbroutes")},
+                               "docs/RELEASE.md", "docs/ACCESSIBILITY.md", "examples/Stage.fbroutes")},
     **{"docs/images/" + p.name: "docs/images/" + p.name for p in sorted((ROOT / "docs/images").glob("*.png"))},
     "packaging/FreeBirth.svg": "FreeBirth.svg",
     "packaging/FreeBirth.icns": "FreeBirth.icns",

@@ -111,7 +111,7 @@ TEST_CASE("SynthPatternPanel edits selected steps and the right page") {
     pattern.setSelected(0);
     CHECK(find<juce::TextButton>(pattern, "column 1 on")->getAlpha() == 1.f);
     pattern.setSelected(16);
-    CHECK(find<juce::TextButton>(pattern, "column 5 on")->getAlpha() < 1.f);
+    CHECK(bool(find<juce::TextButton>(pattern, "column 5 on")->getProperties()["outsideLoop"]));
     pattern.setTrack(2, true);
     CHECK(pattern.isVisible() == false);
 }

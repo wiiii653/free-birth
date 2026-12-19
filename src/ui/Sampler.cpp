@@ -28,7 +28,9 @@ void Panel::showSampler(bool visible) {
         transportPanel().setMonitor(false);
     } else sampler->leave();
     transportPanel().setMonitorEnabled(!visible);
+    if (visible) startView(*sampler);
     coverEditor(visible);
+    if (!visible) endView(*sampler, trackControlsUi->sampleOpener());
     sampler->setVisible(visible);
     if (visible) {
         sampler->toFront(false);
@@ -37,12 +39,13 @@ void Panel::showSampler(bool visible) {
         ui::focus(*sampler);
     } else refreshEditor();
     footerPanel().setHint(visible ? "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps." : String());
+    viewChanged(*sampler, visible, &trackControlsUi->sampleOpener());
     repaint();
 }
 
 Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Sampler");
     setOpaque(true);
-    setWantsKeyboardFocus(true);
     favoriteFile = File::getSpecialLocation(File::userApplicationDataDirectory)
         .getChildFile("FreeBirth").getChildFile("Favorites.txt");
     if (favoriteFile.getSize() < 1024 * 1024) favoriteFile.readLines(stars);
@@ -54,7 +57,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(hint);
-        b.setTitle(hint);
+        b.setTitle(text);
         b.setTooltip(hint);
     };
     button(library, 14, 53, 78, "Factory", "Browse Ember, Prism and Pixel one-shots");
@@ -74,6 +77,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     search.onEscapeKey = [this] { search.clear(); ui::focus(*this); };
     search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); ui::focus(list); } };
     addAndMakeVisible(list);
+    list.setTitle("Sample browser");
     list.setBounds(15, 126, 230, 252);
     list.setColour(ListBox::backgroundColourId, ink);
     list.setRowHeight(28);
@@ -134,15 +138,19 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     close.onClick = [this] { panel.showSampler(false); };
     for (int i = 0; i < drums::rows; ++i) {
         button(pads[i], 0, 0, 80, "", "Select drum");
+        pads[i].setChoice();
         pads[i].onClick = [this,i] { pad(i); };
     }
     button(minus, 822, 139, 40, "-", "Zoom out");
     button(plus, 864, 139, 40, "+", "Zoom into the selected start marker");
+    minus.setTitle("Waveform zoom out");
+    plus.setTitle("Waveform zoom in");
     minus.onClick = [this] { waveform.magnify(-1); };
     plus.onClick = [this] { waveform.magnify(1); };
     addAndMakeVisible(waveform);
     waveform.setWantsKeyboardFocus(true);
-    waveform.setTitle("Sample waveform. Pan with left and right when zoomed.");
+    waveform.setTitle("Sample waveform");
+    waveform.setDescription("Pan with Left and Right when zoomed. Edit trim with the Start and End controls.");
     waveform.setBounds(origin, 176, width, 121);
     for (int i = 0; i < 8; ++i) {
         auto& control = controls[i];
@@ -169,6 +177,8 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     button(reverse, 471, 434, 97, "Reverse", "Reverse playback inside the trim markers");
     button(normal, 571, 434, 111, "Normalize", "Scale the full source to peak before applying gain");
     button(clear, 690, 434, 215, "Restore built-in", "Restore the built-in voice and its original tone", amber);
+    for (auto* toggle : {&reverse, &normal}) toggle->setToggleable(true);
+    for (auto* choice : {&folder, &library, &favorites}) choice->setChoice();
     loadWav.setColour(TextButton::buttonColourId, Colour{0xff246457});
     listen.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
     loadWav.onClick = [this] { choose(current().missing() ? Job::relink : Job::load); };
@@ -233,7 +243,8 @@ void Sampler::update() {
         b.setButtonText(machine().sound(i).name);
         b.setName(b.getButtonText() + "  " + (s.missing() ? "Missing " : "") + (s.assigned() ? title(s) : "Built-in"));
         b.setTooltip(b.getName());
-        b.setTitle(b.getName());
+        b.setTitle(ui::trackName(kit + 2) + " " + machine().sound(i).name + " sample pad");
+        b.readValue = [this, i] { return pads[i].getName(); };
         b.setColour(TextButton::buttonColourId, s.missing() ? Colour{0xff8f4042} :
                     s.assigned() ? Colour{0xff3f3962} : Colour{0xff343941});
         b.setToggleState(i == row, dontSendNotification);
@@ -299,6 +310,7 @@ void Sampler::history(bool forward) {
     panel.selectTrack(next + 2);
     pad(index);
     report(forward ? "Redid sampler edit" : "Undid sampler edit");
+    panel.announce(forward ? "Redid sampler edit" : "Undid sampler edit");
 }
 
 void Sampler::edit(int i) {
@@ -420,6 +432,7 @@ void Sampler::choose(Job job) {
         }
         safe->run(job, file);
     });
+    ui::focusCurrentFileName();
 }
 
 void Sampler::run(Job job, File file) {
@@ -549,6 +562,14 @@ void Sampler::paint(Graphics& g) {
         g.setColour(i < 4 ? mint : violet);
         ui::drawText(g, labels[i], controls[i].getX() + 4, controls[i].getY() - 20, 140, 21, Justification::centredLeft);
     }
+}
+
+String Sampler::Waveform::cursorValue() const {
+    const auto& sample = view.current();
+    if (!sample.audio) return sample.missing() ? "Sample source missing" : "No sample assigned";
+    return view.controls[0].getTextFromValue(sample.start) + " start, "
+        + view.controls[1].getTextFromValue(sample.end) + " end, "
+        + String(left / 100., 2) + "% left edge, " + String(zoom) + " times zoom";
 }
 
 void Sampler::Waveform::magnify(int direction) {

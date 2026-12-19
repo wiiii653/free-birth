@@ -12,22 +12,30 @@ const char* tracks[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
 }
 
 TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Song");
     setOpaque(true);
     auto button = [&](TextButton& b, int x, int y, int width, Colour c, String help) {
         ui::addButton(panel.style(), *this, b, {x, y, width, 33}, c);
         addAndMakeVisible(b);
         b.setTooltip(help);
-        b.setTitle(help);
+        b.setTitle(b.getButtonText());
     };
     auto combo = [&](ComboBox& b, int x, int y, int width, String name) {
         addAndMakeVisible(b);
         b.setBounds(x, y, width, 32);
         b.setName(name);
+        b.setTitle(name);
         b.setTooltip(name);
         b.setColour(ComboBox::backgroundColourId, ink);
         b.setColour(ComboBox::outlineColourId, rim);
     };
     button(mode, 101, 14, 108, mint, "Switch between the pattern loop and the song at the next bar.");
+    mode.setTitle("Song mode");
+    mode.setToggleable(true);
+    carry.setToggleable(true);
+    clockOut.setToggleable(true);
+    sync.setToggleable(true);
+    learn.setToggleable(true);
     mode.onClick = [this] {
         auto song = engine.timeline.read();
         song.enabled = !song.enabled;
@@ -55,13 +63,26 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.engine(
     for (int i = 0; i < visibleColumns; ++i) {
         for (int r = 0; r < 6; ++r) {
             auto& cell = cells[i][r];
-            if (r == 0) { cell.view = this; cell.column = i; }
+            cell.view = this;
+            cell.column = i;
+            cell.row = r;
+            if (r == 0) cell.setChoice();
             String help = r == 0 ? "Select this scene. Drag its number to move it."
                         : r == 5 ? "Length in bars or recorded sixteenths (s). Shift-click to decrease."
                         : String(tracks[r - 1]) + " pattern on the visible pattern page or rest. Shift-click to go back. Ctrl/Cmd-click to edit its pattern and show its pattern page.";
             button(cell, xOf(i), 65 + r * 39, 45, r == 0 ? amber : r < 3 ? mint : violet,
                    "Scene " + String(i + 1) + ". " + help);
             cell.help = help;
+            cell.readValue = [this, i, r] {
+                const auto song = engine.timeline.read();
+                const int index = rangeStart + i;
+                const auto& scene = song.scenes[index];
+                if (r == 0) return String(index == selected ? "Selected, " : "")
+                    + (scene.carry ? "carry" : "restart") + (index == position ? ", playing" : "");
+                if (r == 5) return String(scene.steps()) + " sixteenths";
+                const int clip = scene.clips[r - 1];
+                return clip == Scene::rest ? String("Rest") : "Pattern " + String(Pattern::label(clip));
+            };
             cell.onClick = [this, i, r] { edit(rangeStart + i, r); };
         }
     }
@@ -145,11 +166,18 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.engine(
     button(presets,735,384,165,violet,"Save or recall MIDI channels, track switches and offset while stopped");
     presets.onClick = [this] { showPresets(); };
     combo(outPorts,101,423,241,"MIDI output port for sequenced notes. Stop before changing routes.");
+    outPorts.setComponentID("MidiOutputPort");
+    outPorts.setTitle("MIDI output port");
     outPorts.addItem("Output off",1);
     outPorts.onChange = [this] { connectOutput(); };
     button(outScan,347,422,67,mint,"Disconnect both outputs immediately, even while playing, and scan again");
     outScan.setName("Scan for MIDI outputs");
+    outScan.setTitle(outScan.getName());
     refreshPorts.setName("Scan for MIDI inputs");
+    refreshPorts.setTitle(refreshPorts.getName());
+    learn.setTitle("Learn MIDI mapping");
+    unbind.setTitle("Clear MIDI mapping");
+    defaults.setTitle("Reset MIDI routing");
     outScan.onClick = [this] { scanOutputs(); };
     const char* names[]{"Acid A","Acid B","D08","D09"};
     for (int i = 0; i < 4; ++i) {
@@ -158,6 +186,8 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.engine(
         const auto title = String("Send ") + tracks[i] + " on the channel below";
         button(b,422+i*77,422,74,i < 2 ? mint : violet,title);
         b.setName(title);
+        b.setTitle(String(tracks[i]) + " MIDI output");
+        b.setToggleable(true);
         b.onClick = [this,i] {
             if (engine.playing() || engine.midiIn.external()) return;
             selection ^= 1u << i;
@@ -207,8 +237,22 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.engine(
 
 TimelineView::~TimelineView() { input.reset(); }
 
+bool TimelineView::Cell::keyPressed(const KeyPress& key) {
+    if (!isEnabled() || !view || !key.isKeyCode(KeyPress::returnKey)) return ui::Button::keyPressed(key);
+    const auto mods = key.getModifiers();
+    if (row > 0 && row < 5 && mods.isCommandDown()) {
+        view->openClip(view->rangeStart + column, row);
+        return true;
+    }
+    if (row > 0 && mods.isShiftDown()) {
+        view->edit(view->rangeStart + column, row, true);
+        return true;
+    }
+    return ui::Button::keyPressed(key);
+}
+
 void TimelineView::Cell::mouseUp(const MouseEvent& event) {
-    if (view && event.mouseWasDraggedSinceMouseDown()) {
+    if (view && row == 0 && event.mouseWasDraggedSinceMouseDown()) {
         const auto point = event.getEventRelativeTo(view).getPosition();
         Arrangement a{view->engine.timeline.read(), view->rangeStart + column};
         for (int slot = 0; slot < visibleColumns; ++slot) {
@@ -278,7 +322,7 @@ void TimelineView::updateRangeControl() {
     sceneRange.setName("Scene range");
     const String detail = "Scene range: " + visible + (playing.isEmpty() ? String() : ", " + playing)
                         + ". Page Up and Page Down change the visible range.";
-    sceneRange.setTitle(detail);
+    sceneRange.setTitle("Scene range");
     sceneRange.setTooltip(detail);
     sceneRange.repaint();
 }
@@ -295,7 +339,7 @@ void TimelineView::openClip(int column, int row) {
     if (track < 2) panel.showRoll(true);
 }
 
-void TimelineView::edit(int column, int row) {
+void TimelineView::edit(int column, int row, bool reverse) {
     auto song = engine.timeline.read();
     if (column >= song.length) return;
     pick(column);
@@ -305,7 +349,7 @@ void TimelineView::edit(int column, int row) {
         return;
     }
     auto& scene = song.scenes[column];
-    const int delta = ModifierKeys::getCurrentModifiers().isShiftDown() ? -1 : 1;
+    const int delta = (reverse || ModifierKeys::getCurrentModifiers().isShiftDown()) ? -1 : 1;
     if (row == 5) {
         if (scene.duration) {
             scene.duration = (scene.duration - 1 + delta + 128) % 128 + 1;
@@ -373,25 +417,24 @@ void TimelineView::refresh() {
         : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
     panel.projectPanel().updateSongBars(song.enabled, text, patternBars);
     panel.footerPanel().setSongEnabled(song.enabled);
-    const int playingNow = engine.playing() ? engine.timeline.position.load() : -1;
     for (int slot = 0; slot < visibleColumns; ++slot) {
         const int sceneIndex = rangeStart + slot;
         auto& col = cells[slot];
         col[0].setButtonText(String(sceneIndex + 1).paddedLeft('0', 2));
         const auto& scene = song.scenes[sceneIndex];
-        col[0].setColour(TextButton::buttonColourId, sceneIndex == selected ? Colour{0xff366456} : Colour{0xff343941});
-        col[0].setTitle("Scene " + String(sceneIndex + 1) + (sceneIndex == selected ? ", selected" : "") +
-                         (sceneIndex && scene.carry ? ", carry" : ", restart"));
-        col[0].setToggleState(sceneIndex == playingNow, dontSendNotification);
+        col[0].setColour(TextButton::buttonColourId, Colour{0xff343941});
+        col[0].setColour(TextButton::buttonOnColourId, Colour{0xff366456});
+        col[0].setTitle("Scene " + String(sceneIndex + 1));
+        col[0].setToggleState(sceneIndex == selected, dontSendNotification);
+        col[0].getProperties().set("scenePlaying", sceneIndex == position);
         col[5].setButtonText(scene.duration ? String(scene.duration) + "s" : String(scene.bars));
-        col[5].setTitle("Scene " + String(sceneIndex + 1) + " length " + String(scene.steps()) + " sixteenths");
+        col[5].setTitle("Scene " + String(sceneIndex + 1) + " length");
         for (int t = 0; t < 4; ++t) {
             const int clip = song.scenes[sceneIndex].clips[t];
             auto& b = col[t + 1];
             const auto patternName = clip == Scene::rest ? String("-") : String(Pattern::label(clip));
             b.setButtonText(patternName);
-            b.setTitle("Scene " + String(sceneIndex + 1) + ", " + tracks[t] + ", "
-                       + (clip == Scene::rest ? String("rest") : "pattern " + patternName));
+            b.setTitle("Scene " + String(sceneIndex + 1) + " " + tracks[t] + " pattern");
             b.setToggleState(clip != Scene::rest && sceneIndex < song.length, dontSendNotification);
             const auto c = t < 2 ? mint : violet;
             const float shade = clip == Scene::rest ? 0.f
@@ -416,7 +459,17 @@ void TimelineView::applyControls() {
 }
 
 void TimelineView::history(bool forward) {
+    changes.record(engine);
+    if (forward ? !changes.canRedo() : !changes.canUndo()) return;
+    const auto before = Session::read(engine);
     changes.move(engine, forward);
+    const auto after = Session::read(engine);
+    const char* edit = "mixer or effect edit";
+    if (before.song != after.song) edit = "song edit";
+    else if (before.mapping != after.mapping) edit = "MIDI mapping";
+    else if (before.synths != after.synths || before.chips != after.chips || before.sound != after.sound)
+        edit = "sound edit";
+    panel.announce(String(forward ? "Redid " : "Undid ") + edit);
     idle = 0;
     applyControls();
     panel.syncVoice();
@@ -594,8 +647,10 @@ void TimelineView::poll() {
         checkPort = 0;
         const auto id = input->getIdentifier();
         const auto available = MidiInput::getAvailableDevices();
-        if (std::none_of(available.begin(), available.end(), [&](const auto& port) { return port.identifier == id; }))
+        if (std::none_of(available.begin(), available.end(), [&](const auto& port) { return port.identifier == id; })) {
             scan();
+            panel.announce("MIDI input disconnected");
+        }
     }
     if (input) {
         auto& in = engine.midiIn;
@@ -635,7 +690,10 @@ void TimelineView::poll() {
     if (now != position) {
         position = now;
         for (int slot = 0; slot < visibleColumns; ++slot)
-            cells[slot][0].setToggleState(rangeStart + slot == position, dontSendNotification);
+            if (auto& cell = cells[slot][0]; bool(cell.getProperties()["scenePlaying"]) != (rangeStart + slot == position)) {
+                cell.getProperties().set("scenePlaying", rangeStart + slot == position);
+                cell.repaint();
+            }
         updateRangeControl();
     }
     bar = engine.timeline.bar.load();

@@ -22,8 +22,10 @@ void Panel::showPlaying(bool visible) {
         device.engine.player.select(-1);
     }
     transportPanel().setMonitorEnabled(!visible);
+    if (visible) startView(*playingView);
     coverEditor(visible);
     transportPanel().setKeysActive(visible);
+    if (!visible) endView(*playingView, transport->keysOpener());
     playingView->setVisible(visible);
     if (visible) {
         playingView->toFront(false);
@@ -32,18 +34,19 @@ void Panel::showPlaying(bool visible) {
         ui::focus(*playingView);
     } else refreshEditor();
     footerPanel().setHint(visible ? "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps." : String());
+    viewChanged(*playingView, visible, &transport->keysOpener());
     repaint();
 }
 
 PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.engine()), bank(engine) {
+    setTitle("Keys");
     setOpaque(true);
-    setWantsKeyboardFocus(true);
     auto button = [&](TextButton& b, int x, int y, int w, Colour colour, String text, String hint) {
         ui::addButton(panel.style(), *this, b, {x, y, w, 34}, colour);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(hint);
-        b.setTitle(hint);
+        b.setTitle(text);
         b.setTooltip(hint);
     };
     auto combo = [&](ComboBox& b, int x, int width, String hint, StringArray items, int selected) {
@@ -115,12 +118,18 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.engine()), bank
         k.owner = this;
         k.setWantsKeyboardFocus(true);
     }
+    poly.setTitle("Keys polyphony");
+    mode.setTitle("Keys song mode");
+    record.setToggleable(true);
+    poly.setToggleable(true);
+    mode.setToggleable(true);
     addAndMakeVisible(report);
     report.setBounds(152, 144, 570, 34);
     report.setFont(FontOptions(16.f, Font::bold));
     report.setColour(Label::textColourId, bright);
     report.setName("Live notes and recorder status");
     report.setTitle(report.getName());
+    report.setAccessible(false);
     slider(bar, {415, 442, 159, 32}, "First MIDI bar to import", 1, 128, 1);
     button(read, 602, 441, 145, violet, "Import MIDI", "Read notes into this pattern from the selected bar, using the current channel and mode.");
     button(write, 753, 441, 149, mint, "Export MIDI", "Export four tracks for the chosen WAV duration or one complete song.");
@@ -200,7 +209,9 @@ void PlayView::sync() {
         }
         k.setName(k.name + "   " + k.letter);
         k.setButtonText(k.getName());
-        k.setTitle(k.getName());
+        k.setTitle(ui::trackName(panel.trackIndex()) + (kit ? " pad " : " key ")
+                   + (kit ? String(engine.kits[panel.trackIndex() - 2].sound(i).name) : pitch(k.note)));
+        k.setTooltip(k.letter.isEmpty() ? String("Press Enter to audition") : "Play with " + k.letter);
         if (kit) {
             const int columns = i < 7 ? 7 : engine.kits[panel.trackIndex() - 2].size() - 7;
             const int width = 885 / columns;
@@ -254,6 +265,7 @@ void PlayView::recordPass() {
     if (!bank.begin(panel.trackIndex(), overdub.getToggleState(), count.getToggleState()))
         status = "Select Pattern and internal clock";
     else status.clear();
+    panel.announce(status.isEmpty() ? "Pattern recording started" : status);
     poll();
 }
 
@@ -262,6 +274,7 @@ void PlayView::finish() {
     if (engine.player.counting.load()) engine.stop();
     bank.finish();
     status = "Take finished";
+    panel.announce("Pattern recording stopped");
     panel.refreshEditor();
     poll();
 }
@@ -279,6 +292,7 @@ void PlayView::history(bool forward) {
     if (t >= 0) {
         panel.refreshEditor();
         status = String(forward ? "Redid   /   " : "Undid   /   ") + ui::trackName(t);
+        panel.announce(String(forward ? "Redid " : "Undid ") + ui::trackName(t) + " take");
     } else if (t == -2) status = "Bank edited since take. Undo those edits first.";
     poll();
 }
@@ -334,7 +348,10 @@ void PlayView::poll() {
         last = hit;
         status.clear();
     }
-    if (engine.player.overflow.exchange(false)) status = "Too many notes. Input reset.";
+    if (engine.player.overflow.exchange(false)) {
+        status = "Too many notes. Input reset.";
+        panel.announce(status);
+    }
     const int note = last & 127;
     std::array<int,Poly::count> held;
     for (int i = 0; i < Poly::count; ++i) held[i] = engine.player.heldNotes[i].load();
