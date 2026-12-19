@@ -59,12 +59,16 @@ Destruction order is explicit: overlays and their callbacks are reset first
 the recovery lock exits; components own their style before their controls.
 Asynchronous window callbacks capture `Component::SafePointer`.
 
+Keyboard focus follows the component tree, so Tab finishes one panel before it
+enters the next. Before the split it crossed the whole window row by row.
+
 ## Tests
 
 `ui_tests` is a doctest program in `tests/ui`, built when `BUILD_APP` and
 `BUILD_TESTING` are on and registered in CTest as `ui_tests`. The UI sources
 and JUCE modules are compiled once into the static library
-`freebirth_ui`; the application and test executable both link it.
+`freebirth_ui`; the application and test executable both link it and take
+JUCE's compile definitions and headers from it, so class layouts agree.
 
 Tests run with no display, audio or MIDI device. `Device(false)` constructs
 the engine and launch banks without opening default audio devices. `Panel`
