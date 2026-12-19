@@ -351,7 +351,7 @@ TEST_CASE("chip buzz ramps hold the documented 32 levels and stay finite") {
         for (int i = 1; i + 1 < frames; ++i)
             if (output[size_t(i)] == output[size_t(i - 1)]
                 && output[size_t(i)] == output[size_t(i + 1)])
-                plateaus.insert(double(std::abs(output[size_t(i)])) / peak);
+                plateaus.insert(double(output[size_t(i)]) / peak * (1 - chip::buzzMean) + chip::buzzMean);
         // Every plateau belongs to the documented level set.
         int matchedLevels = 0;
         std::vector<bool> seen(expected.size(), false);
@@ -359,7 +359,7 @@ TEST_CASE("chip buzz ramps hold the documented 32 levels and stay finite") {
             bool match = false;
             size_t index = 0;
             for (double level : expected) {
-                if (ratioError(value, level) < 1e-3) {
+                if (std::abs(value - level) < 2e-4) {
                     seen[index] = true;
                     match = true;
                     break;
@@ -370,11 +370,15 @@ TEST_CASE("chip buzz ramps hold the documented 32 levels and stay finite") {
         }
         for (bool marked : seen) matchedLevels += marked ? 1 : 0;
         CHECK(matchedLevels >= 28);
-        // DC is bounded: saw and triangle remain unipolar ramps.
+        // The ramps sound around their mean level, so nothing but a rest of one
+        // period is left as DC.
         double sum = 0;
         for (float x : output) sum += x;
-        CHECK(std::abs(sum / frames) < 0.2);
+        CHECK(std::abs(sum / frames) / peak < 0.01);
     }
+    double mean = 0;
+    for (int k = 0; k < 32; ++k) mean += chip::buzzGain(k) / 32;
+    CHECK(std::abs(mean - chip::buzzMean) < 1e-12);
 }
 
 TEST_CASE("chip arpeggio offsets change on exact frame boundaries for every mode and speed") {
