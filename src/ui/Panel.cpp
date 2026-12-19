@@ -98,11 +98,16 @@ Panel::Panel(Device& d) : device(d),
         [this](int i) { selectStep(i); }, [this] { updateHistory(); });
     addAndMakeVisible(*patternUi);
     patternUi->setBounds(18, 352, 924, 298);
+    TrackControls::Actions trackActions;
+    trackActions.activeEditor = [this]() -> PatternEditor& { return editor(); };
+    trackActions.onLengthChanged = [this] { refreshEditor(); };
+    trackActions.onEditorChanged = [this] { refreshEditor(); };
+    trackActions.onSample = [this] { showSampler(true); };
+    trackActions.onChip = [this] { showChip(!chip->isVisible()); };
+    trackControlsUi = std::make_unique<TrackControls>(device.engine, std::move(trackActions));
+    addAndMakeVisible(*trackControlsUi);
+    trackControlsUi->setBounds(150, 158, 780, 237);
     setupPattern();
-    addButton(sampleButton, {163, 168, 139, 33}, mint);
-    sampleButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    sampleButton.setTooltip("Browse, edit and save one-shot samples (B)");
-    sampleButton.onClick = [this] { showSampler(true); };
     setupTracks();
     setupWorkspace();
     setupStepTools();
@@ -121,11 +126,6 @@ void Panel::setupTracks() {
         g.setBounds(20, 205, 920, 438);
         g.changed = [this] { updateHistory(); syncPages(); syncStepTools(); };
     }
-    addSlider(length, {753, 168, 169, 32}, "Track length", 1, Pattern::capacity, 16, "");
-    length.onValueChange = [this] {
-        device.engine.tracks[track].setLength(roundToInt(length.getValue()));
-        refreshEditor();
-    };
     selectTrack(0);
 }
 
@@ -165,21 +165,7 @@ void Panel::selectTrack(int i, bool stay) {
     voiceUi->setTrack(track, isKit());
     patternUi->setTrack(track, isKit());
     syncPoly();
-    sampleButton.setVisible(isKit());
-    if (isKit()) {
-        undo.setBounds(314, 169, 68, 30);
-        redo.setBounds(385, 169, 68, 30);
-        clear.setBounds(456, 169, 70, 30);
-        restore.setBounds(529, 169, 79, 30);
-    } else {
-        undo.setBounds(314, 363, 74, 30);
-        redo.setBounds(391, 363, 74, 30);
-        clear.setBounds(480, 363, 76, 30);
-        restore.setBounds(559, 363, 84, 30);
-    }
-    length.setValue(device.engine.tracks[track].steps(), dontSendNotification);
-    clear.setTooltip(isKit() ? "Clear the selected drum row." : "Clear voice one. Use the piano roll to edit the other voices.");
-    restore.setTooltip(isKit() ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");
+    trackControlsUi->setTrack(track, isKit());
     if (!isKit()) {
         selected = selections[track];
         syncVoice();
@@ -208,23 +194,10 @@ void Panel::syncVoice() {
 }
 
 void Panel::updateHistory() {
-    undo.setEnabled(editor().canUndo());
-    redo.setEnabled(editor().canRedo());
+    trackControlsUi->updateHistory();
 }
 
 void Panel::setupPattern() {
-    addButton(undo, {314, 363, 74, 30}, mint);
-    addButton(redo, {391, 363, 74, 30}, mint);
-    addButton(clear, {480, 363, 76, 30}, mint);
-    addButton(restore, {559, 363, 84, 30}, mint);
-    undo.setTooltip("Undo the last pattern edit (Ctrl/Cmd + Z).");
-    redo.setTooltip("Redo a pattern edit (Ctrl/Cmd + Shift + Z).");
-    clear.setTooltip("Reset this pattern row to rests. Undo restores your pattern.");
-    restore.setTooltip("Load the starter pattern. Keep current synth settings.");
-    undo.onClick = [this] { editor().undo(); refreshEditor(); };
-    redo.onClick = [this] { editor().redo(); refreshEditor(); };
-    clear.onClick = [this] { editor().clear(); refreshEditor(); };
-    restore.onClick = [this] { editor().restore(); refreshEditor(); };
     selectStep(0);
 }
 
@@ -256,6 +229,7 @@ Panel::~Panel() {
     chooser.reset();
     if (dialog != nullptr)
         delete dialog.getComponent();
+    if (trackControlsUi) trackControlsUi->dockChip();
     for (Component* c : getChildren())
         c->setLookAndFeel(nullptr);
 }
@@ -450,7 +424,6 @@ void Panel::paint(Graphics& g) {
     g.fillAll(base);
     if (isKit()) {
         box(g, {20, 160, 920, 488.f}, surface, rim);
-        label(g, "Length", 683, 169, 70, 32, 15, dim);
         label(g, track == 2 ? "DRUM / 08" : "DRUM / 09", 40, 169, 120, 32, 18, mint);
     }
 }

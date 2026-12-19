@@ -9,6 +9,7 @@
 #include "FooterPanel.h"
 #include "SynthVoicePanel.h"
 #include "SynthPatternPanel.h"
+#include "TrackControls.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -41,6 +42,7 @@ public:
     FooterPanel& footerPanel() { return *footerUi; }
     SynthVoicePanel& synthVoice() { return *voiceUi; }
     SynthPatternPanel& synthPattern() { return *patternUi; }
+    TrackControls& trackControls() { return *trackControlsUi; }
     void syncControlsFromEngine();
 
 private:
@@ -58,7 +60,6 @@ private:
     std::unique_ptr<RollView> roll;
     friend class Sampler;
     void showSampler(bool);
-    juce::TextButton sampleButton{"Sampler   B"};
     std::unique_ptr<Sampler> sampler;
     void showPlaying(bool);
     bool keyStateChanged(bool) override;
@@ -108,6 +109,7 @@ private:
     std::unique_ptr<FooterPanel> footerUi;
     std::unique_ptr<SynthVoicePanel> voiceUi;
     std::unique_ptr<SynthPatternPanel> patternUi;
+    std::unique_ptr<TrackControls> trackControlsUi;
     Bank clipboard;
     Project saved, blank;
     juce::File currentFile;
@@ -139,7 +141,6 @@ private:
     std::array<std::unique_ptr<DrumGrid>, 2> grids;
     std::array<int, 2> selections{};
     int track = 0;
-    juce::Slider length;
     void setupTracks();
     void selectTrack(int, bool stay = false);
     void refreshEditor();
@@ -147,13 +148,11 @@ private:
     DrumGrid& grid() { return *grids[track - 2]; }
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     Engine::Bass& bass() { return device.engine.bass[track]; }
-    juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
     int selected = 0;
     std::unique_ptr<TimelineView> timelineView;
     std::unique_ptr<Performance> performance;
     std::unique_ptr<SoundView> sound;
     std::unique_ptr<ChipView> chip;
-    juce::TextButton chipButton{"Chip"};
     juce::TooltipWindow tips{this, 500};
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     juce::String status;

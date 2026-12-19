@@ -54,7 +54,6 @@ void SynthVoicePanel::resized() {
 void SynthVoicePanel::paint(Graphics& g) {
     ui::box(g, {2, 2, 920, 182}, ui::surface, ui::rim);
     ui::label(g, currentTrack == 0 ? "ACID   /   A" : "ACID   /   B", 22, 11, 106, 32, 18, ui::mint);
-    ui::label(g, "Length", 665, 11, 70, 32, 15, ui::dim);
     if (monitorOn)
         ui::label(g, "440 Hz", 592, 12, 64, 30, 15, ui::amber, Justification::centred);
     for (int i = 0; i < acid::square; ++i)

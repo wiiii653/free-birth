@@ -73,7 +73,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
     zoom.onChange = [this] { focus(cursor,pencil); update(); };
     length.onChange = [this] {
         panel.device.engine.tracks[panel.track].setLength(length.getSelectedId());
-        panel.length.setValue(length.getSelectedId(), dontSendNotification);
+        panel.trackControls().setLengthValue(length.getSelectedId());
         sync();
     };
     button(tune,328,10,68,"Snap","Snap selected pitches to the closest scale tones");

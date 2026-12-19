@@ -87,7 +87,7 @@ void Panel::pasteBank(bool duplicate) {
         return isKit() ? grid().lane(row) : editor();
     };
     if (!fb::pasteBank(device.engine, track, clipboard, duplicate, editorAt)) return;
-    length.setValue(t.steps(), dontSendNotification);
+    trackControlsUi->setLengthValue(t.steps());
     refreshEditor();
 }
 

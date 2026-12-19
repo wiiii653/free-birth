@@ -21,10 +21,6 @@ void Panel::setupStepTools() {
     sound = std::make_unique<SoundView>(*this);
     addChildComponent(*sound);
     sound->setBounds(performance->getBounds());
-    addButton(chipButton, {612, 168, 63, 33}, violet);
-    chipButton.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
-    chipButton.setTooltip("Per-track Crunch insert: stepped rate, levels, push, filter and tone (C)");
-    chipButton.onClick = [this] { showChip(!chip->isVisible()); };
     chip = std::make_unique<ChipView>(*this);
     addChildComponent(*chip);
     chip->setBounds(performance->getBounds());
@@ -47,16 +43,9 @@ void Panel::syncStepTools() {
 void Panel::coverEditor(bool covered) {
     group = -1;
     editor().endDrag();
-    const bool chipOpen = chip && chip->isVisible();
-    for (auto* child : getChildren()) {
-        if (child == roll.get() || child == sampler.get() || child == playingView.get()
-            || child == performance.get() || child == live.get() || child == timelineView.get()
-            || child == sound.get())
-            continue;
-        if (chipOpen && (child == chip.get() || child == &chipButton)) continue;
-        if (child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
-            child->setEnabled(!covered);
-    }
+    voiceUi->setEnabled(!covered);
+    patternUi->setEnabled(!covered);
+    trackControlsUi->setEnabled(!covered);
     footerUi->setToolsVisible(!covered);
     if (!covered) updateHistory();
 }

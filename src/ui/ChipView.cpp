@@ -302,15 +302,19 @@ void Panel::showChip(bool visible) {
         showTimeline(false);
         showEffects(false);
     }
+    if (visible) trackControlsUi->floatChipAbove(*this, 612, 168);
     chip->setVisible(visible);
     coverEditor(visible);
-    chipButton.setToggleState(visible, dontSendNotification);
+    trackControlsUi->setChipActive(visible);
     if (visible) {
         chip->toFront(false);
-        chipButton.toFront(false);
+        trackControlsUi->chip().toFront(false);
         chip->sync();
         chip->focusEditor();
-    } else refreshEditor();
+    } else {
+        trackControlsUi->dockChip();
+        refreshEditor();
+    }
     footerPanel().setHint(visible ? "Crunch shapes each track before its fader. Stems include it. C or Esc returns to steps." : String());
     repaint();
 }
