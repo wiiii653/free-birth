@@ -165,6 +165,7 @@ void Panel::applyLayout(const ui::Layout& next) {
     place(*patternUi, layout.synthPattern);
     place(*drumUi, layout.drumPanel);
     place(*trackControlsUi, layout.trackControls);
+    trackControlsUi->setPatternTop(layout.synthPattern.y - layout.trackControls.y);
     place(sideBackdrop, layout.sidePanel);
     sideBackdrop.setVisible(layout.narrow && sidePanelOpen);
     place(*projectUi, layout.project);
@@ -177,12 +178,19 @@ void Panel::applyLayout(const ui::Layout& next) {
     if (sampler) place(*sampler, layout.sampler);
     if (playingView) place(*playingView, layout.playing);
     if (sound) place(*sound, layout.sound);
-    if (chip) place(*chip, layout.chip);
+    if (chip) {
+        place(*chip, layout.chip);
+        if (chip->isVisible()) placeChipButton();
+    }
     if (live) place(*live, layout.live);
     if (timelineView) place(*timelineView, layout.timeline);
     if (performance) place(*performance, layout.performance);
     if (layout.narrow && sidePanelOpen) raiseSidePanel();
     syncSidePanelHeader();
+}
+
+void Panel::placeChipButton() {
+    trackControlsUi->floatChipAbove(*this, 612, layout.chip.y + 8);
 }
 
 void Panel::toggleSidePanel() {

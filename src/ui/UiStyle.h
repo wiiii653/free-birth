@@ -96,11 +96,12 @@ inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, 
     if (b.getName() == "Side panel") {
         const bool exporting = b.getProperties()["exportProgress"].toString().isNotEmpty();
         const auto progress = b.getProperties()["exportProgress"].toString();
+        const auto textColour = b.getToggleState() ? ink : bright;
         if (exporting) {
-            label(g, text, 0, 2, b.getWidth(), 17, 12.f, bright, juce::Justification::centred);
+            label(g, text, 0, 2, b.getWidth(), 17, 12.f, textColour, juce::Justification::centred);
             label(g, progress, 0, 17, b.getWidth(), 15, 12.f, amber, juce::Justification::centred);
         } else {
-            label(g, text, 0, 0, b.getWidth(), b.getHeight(), 12.f, bright,
+            label(g, text, 0, 0, b.getWidth(), b.getHeight(), 12.f, textColour,
                   juce::Justification::centred);
         }
         if (bool(b.getProperties()["unsavedDot"])) {

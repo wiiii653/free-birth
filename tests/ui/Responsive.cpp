@@ -12,7 +12,9 @@
 #include "ui/LiveView.h"
 #include "ui/TimelineView.h"
 #include "ui/Performance.h"
+#include <algorithm>
 #include <set>
+#include <tuple>
 
 using namespace fb;
 using namespace fb::test;
@@ -359,4 +361,73 @@ TEST_CASE("Short mode moves Help and License to the header and keeps them reacha
     panel.applyLayout(ui::layoutWindow(1260, 726, false));
     CHECK(textButton(panel.footerPanel(), "Help  F1")->isVisible());
     CHECK_FALSE(findVisible<juce::TextButton>(panel, "Help") != nullptr);
+}
+
+TEST_CASE("A view resized while open matches the same view opened at that size") {
+    const std::array<std::pair<int, int>, 4> sizes{{{1260, 726}, {1024, 700}, {1400, 640}, {880, 600}}};
+    auto places = [](Panel& panel) {
+        std::vector<std::pair<juce::String, juce::Rectangle<int>>> result;
+        for (auto* c : descendants(panel))
+            if (isControl(c) && isShownAndEnabled(c, panel))
+                result.push_back({c->getName() + "/" + c->getTitle(), panelRect(*c, panel)});
+        std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
+            return std::make_tuple(a.first, a.second.getX(), a.second.getY())
+                 < std::make_tuple(b.first, b.second.getX(), b.second.getY());
+        });
+        return result;
+    };
+    std::array<Window, 4> windows;
+    for (int track : {0, 2})
+        for (int view = -1; view < 8; ++view) {
+            std::array<decltype(places(*windows[0].panel)), 4> opened;
+            for (size_t i = 0; i < sizes.size(); ++i) {
+                auto& panel = *windows[i].panel;
+                closeAllViews(panel);
+                panel.selectTrack(track);
+                panel.applyLayout(ui::layoutWindow(sizes[i].first, sizes[i].second, false));
+                openKeyView(panel, view);
+                opened[i] = places(panel);
+            }
+            for (size_t from = 0; from < sizes.size(); ++from)
+                for (size_t to = 0; to < sizes.size(); ++to) {
+                    auto& panel = *windows[from].panel;
+                    panel.applyLayout(ui::layoutWindow(sizes[to].first, sizes[to].second, false));
+                    CAPTURE(track);
+                    CAPTURE(view);
+                    CAPTURE(sizes[from].first);
+                    CAPTURE(sizes[to].first);
+                    CHECK(places(panel) == opened[to]);
+                }
+        }
+}
+
+TEST_CASE("The synth pattern tools stay on the pattern heading's row") {
+    Window w;
+    auto& panel = *w.panel;
+    panel.selectTrack(0);
+    for (const auto& size : std::array<std::pair<int, int>, 4>{{{1260, 726}, {1024, 700}, {1400, 640}, {880, 600}}}) {
+        CAPTURE(size.first);
+        CAPTURE(size.second);
+        panel.applyLayout(ui::layoutWindow(size.first, size.second, false));
+        for (const auto* name : {"Undo", "Redo", "Clear", "Starter"}) {
+            auto* tool = textButton(panel.trackControls(), name);
+            REQUIRE(tool != nullptr);
+            CHECK(panelRect(*tool, panel).getY() - panel.synthPattern().getY() == 11);
+        }
+    }
+}
+
+TEST_CASE("The side panel button has dark text on its lit background") {
+    Window w;
+    auto& panel = *w.panel;
+    panel.applyLayout(ui::layoutWindow(880, 600, false));
+    panel.toggleSidePanel();
+    auto* toggle = textButton(panel.headerPanel(), "Side panel");
+    REQUIRE(toggle != nullptr);
+    const auto image = toggle->createComponentSnapshot(toggle->getLocalBounds());
+    int dark = 0;
+    for (int y = 8; y < image.getHeight() - 8; ++y)
+        for (int x = 8; x < image.getWidth() - 8; ++x)
+            if (image.getPixelAt(x, y).getPerceivedBrightness() < 0.3f) ++dark;
+    CHECK(dark > 20);
 }

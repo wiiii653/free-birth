@@ -2,6 +2,7 @@
 
 namespace fb {
 using namespace juce;
+#if JUCE_LINUX || JUCE_BSD
 namespace {
 Image makeAppIcon(int size) {
     Image image(Image::ARGB, size, size, true);
@@ -23,6 +24,7 @@ Image makeAppIcon(int size) {
     return image;
 }
 }
+#endif
 
 class Frame final : public Component {
 public:
@@ -57,11 +59,14 @@ public:
         const int startHeight = jmin(726, fitHeight);
         setBounds(area.withSizeKeepingCentre(startWidth, startHeight));
         setVisible(true);
+#if JUCE_LINUX || JUCE_BSD
+        // Windows and macOS take every size from the icon in the app itself.
         if (auto* peer = getPeer()) {
             auto* shown = displays.getDisplayForRect(getScreenBounds());
             const float desktopScale = shown ? shown->scale : 1.f;
             peer->setIcon(makeAppIcon(roundToInt(64.f * jmax(1.f, desktopScale))));
         }
+#endif
         frame->panel.grabKeyboardFocus();
     }
     void zoom(int direction) {

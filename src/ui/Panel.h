@@ -62,6 +62,7 @@ public:
     bool isSidePanelOpen() const { return sidePanelOpen; }
     bool sidePanelAvailable() const { return layout.narrow; }
     void toggleSidePanel();
+    void placeChipButton();
     void raiseSidePanel();
     void pollWorkspace();
     Engine& engine() { return device.engine; }

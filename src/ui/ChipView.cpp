@@ -302,7 +302,7 @@ void Panel::showChip(bool visible) {
         showTimeline(false);
         showEffects(false);
     }
-    if (visible) trackControlsUi->floatChipAbove(*this, 612, layout.roll.y + 8);
+    if (visible) placeChipButton();
     chip->setVisible(visible);
     coverEditor(visible);
     trackControlsUi->setChipActive(visible);

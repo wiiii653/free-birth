@@ -19,6 +19,8 @@ public:
     void updateHistory();
     void setLengthValue(int value);
     void setChipActive(bool active);
+    // Top of the synth pattern part, measured from the top of this component.
+    void setPatternTop(int top);
     void floatChipAbove(juce::Component& parent, int x, int y);
     void dockChip();
     juce::TextButton& chip() { return chipButton; }
@@ -26,7 +28,7 @@ private:
     ui::Style style;
     Engine& engine;
     Actions actions;
-    int currentTrack = 0;
+    int currentTrack = 0, patternTop = 192;
     bool kitMode = false;
     juce::TextButton sampleButton{"Sampler   B"}, chipButton{"Chip"};
     juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
