@@ -178,7 +178,7 @@ Dialogs fit the minimum display. On a HiDPI display the window icon and Sampler 
 | , / . | Previous or next pattern page in the step editor and Live |
 | B | Sampler, browser and kits from the step editor |
 | V | Sound, voice presets and master dynamics |
-| C | Chip: per-track Crunch insert |
+| C | Chip: per-track Crunch insert. In Live, C launches pattern C instead. |
 | R | Keys, pads, recording and MIDI files. The marked letters play notes in this view. |
 | Page Up / Page Down | Previous or next scene range in Song view |
 | L | Live launch pads, recording and groove tools |

@@ -247,6 +247,14 @@ help=$(wait_for_window 'FreeBirth help')
 sleep .7
 capture_dialog "$help" help
 xdotool windowfocus "$help" key Escape
+for attempt in {1..30}; do
+    xdotool search --onlyvisible --name '^FreeBirth help$' >/dev/null || break
+    sleep .1
+done
+if xdotool search --onlyvisible --name '^FreeBirth help$' >/dev/null; then
+    echo "Help did not close with Escape" >&2
+    exit 1
+fi
 sleep .3
 xdotool windowfocus "$win" key space
 sleep .2

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix **C** in Live, which closed Live and opened Chip instead of launching pattern C.
+
 - Keyboard focus now includes the header in the F6 cycle. Synth rows and the drum grid use arrow navigation. Controls expose contextual names, choice and toggle states, slider values and short status announcements.
 
 - Make the window responsive and keep text readable. Below the standard 1260 × 726 canvas the right column folds into a side panel (**Panels** or **I**), and short windows slim the transport and move Help and License to the header. The minimum window is 880 × 600, text is never below 11 logical pixels or squeezed below 80% width, windows resize freely and Ctrl/Cmd +, -, 0 step through layouts. HiDPI windows draw the Sampler waveform at physical resolution and show the window icon at the desktop scale; PNG and ICNS icon sizes are shipped with the package. See [ADR 037](docs/ADR/037-responsive-layout.md).

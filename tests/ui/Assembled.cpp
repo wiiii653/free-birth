@@ -267,9 +267,9 @@ TEST_CASE("Assembled hint and step tools follow every change of view") {
     const auto steps = picture(*w.panel);
     for (size_t from = 0; from < keys.size(); ++from)
         for (size_t to = 0; to < keys.size(); ++to) {
-            // T, F and B play notes in the keys view. B does nothing in the live view.
+            // T, F and B play notes in the keys view. In the live view B does nothing and C launches.
             const bool note = keys[from] == 'R' && (keys[to] == 'T' || keys[to] == 'F' || keys[to] == 'B');
-            if (from == to || note || (keys[from] == 'L' && keys[to] == 'B')) continue;
+            if (from == to || note || (keys[from] == 'L' && (keys[to] == 'B' || keys[to] == 'C'))) continue;
             CAPTURE(char(keys[from]));
             CAPTURE(char(keys[to]));
             w.panel->selectTrack(0);

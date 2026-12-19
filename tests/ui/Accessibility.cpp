@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "ui/LiveView.h"
 #include "ui/Panel.h"
 #include <set>
 
@@ -280,6 +281,22 @@ TEST_CASE("Accessibility opening a view never leaves the arrow keys on a setting
                 REQUIRE(window->press(KeyPress::escapeKey));
             }
     }
+}
+
+TEST_CASE("Live keeps A to D for launching patterns") {
+    auto window = std::make_unique<TestWindow>();
+    auto& panel = window->panel;
+    auto* view = findType<LiveView>(panel);
+    REQUIRE(view != nullptr);
+    REQUIRE(window->press('L'));
+    for (int track = 0; track < 4; ++track)
+        for (int slot = 3; slot >= 0; --slot) {
+            INFO("Track " << track << " pattern " << slot);
+            window->press('1' + track);
+            REQUIRE(window->press('A' + slot));
+            CHECK(view->isVisible());
+            CHECK(panel.engine().tracks[size_t(track)].selected() == slot);
+        }
 }
 
 TEST_CASE("Accessibility focus follows the selected synth step") {

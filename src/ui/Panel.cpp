@@ -450,7 +450,8 @@ bool Panel::keyPressed(const KeyPress& key) {
         showPlaying(!playingView->isVisible());
     else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
         showSound(!sound->isVisible());
-    else if (letter == 'C' || (key == KeyPress::escapeKey && chip->isVisible()))
+    // In Live, A to D launch patterns.
+    else if ((letter == 'C' && !live->isVisible()) || (key == KeyPress::escapeKey && chip->isVisible()))
         showChip(!chip->isVisible());
     else if (letter == 'L' || (key == KeyPress::escapeKey && live->isVisible()))
         showLive(!live->isVisible());
