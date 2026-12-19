@@ -152,8 +152,9 @@ TEST_CASE("Assembled new, edit, save and reopen keeps visible values") {
     CHECK(cutoff2->getValue() == 555);
     CHECK(note2->getValue() == 48);
     CHECK(reopened->engine().bass[0].pattern.get(0).enabled == !wasEnabled);
-    const auto title = juce::String("Acid A step 1, ") + (!wasEnabled ? "on" : "rest");
-    CHECK(find<juce::TextButton>(reopened->synthPattern(), title) != nullptr);
+    auto* stepToggle = find<juce::TextButton>(reopened->synthPattern(), "Acid A step 1 on");
+    REQUIRE(stepToggle != nullptr);
+    CHECK(stepToggle->getToggleState() == !wasEnabled);
 }
 
 TEST_CASE("Assembled undo refreshes the visible pattern controls") {
@@ -266,9 +267,9 @@ TEST_CASE("Assembled hint and step tools follow every change of view") {
     const auto steps = picture(*w.panel);
     for (size_t from = 0; from < keys.size(); ++from)
         for (size_t to = 0; to < keys.size(); ++to) {
-            // T, F and B play notes in the keys view. B does nothing in the live view.
+            // T, F and B play notes in the keys view. In the live view B does nothing and C launches.
             const bool note = keys[from] == 'R' && (keys[to] == 'T' || keys[to] == 'F' || keys[to] == 'B');
-            if (from == to || note || (keys[from] == 'L' && keys[to] == 'B')) continue;
+            if (from == to || note || (keys[from] == 'L' && (keys[to] == 'B' || keys[to] == 'C'))) continue;
             CAPTURE(char(keys[from]));
             CAPTURE(char(keys[to]));
             w.panel->selectTrack(0);

@@ -35,10 +35,11 @@ struct Run {
     }
 };
 
-class TimingCheck final : public Component, private Timer {
+class TimingCheck final : public ui::Group, private Timer {
 public:
     TimingCheck(Engine& source, String controller, String settings, bool armed, std::function<bool(bool)> ready)
         : engine(source), setup(std::move(settings)), connected(std::move(ready)) {
+        setTitle("MIDI timing check");
         setSize(600,474);
         for (auto info : MidiInput::getAvailableDevices())
             if (info.identifier != controller) devices.add(info);
@@ -47,6 +48,7 @@ public:
             addAndMakeVisible(box);
             box.setBounds(136,91+i*43,442,34);
             box.setName("Clock return for output " + String(i+1));
+            box.setTitle(box.getName());
             box.setTextWhenNothingSelected("Choose a MIDI input");
             box.setColour(ComboBox::backgroundColourId,ink);
             box.setColour(ComboBox::outlineColourId,rim);
@@ -61,7 +63,9 @@ public:
             b.setColour(TextButton::textColourOffId,ink);
         };
         button(play,22,183,mint);
+        play.setTitle("Play and measure MIDI timing");
         button(copy,215,155,violet);
+        copy.setTitle("Copy timing report");
         button(close,452,126,dim);
         addAndMakeVisible(status);
         status.setBounds(17,365,566,40);
@@ -249,6 +253,6 @@ void TimelineView::showTiming() {
     options.dialogBackgroundColour=surface;
     options.componentToCentreAround=this;
     options.resizable=false;
-    panel.setDialog(options.launchAsync());
+    panel.launchDialog(options);
 }
 }

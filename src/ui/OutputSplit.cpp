@@ -7,15 +7,17 @@ namespace {
 const Colour mint{0xff63ebc1}, violet{0xffb7a4ff}, amber{0xffffb24f}, dim{0xffb8c2ce},
              ink{0xff101316}, surface{0xff202328}, rim{0xff373b42}, bright{0xfff0f3f5};
 
-class OutputSplit final : public Component {
+class OutputSplit final : public ui::Group {
 public:
     using Apply = std::function<bool(const MidiDeviceInfo*,midi::Split,int)>;
     OutputSplit(const MidiDeviceInfo& first, const String& second, midi::Split current, int primary, int lead, Apply fn)
         : firstName(first.name), layout(current), apply(std::move(fn)), wasDual(second.isNotEmpty()), baseLead(lead) {
+        setTitle("Split MIDI");
         setSize(600,500);
         addAndMakeVisible(ports);
         ports.setBounds(124,92,454,34);
         ports.setName("Second MIDI output");
+        ports.setTitle(ports.getName());
         ports.setColour(ComboBox::backgroundColourId,ink);
         ports.setColour(ComboBox::outlineColourId,rim);
         ports.addItem("Off  /  Send everything to output 1",1);
@@ -40,15 +42,22 @@ public:
         };
         for (int i = 0; i < 4; ++i) {
             button(parts[i],22+140*i,174,135,mint,"Move this track between output 1 and output 2");
+            parts[i].setTitle(ui::trackName(i) + " output assignment");
+            parts[i].setToggleable(true);
+            parts[i].readValue = [this, i] { return parts[i].getToggleState() ? "Output 2" : "Output 1"; };
             parts[i].onClick = [this,i] { layout.second ^= 1u<<i; refresh(); };
         }
         for (int i = 0; i < 3; ++i) {
             const String name = i == 2 ? "Both" : "Output " + String(i+1);
             clocks[i].setButtonText(name);
             button(clocks[i],124+153*i,225,148,dim,"Send Start, clock and Stop to " + name);
+            clocks[i].setTitle("MIDI clock " + name);
+            clocks[i].setChoice();
             clocks[i].onClick = [this,i] { layout.clock = unsigned(i+1); refresh(); };
         }
         button(link,411,270,166,violet,"Keep output 2 at the same offset as output 1");
+        link.setTitle("Link output offsets");
+        link.setToggleable(true);
         link.onClick = [this] {
             if (layout.offsetMs) layout.offsetMs.reset();
             else layout.offsetMs = primaryOffset();
@@ -58,6 +67,8 @@ public:
             auto& slider = offsets[i];
             addAndMakeVisible(slider);
             slider.setName("Output " + String(i+1) + " timing offset");
+            slider.setTitle(slider.getName());
+            slider.setWantsKeyboardFocus(true);
             slider.setBounds(122,306+i*40,304,34);
             slider.setSliderStyle(Slider::LinearHorizontal);
             slider.setTextBoxStyle(Slider::TextBoxRight,false,72,29);
@@ -138,7 +149,6 @@ private:
             const bool two = dual && (layout.second & (1u<<i));
             const auto title = String(names[i]) + (two ? "  /  Out 2" : "  /  Out 1");
             parts[i].setButtonText(title);
-            parts[i].setTitle(title);
             parts[i].setToggleState(two,dontSendNotification);
             parts[i].setEnabled(dual);
         }
@@ -160,14 +170,14 @@ private:
     Apply apply;
     const bool wasDual;
     const int baseLead;
-    std::array<Slider,2> offsets;
-    TextButton link;
+    std::array<ui::Slider,2> offsets;
+    ui::Button link;
     bool failed{};
     Array<MidiDeviceInfo> devices;
     ComboBox ports;
-    std::array<TextButton,4> parts;
-    std::array<TextButton,3> clocks;
-    TextButton save{"Apply"}, cancel{"Cancel"};
+    std::array<ui::Button,4> parts;
+    std::array<ui::Button,3> clocks;
+    ui::Button save{"Apply"}, cancel{"Cancel"};
 };
 }
 
@@ -199,6 +209,6 @@ void TimelineView::showSplit() {
     options.dialogBackgroundColour = surface;
     options.componentToCentreAround = this;
     options.resizable = false;
-    panel.setDialog(options.launchAsync());
+    panel.launchDialog(options);
 }
 }

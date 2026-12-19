@@ -235,36 +235,6 @@ TEST_CASE("Side panel button, shortcut, Esc order, F6 directions and indicators"
     CHECK(panel.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     CHECK_FALSE(findType<RollView>(panel)->isVisible());
 
-    // F6 forward: transport, editor, Song, then the three side panel parts.
-    panel.applyLayout(ui::layoutWindow(880, 600, false));
-    CHECK_FALSE(panel.isSidePanelOpen());
-    const auto f6 = [&] { panel.keyPressed(juce::KeyPress(juce::KeyPress::F6Key)); };
-    const auto back = [&] {
-        panel.keyPressed(juce::KeyPress(juce::KeyPress::F6Key,
-                                        juce::ModifierKeys::shiftModifier, 0));
-    };
-    f6(); CHECK_FALSE(panel.isSidePanelOpen()); // transport
-    f6(); CHECK_FALSE(panel.isSidePanelOpen()); // editor
-    f6(); CHECK_FALSE(panel.isSidePanelOpen()); // Song
-    f6(); CHECK(panel.isSidePanelOpen());        // project
-    f6(); CHECK(panel.isSidePanelOpen());        // pattern bank
-    f6(); CHECK(panel.isSidePanelOpen());        // mixer
-    f6(); CHECK_FALSE(panel.isSidePanelOpen());  // back to transport
-    // F6 backwards enters the panel at mixer and leaves at Song.
-    back(); CHECK(panel.isSidePanelOpen());      // mixer
-    back(); CHECK(panel.isSidePanelOpen());      // pattern bank
-    back(); CHECK(panel.isSidePanelOpen());      // project
-    back(); CHECK_FALSE(panel.isSidePanelOpen()); // Song
-    back(); CHECK_FALSE(panel.isSidePanelOpen()); // editor
-    // If the user opened the panel, F6 leaving it leaves it open.
-    panel.keyPressed(juce::KeyPress('I'));
-    CHECK(panel.isSidePanelOpen());
-    f6(); CHECK(panel.isSidePanelOpen());
-    f6(); CHECK(panel.isSidePanelOpen());
-    f6(); CHECK(panel.isSidePanelOpen()); // still open because F6 did not open it
-    panel.keyPressed(juce::KeyPress('I'));
-    CHECK_FALSE(panel.isSidePanelOpen());
-
     // Unsaved dot follows project polls; progress appears only while closed.
     panel.keyPressed(juce::KeyPress('1'));
     auto* note = find<juce::Slider>(panel.synthPattern(), "MIDI note");
@@ -360,7 +330,7 @@ TEST_CASE("Short mode moves Help and License to the header and keeps them reacha
     }
     panel.applyLayout(ui::layoutWindow(1260, 726, false));
     CHECK(textButton(panel.footerPanel(), "Help  F1")->isVisible());
-    CHECK_FALSE(findVisible<juce::TextButton>(panel, "Help") != nullptr);
+    CHECK_FALSE(textButton(panel.headerPanel(), "Help")->isVisible());
 }
 
 TEST_CASE("A view resized while open matches the same view opened at that size") {

@@ -1,11 +1,12 @@
 #pragma once
+#include "UiStyle.h"
 #include "audio/Engine.h"
 #include <array>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace fb {
 class Panel;
-class LiveView final : public juce::Component {
+class LiveView final : public ui::Group {
 public:
     explicit LiveView(Panel&);
     void paint(juce::Graphics&) override;
@@ -13,7 +14,7 @@ public:
     void finish();
     bool inTake() const { return recording; }
     void visibilityChanged() override;
-    void focusEditor() { ui::focus(pads[0][0]); }
+    juce::Component& anchor();
     bool shortcut(const juce::KeyPress&);
     void sync();
 private:
@@ -24,14 +25,15 @@ private:
     int selected() const;
     Panel& panel;
     Engine& engine;
-    std::array<std::array<juce::TextButton, 4>, 4> pads;
-    std::array<juce::TextButton, 4> names, holds;
+    std::array<std::array<ui::Button, 4>, 4> pads;
+    std::array<std::array<int, 4>, 4> padAppearance;
+    std::array<ui::Button, 4> names, holds;
     std::array<juce::ComboBox, 4> rates;
     juce::ComboBox grid;
-    juce::TextButton record{"Record song"}, mode{"Pattern"}, protect{"Protect"}, mutate{"Mutate"}, undo{"Undo"};
-    juce::Slider nudge, amount;
-    std::array<juce::TextButton, 16> steps;
-    juce::TextButton prev{"<"}, next{">"};
+    ui::Button record{"Record song"}, mode{"Pattern"}, protect{"Protect"}, mutate{"Mutate"}, undo{"Undo"};
+    ui::Slider nudge, amount;
+    std::array<ui::Button, 16> steps;
+    ui::Button prev{"<"}, next{">"};
     juce::Label otherPages;
     bool recording = false;
     unsigned variation = 0;

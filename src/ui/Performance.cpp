@@ -40,8 +40,39 @@ void Panel::syncStepTools() {
     if (footerUi) footerUi->syncTools();
 }
 
+void Panel::startView(Component& view) {
+    auto* focused = Component::getCurrentlyFocusedComponent();
+    if (openView && (openView == focused || openView->isParentOf(focused)))
+        focused = viewOpener.getComponent();
+    viewOpener = focused && isParentOf(focused) ? focused : nullptr;
+    openView = &view;
+}
+
+void Panel::endView(Component& view, Component& fallback) {
+    viewHadFocus = view.hasKeyboardFocus(true);
+    if (!viewHadFocus) return;
+    // Move focus before the view is hidden when its opener can take it.
+    // Otherwise viewChanged picks a control once the editor is back.
+    auto* target = viewOpener ? viewOpener.getComponent() : &fallback;
+    const auto stops = focusStops();
+    if (std::find(stops.begin(), stops.end(), target) != stops.end()) ui::focus(*target);
+}
+
+void Panel::viewChanged(Component& view, bool visible, Component* opener) {
+    if (visible) {
+        focusSection(2, &view);
+    } else if (openView == &view) {
+        auto* current = Component::getCurrentlyFocusedComponent();
+        if (viewHadFocus || !current || view.isParentOf(current) || current == &view || focusGroup(current) < 0)
+            restoreFocus(viewOpener ? viewOpener.getComponent() : opener);
+        viewHadFocus = false;
+        openView = nullptr;
+        viewOpener = nullptr;
+    }
+    announce(view.getTitle() + (visible ? " opened" : " closed"));
+}
+
 void Panel::coverEditor(bool covered) {
-    group = -1;
     editor().endDrag();
     voiceUi->setEnabled(!covered);
     patternUi->setEnabled(!covered);
@@ -57,11 +88,14 @@ void Panel::showTimeline(bool visible) {
         showEffects(false);
         showChip(false);
     }
+    if (visible) startView(*timelineView);
     coverEditor(visible);
     footerUi->setSongOpen(visible);
+    if (!visible) endView(*timelineView, footerUi->songOpener());
     timelineView->setVisible(visible);
     if (visible) { timelineView->toFront(false); raiseSidePanel(); }
     footerUi->setHint(visible ? "Drag scenes to reorder. MIDI channels swap when occupied. Negative offsets send earlier." : String());
+    viewChanged(*timelineView, visible, &footerUi->songOpener());
     repaint();
 }
 
@@ -74,15 +108,19 @@ void Panel::showEffects(bool visible) {
     showTimeline(false);
     if (!performance || visible == performance->isVisible()) return;
     if (visible) showChip(false);
+    if (visible) startView(*performance);
     coverEditor(visible);
     footerUi->setEffectsActive(visible);
+    if (!visible) endView(*performance, footerUi->effectsOpener());
     performance->setVisible(visible);
     if (visible) { performance->toFront(false); raiseSidePanel(); }
     footerUi->setHint(visible ? "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane." : String());
+    viewChanged(*performance, visible, &footerUi->effectsOpener());
     repaint();
 }
 
 Performance::Performance(Panel& parent) : panel(parent), effects(parent.engine().effects) {
+    setTitle("FX and Swing");
     setOpaque(true);
     auto button = [&](TextButton& b, Rectangle<int> rect, Colour c) {
         ui::addButton(panel.style(), *this, b, rect, c);
@@ -117,6 +155,8 @@ Performance::Performance(Panel& parent) : panel(parent), effects(parent.engine()
         };
         button(lanes[i], {x, 186, 102, 32}, violet);
         lanes[i].setButtonText(spec.name);
+        lanes[i].setTitle(String(spec.name) + " automation lane");
+        lanes[i].setChoice();
         lanes[i].setTooltip("Edit the " + String(spec.name) + " automation lane.");
         lanes[i].onClick = [this, i] { choose(i); };
     }
@@ -142,6 +182,7 @@ Performance::Performance(Panel& parent) : panel(parent), effects(parent.engine()
         s.onValueChange = [this, i] { setPoint(i, roundToInt(points[i].getValue())); };
         auto& b = switches[i];
         button(b, {x, 278, 50, 28}, violet);
+        b.setToggleable(true);
         b.setButtonText(String(i + 1).paddedLeft('0', 2));
         b.setTooltip("Toggle automation for this step.");
         b.onClick = [this, i] {
@@ -188,7 +229,7 @@ void Performance::sync() {
         const bool active = value != fx::manual;
         any |= active;
         const auto name = String(fx::ranges[lane].name) + " step " + String(i + 1);
-        switches[i].setTitle(name + (active ? ", automated" : ", manual"));
+        switches[i].setTitle(name + " automation");
         points[i].setTitle(name + " value");
         switches[i].setToggleState(active, dontSendNotification);
         points[i].setValue(active ? value : effects.values[lane].load(), dontSendNotification);
@@ -229,6 +270,7 @@ void Performance::history(bool forward) {
         effects.lanes[lane][i].store(from.back().values[i]);
     from.pop_back();
     choose(lane);
+    panel.announce(String(forward ? "Redid " : "Undid ") + fx::ranges[lane].name + " automation");
 }
 
 void Performance::poll() {

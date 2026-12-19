@@ -26,23 +26,28 @@ void Panel::showRoll(bool visible) {
         transportPanel().setMonitor(false);
     } else roll->leave();
     transportPanel().setMonitorEnabled(!visible);
+    if (visible) startView(*roll);
     coverEditor(visible);
+    if (!visible) endView(*roll, voiceUi->rollOpener());
     roll->setVisible(visible);
     if (visible) {
         roll->toFront(false);
         raiseSidePanel();
         roll->sync();
-        roll->focusEditor();
     } else refreshEditor();
     footerPanel().setHint(visible ? "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases." : String());
+    viewChanged(*roll, visible, &voiceUi->rollOpener());
     repaint();
 }
 
 RollView::RollView(Panel& parent) : panel(parent) {
+    setTitle("Piano roll");
+    for (auto* toggle : {&poly, &accent, &slide}) toggle->setToggleable(true);
     setOpaque(true);
     addAndMakeVisible(grid);
     grid.setBounds(12, 86, 896, baseline+5);
     grid.setWantsKeyboardFocus(true);
+    grid.setTitle("Piano roll grid");
     grid.setDescription("Brackets navigate. Q toggles selection. G clears selection. Enter draws. "
                         "Arrows move. Shift and left or right resize. Delete erases.");
     auto button = [&](TextButton& b, int x, int y, int w, String title, String help, Colour c = mint) {
@@ -50,7 +55,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
         ui::addButton(panel.style(), *this, b, {x, y,w,30}, c);
         addAndMakeVisible(b);
         b.setName(help);
-        b.setTitle(help);
+        b.setTitle(title);
         b.setTooltip(help);
     };
     auto combo = [&](ComboBox& b, int x, int y, int w, String title, int id) {
@@ -100,6 +105,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
     for (int i = 0; i < Poly::count; ++i) {
         button(voices[i],129+80*i,48,76,"Voice " + String(i+1),
                "Edit voice " + String(i+1) + " (J / K to cycle)",colours[i]);
+        voices[i].setChoice();
         voices[i].onClick = [this,i] { selectVoice(i); focusEditor(); };
     }
     for (auto& chord : Harmony::shapes) shape.addItem(chord.name,shape.getNumItems()+1);
@@ -116,6 +122,9 @@ RollView::RollView(Panel& parent) : panel(parent) {
     build.onClick = [this] { harmonize(); };
     button(down,12,86,39,"-8","Scroll down one octave");
     button(up,52,86,39,"+8","Scroll up one octave");
+    down.setTitle("Scroll down an octave");
+    up.setTitle("Scroll up an octave");
+    poly.setTitle("Piano roll polyphony");
     down.setSize(39,23);
     up.setSize(39,23);
     down.onClick = [this] { bottom = low(bottom - 12); grid.repaint(); };
@@ -130,6 +139,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
     button(quantize,536,380,88,"Quantize","Reset selected step shifts to the grid");
     button(hear,628,380,61,"Hear","Hear the notes at this step while stopped");
     all.onClick = [this] { data.range(0,data.length-1); update(); };
+    copy.setTitle("Copy selected notes");
     copy.onClick = [this] { clipboard = data; update(); report("Selection copied"); };
     paste.onClick = [this] { insert(false); };
     duplicate.onClick = [this] { insert(true); };
@@ -269,7 +279,7 @@ void RollView::update() {
     const auto info = "V" + String(voice+1) + "  Step " + String(cursor+1) + "  " + noteName(pencil)
         + (any ? "   /   " + String(int(data.selected.count())) + " selected" : "   /   cursor");
     report(info);
-    grid.setTitle("Piano roll. Voice " + String(voice+1) + ". " + info + ". Arrows move, Enter draws, Delete erases.");
+    grid.cursorChanged();
     grid.repaint();
 }
 
@@ -284,8 +294,7 @@ void RollView::publish() {
 }
 
 void RollView::history(bool forward) {
-    if (forward) panel.editor().redo();
-    else panel.editor().undo();
+    panel.patternHistory(forward);
     sync();
 }
 
@@ -349,6 +358,13 @@ void RollView::preview(int note, bool chord) {
     if (!played) render({note,105,100,true},1.f);
     for (auto& sample : pcm) sample = std::clamp(sample,-1.f,1.f);
     engine.listen.play(drums::Sample::create("Roll",48000,std::move(pcm)));
+}
+
+String RollView::Grid::cursorValue() const {
+    return ui::trackName(view.panel.trackIndex()) + " voice " + String(view.voice + 1)
+        + ", step " + String(view.cursor + 1) + ", " + noteName(view.pencil)
+        + (view.data.on(view.cursor) ? ", note" : ", rest")
+        + ", " + String(int(view.data.selected.count())) + " selected";
 }
 
 void RollView::Grid::paint(Graphics& g) {
@@ -586,7 +602,19 @@ void RollView::Grid::mouseUp(const MouseEvent&) {
 bool RollView::shortcut(const KeyPress& k) {
     const auto mods = k.getModifiers();
     const auto letter = CharacterFunctions::toUpperCase(juce_wchar(k.getKeyCode()));
-    if (mods.isAltDown()) return false;
+    if (mods.isAltDown()) {
+        if (!grid.hasKeyboardFocus(false) || mods.isCommandDown()) return false;
+        if (k.isKeyCode(KeyPress::upKey) || k.isKeyCode(KeyPress::downKey)) {
+            bottom = low(bottom + (k.isKeyCode(KeyPress::upKey) ? 2 : -2));
+            grid.repaint();
+            return true;
+        }
+        if (k.isKeyCode(KeyPress::returnKey)) {
+            preview(pencil);
+            return true;
+        }
+        return false;
+    }
     if (!mods.isCommandDown() && !grid.hasKeyboardFocus(false)) return false;
     if (!mods.isAnyModifierKeyDown() && (letter == 'J' || letter == 'K')) {
         const int count = panel.bass().voices();

@@ -1,11 +1,12 @@
 #pragma once
+#include "UiStyle.h"
 #include "sequencer/Roll.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 
 namespace fb {
 class Panel;
-class RollView final : public juce::Component {
+class RollView final : public ui::Group {
 public:
     explicit RollView(Panel&);
     void sync();
@@ -13,14 +14,16 @@ public:
     void page(int);
     void poll();
     void history(bool redo);
+    juce::Component& anchor() { return grid; }
     void focusEditor() { ui::focus(grid); }
     bool shortcut(const juce::KeyPress&);
     void paint(juce::Graphics&) override;
 
 private:
-    struct Grid final : juce::Component {
+    struct Grid final : ui::CursorSurface {
         explicit Grid(RollView& owner) : view(owner) {}
         RollView& view;
+        juce::String cursorValue() const override;
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
@@ -36,15 +39,15 @@ private:
     int origin = 0, pitch = 36, cursor = 0, pencil = 36;
     int offset = 0, bottom = 30, playing = -1;
     juce::ComboBox root, scale, zoom, length, shape, inversion;
-    juce::TextButton poly, build;
-    std::array<juce::TextButton,4> voices;
+    ui::Button poly, build;
+    std::array<ui::Button,4> voices;
     int voice = 0, track = -1;
     void selectVoice(int);
     void harmonize();
-    juce::TextButton tune, ghost, follow, down, up, undo, redo, close;
-    juce::TextButton all, copy, paste, duplicate, erase, accent, slide, quantize, hear;
+    ui::Button tune, ghost, follow, down, up, undo, redo, close;
+    ui::Button all, copy, paste, duplicate, erase, accent, slide, quantize, hear;
     juce::Label status;
-    std::array<juce::Slider, 5> controls;
+    std::array<ui::Slider, 5> controls;
     int columns() const { return zoom.getSelectedId(); }
     int key() const { return root.getSelectedId() - 1; }
     Roll::Scale mode() const { return Roll::Scale(scale.getSelectedId() - 1); }

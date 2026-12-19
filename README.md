@@ -72,6 +72,7 @@ See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 ## Guides and reference
 
 - [User guide](docs/GUIDE.md): chords, basslines, drum kits, recording, shaping sounds, chip sound, performing, groove, variations, movement, automation, arranging, shortcuts and controls.
+- [Accessibility and keyboard use](docs/ACCESSIBILITY.md)
 - [MIDI guide](docs/MIDI.md): sending MIDI to a synth or DAW, splitting tracks, aligning devices, loopback timing, routing presets, MIDI files and controllers.
 - [Desktop checks, profiling and known limitations](docs/RELEASE.md)
 - [Signal path and real-time boundaries](docs/ARCHITECTURE.md)

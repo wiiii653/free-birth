@@ -6,7 +6,7 @@
 
 namespace fb {
 struct Project;
-class HeaderPanel final : public juce::Component {
+class HeaderPanel final : public ui::Group {
 public:
     HeaderPanel(Engine& engine, std::function<void(int)> onSelectTrack,
                 std::function<void()> onLive, std::function<void()> onAudioSetup,
@@ -23,16 +23,19 @@ public:
     void setMode(bool compact, bool narrow, bool shortMode);
     void setSidePanelState(bool open, bool dirty, bool exporting, int progress);
     bool sidePanelVisible() const { return sidePanel.isVisible(); }
+    juce::Component& anchor(int track) { return tabs[size_t(std::clamp(track, 0, 3))]; }
     void focusSidePanel() { ui::focus(sidePanel); }
+    ui::Button& liveOpener() { return live; }
 private:
+    std::array<int, 3> sideState{-1, -1, -1};
     void applyButtonMode();
     void applyAudioState();
     ui::Style style;
     Engine& engine;
     std::function<void(int)> selectTrack;
-    std::array<juce::TextButton, 4> tabs, mutes;
-    juce::TextButton live{"Live"}, audio{"Audio"};
-    juce::TextButton sidePanel{"Panels"}, help{"Help"}, license{"License"};
+    std::array<ui::Button, 4> tabs, mutes;
+    ui::Button live{"Live"}, audio{"Audio"};
+    ui::Button sidePanel{"Panels"}, help{"Help"}, license{"License"};
     bool compactMode = false, narrowMode = false, shortMode = false;
     bool audioReady = true;
     juce::String statusText;

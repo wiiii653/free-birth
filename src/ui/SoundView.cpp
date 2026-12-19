@@ -35,7 +35,9 @@ void Panel::showSound(bool visible) {
         showChip(false);
         if (isKit()) selectTrack(0, true);
     }
+    if (visible) startView(*sound);
     coverEditor(visible);
+    if (!visible) endView(*sound, footerUi->soundOpener());
     sound->setVisible(visible);
     if (visible) {
         sound->toFront(false);
@@ -44,16 +46,21 @@ void Panel::showSound(bool visible) {
     } else refreshEditor();
     footerPanel().setSoundActive(visible);
     footerPanel().setHint(visible ? "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps." : String());
+    viewChanged(*sound, visible, &footerUi->soundOpener());
     repaint();
 }
 
 SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Sound");
     setOpaque(true);
+    for (auto& choice : voices) choice.setChoice();
+    for (auto& choice : waves) choice.setChoice();
+    bypass.setToggleable(true);
     auto button = [&](TextButton& b, int x, int y, int w, Colour c, String text, String hint) {
         ui::addButton(panel.style(), *this, b, {x, y, w, 32}, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
-        b.setTitle(hint);
+        b.setTitle(text);
         b.setTooltip(hint);
     };
     auto combo = [&](ComboBox& b, int y, String hint, StringArray items) {
@@ -137,13 +144,16 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.engine()) {
     reduction.setBounds(12, 386, 184, 30);
     reduction.setColour(Label::textColourId, amber);
     reduction.setFont(FontOptions(16.f, Font::bold));
-    reduction.setTitle("Stereo compressor gain reduction before makeup and blend");
+    reduction.setAccessible(false);
 }
+
+Component& SoundView::anchor() { return voices[panel.trackIndex() == 1 ? 1 : 0]; }
 
 void SoundView::sync() {
     if (!isVisible() || panel.isKit()) return;
     const auto patch = panel.bass().synth.read();
     for (int i = 0; i < 2; ++i) {
+        voices[i].setTitle(ui::trackName(i) + " sound track");
         voices[i].setToggleState(i == panel.trackIndex(), dontSendNotification);
         waves[i].setToggleState(patch[acid::square] == i, dontSendNotification);
     }

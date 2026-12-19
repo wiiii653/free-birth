@@ -12,6 +12,7 @@ SynthVoicePanel::SynthVoicePanel(Engine& e, std::function<void()> onRoll,
     ui::addButton(style, *this, square, {}, ui::mint);
     saw.setToggleState(true, dontSendNotification);
     for (auto* b : {&saw, &square}) {
+        b->setChoice();
         b->setTooltip("Select the oscillator waveform.");
         b->onClick = [this, b] {
             if (kitMode) return;
@@ -35,9 +36,12 @@ SynthVoicePanel::SynthVoicePanel(Engine& e, std::function<void()> onRoll,
     }
     ui::addButton(style, *this, roll, {}, ui::mint);
     roll.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    roll.setTitle("Piano roll");
     roll.setTooltip("Edit notes in the piano roll (P)");
     roll.onClick = [this] { if (rollCallback) rollCallback(); };
     ui::addButton(style, *this, poly, {}, ui::lilac);
+    poly.setToggleable(true);
+    poly.setTitle("Synth polyphony");
     poly.setTooltip("Enable four independent voices. Mono keeps the other voices stored.");
     poly.onClick = [this] { if (togglePoly) togglePoly(); };
 }
@@ -72,6 +76,13 @@ void SynthVoicePanel::setTrack(int track, bool kit) {
     currentTrack = track;
     kitMode = kit;
     setVisible(!kit);
+    if (!kit) {
+        const auto prefix = ui::trackName(track) + " ";
+        saw.setTitle(prefix + "saw");
+        square.setTitle(prefix + "square or pulse");
+        poly.setTitle(prefix + "polyphony");
+        for (auto& knob : knobs) knob.setTitle(prefix + knob.getName());
+    }
     sync();
 }
 

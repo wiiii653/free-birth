@@ -131,3 +131,11 @@ Problems:
 ```
 
 Fix these before a release: the app does not start, crashes, loses saved work, or produces clicks, dropouts or a wrong export. Anything else can be listed as a known limitation and fixed later.
+
+
+## Keyboard and screen reader check
+
+1. Plug in or choose a known audio output, lower the volume and keep playback stopped. Start with a blank project. Use Tab and Shift+Tab around the window and F6 in both directions. Shrink to 880 × 600, open Panels with I, visit Project, Pattern bank and Mixer, then close with Escape. Check for a clear outline on each stop and after closing Help and Audio setup.
+2. Select Acid A with 1. Use brackets to move to step 5 and G, A and S to turn it on, accent it and slide it. Tab to Cutoff and use arrows, Enter to type a value, then Backspace to reset. Select a preset. Select Drum 08 with 3. Use arrows to find the snare and Enter to add a hit. Open all eight views from the shortcut table. In Song, duplicate a scene, move it left, add a clip and enable Song mode. Adjust a mixer fader, start and stop with Space, undo and redo, save, reopen and export. Open Audio and check the output. In Song choose a known MIDI output with Clock off. Open Help with F1.
+3. On Windows, repeat with Narrator or NVDA. In Acid A, check that the focused step says the track, number and kind, with On or Off after toggling. In the header and pattern bank, check that the chosen track and slot are selected. On Cutoff check that the numeric value includes Hz. In the drum grid expect the drum, step and hit or rest. Check that the mixer mute has On and Off states and that a disabled control is skipped.
+4. On macOS, repeat those steps with VoiceOver. For each reader, also open and close Piano roll and Panels, save, then export. Expect one brief notice per transition, and silence from the playhead and meters during playback. Record the reader and operating system versions, what was heard, and any missing, repeated or unclear feedback.

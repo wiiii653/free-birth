@@ -7,7 +7,7 @@
 #include <memory>
 
 namespace fb {
-class DrumPanel final : public juce::Component {
+class DrumPanel final : public ui::Group {
 public:
     DrumPanel(Engine& engine, std::function<void()> onChanged);
     void paint(juce::Graphics&) override;

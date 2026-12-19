@@ -41,8 +41,10 @@ ProjectPanel::ProjectPanel(Actions actions) {
     tail.setButtonText("Tail");
     tail.setClickingTogglesState(true);
     tail.setName("Export tail");
-    tail.setTitle("Export ringing effect tail");
+    tail.setTitle("Export tail");
     tail.setTooltip("Keep delay, reverb, send and release tails, up to 30 seconds.");
+    bounce.setTitle("Export WAV");
+    bounce.readValue = [this] { return shownExporting ? bounce.getButtonText() : String{}; };
     ui::addButton(style, *this, bounce, {}, ui::mint);
     bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
     bounce.setTooltip("Render from step one with the current mix, including mutes, solos and sends.");
@@ -78,6 +80,7 @@ void ProjectPanel::setProject(const String& fileName, bool dirty, const String& 
 }
 
 void ProjectPanel::setExporting(bool running, int progress) {
+    if (running == shownExporting && (!running || progress == shownProgress)) return;
     shownExporting = running;
     shownProgress = running ? progress : 0;
     if (running) {

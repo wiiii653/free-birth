@@ -5,7 +5,7 @@
 #include <functional>
 
 namespace fb {
-class SynthPatternPanel final : public juce::Component {
+class SynthPatternPanel final : public ui::Group {
 public:
     SynthPatternPanel(Engine& engine, std::function<PatternEditor&()> activeEditor,
                       std::function<void(int)> onSelectStep, std::function<void()> onEdited);
@@ -14,9 +14,11 @@ public:
     void setTrack(int track, bool kit);
     void setSelected(int index);
     void poll();
-    void focusStep(int index);
+    juce::Component& anchor() { return columns[size_t(selected % Clock::steps)].pitch; }
+    bool keyPressed(const juce::KeyPress&) override;
 private:
-    struct Column { juce::TextButton pitch, on, accent, slide; };
+    int focusedRow() const;
+    struct Column { ui::Button pitch, on, accent, slide; };
     ui::Style style;
     Engine& engine;
     std::function<PatternEditor&()> editor;
@@ -26,6 +28,6 @@ private:
     bool kitMode = false;
     int lastPlaying = -1, lastStep = -1, lastLength = -1, lastDivision = -1;
     std::array<Column, Clock::steps> columns;
-    juce::Slider note, velocity, gate;
+    ui::Slider note, velocity, gate;
 };
 }

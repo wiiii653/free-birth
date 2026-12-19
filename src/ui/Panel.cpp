@@ -11,9 +11,10 @@ Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     setTitle("FreeBirth groovebox");
     setSize(1260, 726);
     setOpaque(true);
-    setWantsKeyboardFocus(true);
+    setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     addChildComponent(sideBackdrop);
     sideBackdrop.setOpaque(true);
+    sideBackdrop.setAccessible(false);
     sideBackdrop.setInterceptsMouseClicks(false, false);
     header = std::make_unique<HeaderPanel>(device.engine, [this](int i) { selectTrack(i); },
         [this] { showLive(!live->isVisible()); }, [this] { showSettings(); },
@@ -97,6 +98,13 @@ Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
         updateHistory();
         syncPages();
         syncStepTools();
+        // The drum cursor moves without changing the focused component.
+        if (sideBackdrop.isVisible()) {
+            auto* focused = Component::getCurrentlyFocusedComponent();
+            if (grid().isParentOf(focused)
+                && sideBackdrop.getBounds().intersects(getLocalArea(focused, focused->getLocalBounds())))
+                header->focusSidePanel();
+        }
     });
     addAndMakeVisible(*drumUi);
     drumUi->setBounds(18, 158, 924, 492);
@@ -104,6 +112,7 @@ Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     trackActions.activeEditor = [this]() -> PatternEditor& { return editor(); };
     trackActions.onLengthChanged = [this] { refreshEditor(); };
     trackActions.onEditorChanged = [this] { refreshEditor(); };
+    trackActions.onHistory = [this](bool redo) { patternHistory(redo); };
     trackActions.onSample = [this] { showSampler(true); };
     trackActions.onChip = [this] { showChip(!chip->isVisible()); };
     trackControlsUi = std::make_unique<TrackControls>(device.engine, std::move(trackActions));
@@ -201,10 +210,19 @@ void Panel::toggleSidePanel() {
             || (patternBankUi && patternBankUi->isParentOf(focused))
             || (mixerUi && mixerUi->isParentOf(focused)));
     const bool closing = sidePanelOpen;
+    if (closing && focusInside) header->focusSidePanel();
     sidePanelOpen = !sidePanelOpen;
     f6OpenedPanel = false;
     applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, sidePanelOpen));
-    if (closing && focusInside) header->focusSidePanel();
+    if (!closing) {
+        const auto stops = focusStops();
+        if (focused && isParentOf(focused)
+            && std::none_of(stops.begin(), stops.end(), [focused](const auto* stop) {
+                return stop == focused || stop->isParentOf(focused);
+            }))
+            header->focusSidePanel();
+    }
+    announce(closing ? "Side panel closed" : "Side panel opened");
 }
 
 void Panel::setupTracks() {
@@ -239,7 +257,6 @@ void Panel::selectTrack(int i, bool stay) {
         selections[track] = selected;
     track = i;
     patternPage = device.engine.tracks[track].selected() / Pattern::pageSize;
-    group = -1;
     header->setTrack(track);
     mixerUi->setTrack(track);
     drumUi->setTrack(track);
@@ -324,7 +341,22 @@ void Panel::togglePlayback() {
         device.engine.play();
 }
 
+void Panel::patternHistory(bool redo) {
+    auto& active = editor();
+    if (redo ? !active.canRedo() : !active.canUndo()) return;
+    if (redo) active.redo();
+    else active.undo();
+    announce(String(redo ? "Redid " : "Undid ") + ui::trackName(track)
+             + (isKit() ? String(" ") + grid().rowName() : String{}) + " pattern edit");
+}
+
 bool Panel::keyPressed(const KeyPress& key) {
+    if (key.isKeyCode(KeyPress::tabKey) && !hasKeyboardFocus(true)) {
+        const auto stops = focusStops();
+        if (stops.empty()) return false;
+        ui::focus(*(key.getModifiers().isShiftDown() ? stops.back() : stops.front()));
+        return true;
+    }
     if (key.isKeyCode(KeyPress::F1Key)) {
         // Finish dispatch before closing the slider's modal text editor.
         MessageManager::callAsync([safe = SafePointer<Panel>(this)] {
@@ -379,14 +411,17 @@ bool Panel::keyPressed(const KeyPress& key) {
             performance->history(key.getModifiers().isShiftDown());
             return true;
         }
-        if (key.getModifiers().isShiftDown()) editor().redo();
-        else editor().undo();
+        patternHistory(key.getModifiers().isShiftDown());
         refreshEditor();
         if (live->isVisible()) live->sync();
         return true;
     }
     if (key.getModifiers().isCommandDown()) {
-        if (letter == 'O') projectUi->triggerOpen();
+        if (letter == 'M' && key.getModifiers().isShiftDown()) {
+            showTimeline(true);
+            if (auto* port = timelineView->findChildWithID("MidiOutputPort")) ui::focus(*port);
+        }
+        else if (letter == 'O') projectUi->triggerOpen();
         else if (letter == 'S') (key.getModifiers().isShiftDown() ? projectUi->triggerSaveAs() : projectUi->triggerSave());
         else if (letter == 'N') projectUi->triggerNew();
         else if (letter == 'E') projectUi->triggerExport();
@@ -403,8 +438,10 @@ bool Panel::keyPressed(const KeyPress& key) {
         return false;
     }
     if (playingView->isVisible() && playingView->shortcut(int(letter))) return true;
-    if (key == KeyPress::spaceKey)
-        togglePlayback();
+    if (key == KeyPress::spaceKey) {
+        if (!spaceHeld) togglePlayback();
+        spaceHeld = KeyPress::isKeyCurrentlyDown(KeyPress::spaceKey);
+    }
     else if (letter == 'P' || (key == KeyPress::escapeKey && roll->isVisible()))
         showRoll(!roll->isVisible());
     else if ((letter == 'B' && !live->isVisible() && !playingView->isVisible())
@@ -413,7 +450,8 @@ bool Panel::keyPressed(const KeyPress& key) {
         showPlaying(!playingView->isVisible());
     else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
         showSound(!sound->isVisible());
-    else if (letter == 'C' || (key == KeyPress::escapeKey && chip->isVisible()))
+    // In Live, A to D launch patterns.
+    else if ((letter == 'C' && !live->isVisible()) || (key == KeyPress::escapeKey && chip->isVisible()))
         showChip(!chip->isVisible());
     else if (letter == 'L' || (key == KeyPress::escapeKey && live->isVisible()))
         showLive(!live->isVisible());
@@ -435,8 +473,11 @@ bool Panel::keyPressed(const KeyPress& key) {
         changePatternPage(key.isKeyCode(',') ? -1 : 1);
         return true;
     }
-    else if (letter >= '1' && letter <= '4')
+    else if (letter >= '1' && letter <= '4') {
+        const int previous = track;
         selectTrack(int(letter - '1'));
+        if (track != previous) announce(ui::trackName(track));
+    }
     else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
              || sound->isVisible() || chip->isVisible() || performance->isVisible()
              || timelineView->isVisible()) return false;
@@ -452,12 +493,16 @@ bool Panel::keyPressed(const KeyPress& key) {
         auto step = bass().pattern.get(selected);
         step.note = jlimit(Pattern::minNote, Pattern::maxNote, step.note + (letter == 'X' ? 1 : -1));
         editStep(step);
+        announce("Step " + String(selected + 1) + " " + ui::noteName(step.note));
     } else if (letter == 'A' || letter == 'S' || letter == 'G') {
         auto step = bass().pattern.get(selected);
         if (letter == 'A') step.accent = !step.accent;
         if (letter == 'S') step.slide = !step.slide;
         if (letter == 'G') step.enabled = !step.enabled;
         editStep(step);
+        const bool on = letter == 'A' ? step.accent : letter == 'S' ? step.slide : step.enabled;
+        announce("Step " + String(selected + 1) + (letter == 'A' ? " accent" : letter == 'S' ? " slide" : "")
+                 + (on ? " on" : " off"));
     } else if (key.isKeyCode('[') || key.isKeyCode(']'))
         selectStep((selected + (key.isKeyCode('[') ? Pattern::capacity - 1 : 1)) % Pattern::capacity);
     else
@@ -466,8 +511,47 @@ bool Panel::keyPressed(const KeyPress& key) {
 }
 
 bool Panel::keyStateChanged(bool down) {
+    if (!down && !KeyPress::isKeyCurrentlyDown(KeyPress::spaceKey)) spaceHeld = false;
     if (!down && playingView && playingView->isVisible()) playingView->checkKeys();
     return false;
+}
+
+void Panel::launchDialog(DialogWindow::LaunchOptions& options) {
+    const auto opener = SafePointer<Component>(Component::getCurrentlyFocusedComponent());
+    dialog = options.launchAsync();
+    if (dialog == nullptr) return;
+    dialog->setTitle(options.dialogTitle);
+    ModalComponentManager::getInstance()->attachCallback(dialog.getComponent(),
+        ModalCallbackFunction::create([safe = SafePointer<Panel>(this), opener](int) {
+            MessageManager::callAsync([safe, opener] {
+                if (safe && Component::getCurrentlyModalComponent() == nullptr)
+                    safe->restoreFocus(opener.getComponent());
+            });
+        }));
+}
+
+namespace {
+class AudioSetup final : public AudioDeviceSelectorComponent {
+public:
+    explicit AudioSetup(AudioDeviceManager& manager)
+        : AudioDeviceSelectorComponent(manager, 0, 0, 1, 2, false, false, false, false) {
+        setTitle("Audio setup");
+        nameControls(*this);
+    }
+    void resized() override {
+        AudioDeviceSelectorComponent::resized();
+        nameControls(*this);
+    }
+private:
+    static void nameControls(Component& owner) {
+        for (auto* child : owner.getChildren()) {
+            if (auto* label = dynamic_cast<Label*>(child))
+                if (auto* target = label->getAttachedComponent())
+                    target->setTitle(label->getText().trimCharactersAtEnd(":"));
+            nameControls(*child);
+        }
+    }
+};
 }
 
 void Panel::showSettings() {
@@ -477,18 +561,26 @@ void Panel::showSettings() {
         return;
     }
     DialogWindow::LaunchOptions options;
-    auto* selector = new AudioDeviceSelectorComponent(device.manager, 0, 0, 1, 2,
-                                                       false, false, false, false);
+    auto* selector = new AudioSetup(device.manager);
     selector->setSize(510, 340);
     options.content.setOwned(selector);
     options.dialogTitle = "Audio setup";
     options.dialogBackgroundColour = surface;
     options.componentToCentreAround = this;
     options.resizable = false;
-    dialog = options.launchAsync();
+    launchDialog(options);
 }
 
-void Panel::timerCallback() {
+void Panel::announce(const String& text) {
+    if (announcementListener) announcementListener(text);
+    AccessibilityHandler::postAnnouncement(text, AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+void Panel::timerCallback() { pollUi(); }
+
+void Panel::pollUi() {
+    SafePointer<Component> before(Component::getCurrentlyFocusedComponent());
+    const bool hadFocus = before && isParentOf(before);
     playingView->poll();
     live->poll();
     timelineView->poll();
@@ -500,12 +592,17 @@ void Panel::timerCallback() {
     if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
     transport->poll(ready);
+    const auto previousStatus = status;
     if (device.updateStatus(status)) {
+        if (!ready && status != previousStatus && getPeer() != nullptr) announce(status);
         header->setStatus(status, ready);
         footerUi->setStatus(status, ready);
     }
     drumUi->poll();
     patternUi->poll();
+    if (hadFocus && Component::getCurrentlyFocusedComponent() == nullptr) {
+        restoreFocus(before);
+    }
 }
 
 void Panel::paint(Graphics& g) {

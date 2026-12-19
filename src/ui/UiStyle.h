@@ -9,8 +9,189 @@ inline const juce::Colour base{0xff121417}, surface{0xff202328}, rim{0xff373b42}
     bright{0xfff0f3f5}, dim{0xffa9b1bd}, mint{0xff63ebc1}, amber{0xffffb24f},
     lilac{0xffb7a4ff}, violet{0xffb7a4ff}, keyFill{0xff343941};
 
+// A compact, on-demand value for a drawn surface or a button whose label
+// changes as it is edited. Playback never has to publish a value.
+class Readout final : public juce::AccessibilityTextValueInterface {
+public:
+    explicit Readout(std::function<juce::String()> reader) : read(std::move(reader)) {}
+    bool isReadOnly() const override { return true; }
+    juce::String getCurrentValueAsString() const override { return read(); }
+    void setValueAsString(const juce::String&) override {}
+private:
+    std::function<juce::String()> read;
+};
+
+inline void drawFocusRing(juce::Graphics& g, juce::Rectangle<float> area) {
+    area = area.reduced(1.f);
+    g.setColour(juce::Colours::black);
+    g.drawRoundedRectangle(area, 5, 5);
+    g.setColour(juce::Colours::white);
+    g.drawRoundedRectangle(area, 5, 2);
+}
+
+class Slider : public juce::Slider {
+public:
+    bool keyPressed(const juce::KeyPress& key) override {
+        if (!isEnabled()) return false;
+        if (key == juce::KeyPress::returnKey && isTextBoxEditable()) {
+            showTextBox();
+            return true;
+        }
+        if (key == juce::KeyPress::backspaceKey && isDoubleClickReturnEnabled()) {
+            setValue(getDoubleClickReturnValue(), juce::sendNotificationSync);
+            return true;
+        }
+        return juce::Slider::keyPressed(key);
+    }
+};
+
+class Group : public juce::Component {
+public:
+    void focusOfChildComponentChanged(juce::Component::FocusChangeType) override {
+        if (findParentComponentOfClass<juce::DialogWindow>()) repaint();
+    }
+    void paintOverChildren(juce::Graphics& g) override {
+        if (!findParentComponentOfClass<juce::DialogWindow>()) return;
+        auto* current = juce::Component::getCurrentlyFocusedComponent();
+        if (isParentOf(current))
+            drawFocusRing(g, getLocalArea(current, current->getLocalBounds()).toFloat());
+    }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
+        return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+    }
+};
+
+class CursorSurface : public juce::Component {
+public:
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
+        return std::make_unique<juce::AccessibilityHandler>(
+            *this, juce::AccessibilityRole::group, juce::AccessibilityActions{},
+            juce::AccessibilityHandler::Interfaces{
+                std::make_unique<Readout>([this] { return cursorValue(); })});
+    }
+    // Focus stays on the surface while its cursor moves, so tell a screen
+    // reader that there is something new to read.
+    void cursorChanged() {
+        const auto value = cursorValue();
+        if (value == lastValue) return;
+        lastValue = value;
+        if (!hasKeyboardFocus(false)) return;
+        if (cursorListener) cursorListener(value);
+        if (auto* handler = getAccessibilityHandler())
+            handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
+    }
+    std::function<void(const juce::String&)> cursorListener;
+private:
+    virtual juce::String cursorValue() const = 0;
+    juce::String lastValue;
+};
+
+class Button : public juce::TextButton {
+public:
+    using juce::TextButton::TextButton;
+
+    void setChoice() { choice = true; }
+    bool isChoice() const { return choice; }
+    std::function<bool()> readSelection;
+    std::function<juce::String()> readValue;
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
+        return std::make_unique<Handler>(*this);
+    }
+private:
+    bool choice = false;
+    bool chosen() const { return readSelection ? readSelection() : getToggleState(); }
+
+    class Handler final : public juce::AccessibilityHandler {
+    public:
+        explicit Handler(Button& owner)
+            : AccessibilityHandler(owner,
+                  owner.choice ? juce::AccessibilityRole::radioButton
+                    : owner.isToggleable() ? juce::AccessibilityRole::toggleButton
+                    : juce::AccessibilityRole::button,
+                  actionsFor(owner),
+                  Interfaces{std::make_unique<Readout>([&owner] {
+                      if (owner.readValue) return owner.readValue();
+                      if (owner.choice) return juce::String(owner.chosen() ? "Selected" : "Unselected");
+                      if (owner.isToggleable()) return juce::String(owner.getToggleState() ? "On" : "Off");
+                      return juce::String{};
+                  })}),
+              control(owner) {}
+
+        juce::String getTitle() const override {
+            const auto title = control.getTitle();
+            return title.isNotEmpty() ? title : control.getButtonText();
+        }
+        juce::String getHelp() const override { return control.getTooltip(); }
+        juce::AccessibleState getCurrentState() const override {
+            auto state = control.isEnabled() ? AccessibilityHandler::getCurrentState()
+                                             : juce::AccessibleState{};
+            if (control.choice) {
+                state = state.withSelectable();
+                return control.chosen() ? state.withSelected() : state;
+            }
+            if (control.isToggleable()) {
+                state = state.withCheckable();
+                return control.getToggleState() ? state.withChecked() : state;
+            }
+            return state;
+        }
+    private:
+        static juce::AccessibilityActions actionsFor(Button& owner) {
+            const auto press = [&owner] { if (owner.isEnabled()) owner.triggerClick(); };
+            auto actions = juce::AccessibilityActions{}.addAction(juce::AccessibilityActionType::press, press);
+            if (owner.isToggleable() || owner.choice)
+                actions = actions.addAction(juce::AccessibilityActionType::toggle, press);
+            return actions;
+        }
+        Button& control;
+    };
+};
+
 inline void focus(juce::Component& c) {
-    if (c.isShowing() || c.isOnDesktop()) c.grabKeyboardFocus();
+    if (c.isShowing() && c.getPeer() != nullptr && c.isEnabled()) c.grabKeyboardFocus();
+}
+
+inline juce::TextEditor* fileNameEditor(juce::Component& dialog) {
+    for (auto* child : dialog.getChildren()) {
+        if (auto* browser = dynamic_cast<juce::FileBrowserComponent*>(child)) {
+            for (auto* field : browser->getChildren()) {
+                if (auto* editor = dynamic_cast<juce::TextEditor*>(field);
+                    editor && !editor->isReadOnly())
+                    return editor;
+            }
+        } else if (auto* editor = fileNameEditor(*child)) return editor;
+    }
+    return nullptr;
+}
+
+inline void focusCurrentFileName() {
+    // The chooser takes focus on opening. Install the same shortcut on its
+    // browser's window as a way back after browsing its file list.
+    class FileNameShortcut final : public juce::KeyListener {
+    public:
+        bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
+            if (!key.getModifiers().isCommandDown() || (!key.isKeyCode('L') && !key.isKeyCode('l')))
+                return false;
+            if (auto* dialog = juce::Component::getCurrentlyModalComponent())
+                if (auto* editor = fileNameEditor(*dialog)) {
+                    focus(*editor);
+                    editor->selectAll();
+                    return true;
+                }
+            return false;
+        }
+    };
+    static FileNameShortcut shortcut;
+    if (auto* dialog = juce::Component::getCurrentlyModalComponent())
+        if (auto* editor = fileNameEditor(*dialog)) {
+            dialog->addKeyListener(&shortcut);
+            editor->setTitle("File name");
+            editor->setExplicitFocusOrder(1);
+            juce::MessageManager::callAsync([safe = juce::Component::SafePointer<juce::TextEditor>(editor)] {
+                if (safe) focus(*safe);
+            });
+        }
 }
 
 inline int columnX(int i) { return 116 + 50 * i + 6 * (i / 4); }
@@ -84,22 +265,50 @@ struct Style final : juce::LookAndFeel_V4 {
     juce::Label* createSliderTextBox(juce::Slider&) override;
 };
 
+inline double contrast(juce::Colour first, juce::Colour second) {
+    auto luminance = [](juce::Colour colour) {
+        const auto channel = [](double x) {
+            return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * channel(colour.getFloatRed()) + 0.7152 * channel(colour.getFloatGreen())
+             + 0.0722 * channel(colour.getFloatBlue());
+    };
+    const auto a = luminance(first), b = luminance(second);
+    return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
+}
+
+inline juce::Colour buttonFill(const juce::Button& button, juce::Colour colour, bool hover, bool down) {
+    const auto fill = down ? colour.darker(0.2f) : hover ? colour.brighter(0.13f) : colour;
+    return bool(button.getProperties()["outsideLoop"]) ? surface.interpolatedWith(fill, 0.4f) : fill;
+}
+
 inline void Style::drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour& colour,
                                         bool hover, bool down) {
-    const auto fill = down ? colour.darker(0.2f) : hover ? colour.brighter(0.13f) : colour;
+    const bool playingScene = bool(b.getProperties()["scenePlaying"]);
+    const auto fill = buttonFill(b, playingScene ? amber : bool(b.getProperties()["launchLit"])
+        ? b.findColour(juce::TextButton::buttonOnColourId) : colour, hover, down);
     box(g, b.getLocalBounds().toFloat().reduced(1), fill,
         b.hasKeyboardFocus(true) ? bright : fill.brighter(0.12f), 6);
 }
 
-inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, bool) {
-    const auto text = b.getButtonText();
+inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool hover, bool down) {
+    const bool playingScene = bool(b.getProperties()["scenePlaying"]);
+    const bool lit = b.getToggleState() || bool(b.getProperties()["launchLit"]);
+    const auto fill = buttonFill(b, playingScene ? amber : b.findColour(lit
+        ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId), hover, down);
+    const auto legible = [fill, &b](juce::Colour preferred) {
+        if (!b.isEnabled() || contrast(preferred, fill) >= 4.5) return preferred;
+        return contrast(juce::Colours::white, fill) > contrast(juce::Colours::black, fill)
+            ? juce::Colours::white : juce::Colours::black;
+    };
+    const auto text = b.getProperties().getWithDefault("paintText", b.getButtonText()).toString();
     if (b.getName() == "Side panel") {
         const bool exporting = b.getProperties()["exportProgress"].toString().isNotEmpty();
         const auto progress = b.getProperties()["exportProgress"].toString();
-        const auto textColour = b.getToggleState() ? ink : bright;
+        const auto textColour = legible(b.getToggleState() ? ink : bright);
         if (exporting) {
             label(g, text, 0, 2, b.getWidth(), 17, 12.f, textColour, juce::Justification::centred);
-            label(g, progress, 0, 17, b.getWidth(), 15, 12.f, amber, juce::Justification::centred);
+            label(g, progress, 0, 17, b.getWidth(), 15, 12.f, legible(amber), juce::Justification::centred);
         } else {
             label(g, text, 0, 0, b.getWidth(), b.getHeight(), 12.f, textColour,
                   juce::Justification::centred);
@@ -113,7 +322,7 @@ inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, 
     if (b.getName() == "Scene range") {
         const auto playing = b.getProperties()["playing"].toString();
         if (playing.isEmpty()) {
-            g.setColour(b.isEnabled() ? bright : dim);
+            g.setColour(legible(b.isEnabled() ? bright : dim));
             g.setFont(juce::FontOptions(12.f, juce::Font::bold));
             drawFittedText(g, text, 4, 0, b.getWidth() - 8, b.getHeight(), juce::Justification::centred, 1, 0.8f);
         } else {
@@ -127,7 +336,7 @@ inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, 
         return;
     }
     if (b.getName() == "Lock selector") {
-        g.setColour(b.isEnabled() ? bright : dim);
+        g.setColour(legible(b.isEnabled() ? bright : dim));
         g.setFont(juce::FontOptions(12.f, juce::Font::bold));
         drawText(g, text, 0, 0, b.getWidth(), b.getHeight(), juce::Justification::centred);
         if (bool(b.getProperties()["hiddenLock"])) {
@@ -137,7 +346,7 @@ inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, 
         return;
     }
     if (b.getName() == "Mixer view") {
-        g.setColour(b.getToggleState() ? ink : b.isEnabled() ? bright : dim);
+        g.setColour(legible(b.getToggleState() ? ink : b.isEnabled() ? bright : dim));
         g.setFont(juce::FontOptions(15.f, juce::Font::bold));
         drawText(g, text, 0, 0, b.getWidth(), b.getHeight(), juce::Justification::centred);
         if (bool(b.getProperties()["sendDot"])) {
@@ -149,7 +358,13 @@ inline void Style::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, 
     const bool compact = bool(b.getProperties()["compactText"]);
     const bool isPlay = text == "Play";
     const bool icon = isPlay || text == "Stop";
-    const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
+    const auto colour = legible(isPlay || lit ? ink : b.isEnabled() ? bright : dim);
+    if (const auto* control = dynamic_cast<const Button*>(&b);
+        control && (control->isChoice() || control->isToggleable()) && b.getToggleState()
+        && !bool(b.getProperties()["textMarksState"])) {
+        g.setColour(colour);
+        g.fillEllipse(4.f, 4.f, 4.f, 4.f);
+    }
     const float x = b.getWidth() * 0.5f - (compact ? 24 : 32), y = b.getHeight() * 0.5f;
     g.setColour(colour);
     if (isPlay) {
@@ -188,6 +403,19 @@ inline juce::Label* Style::createSliderTextBox(juce::Slider& s) {
     l->setFont(juce::FontOptions(s.getName() == "Tempo" ? 23.f : 15.f, juce::Font::bold));
     // Fonts differ in width between systems. Leave the text all the room there is.
     l->setBorderSize({1, 1, 1, 1});
+    l->setColour(juce::TextEditor::focusedOutlineColourId, bright);
+    l->onEditorShow = [l, &s] {
+        if (auto* editor = l->getCurrentTextEditor()) editor->setTitle(s.getTitle() + " value");
+    };
+    l->onEditorHide = [l, safe = juce::Component::SafePointer<juce::Slider>(&s)] {
+        if (!l->hasKeyboardFocus(true)) return;
+        juce::MessageManager::callAsync([safe] {
+            auto* current = juce::Component::getCurrentlyFocusedComponent();
+            if (safe && (!current || safe->isParentOf(current))
+                && !safe->isCurrentlyBlockedByAnotherModalComponent())
+                focus(*safe);
+        });
+    };
     return l;
 }
 

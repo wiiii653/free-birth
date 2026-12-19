@@ -42,6 +42,7 @@ PatternBankPanel::PatternBankPanel(Engine& e, Actions a) : engine(e), actions(st
         auto& b = bankButtons[size_t(i)];
         ui::addButton(style, *this, b, {}, ui::mint);
         b.setButtonText(String(Pattern::label(i)));
+        b.setChoice();
         b.onClick = [this, i] { if (actions.onBank) actions.onBank(i); };
         auto& pb = pages[size_t(i)];
         ui::addButton(style, *this, pb, {}, ui::violet);
@@ -49,6 +50,7 @@ PatternBankPanel::PatternBankPanel(Engine& e, Actions a) : engine(e), actions(st
         const auto stepInfo = "View steps " + String(16 * i + 1) + " to " + String(16 * i + 16)
                             + ". Raise Length to include dimmed steps in playback.";
         pb.setName("Steps " + String(16 * i + 1) + " to " + String(16 * i + 16));
+        pb.setChoice();
         pb.setTitle("Steps " + String(16 * i + 1) + " to " + String(16 * i + 16));
         pb.setTooltip(stepInfo);
         pb.onClick = [this, i] { if (actions.onPage) actions.onPage(i); };
@@ -85,17 +87,10 @@ void PatternBankPanel::paint(Graphics& g) {
     ui::label(g, status, 16, 167, 200, 14, 13, statusInSong ? ui::amber : ui::dim);
 }
 
-String PatternBankPanel::currentStatus(bool& inSong) const {
-    const auto& current = engine.tracks[size_t(currentTrack)];
-    const int sounding = current.sounding.load();
-    inSong = engine.playing() && engine.timeline.position.load() >= 0;
-    if (!inSong) return "Selected " + String(Pattern::label(current.selected()));
-    return sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding));
-}
-
 void PatternBankPanel::syncWorkspace(bool kit, const StringArray& synthPresets, bool pasteEnabled,
                                      int page, int stepPage) {
     patternPage = page;
+    patches.setTitle(ui::trackName(currentTrack) + " preset");
     patches.clear(dontSendNotification);
     patches.setTextWhenNothingSelected("Load preset...");
     patches.addItemList(kit ? StringArray{"Original", "Tight", "Sub room", "High voltage"}
@@ -115,7 +110,7 @@ void PatternBankPanel::setPatternPage(int page, int selectedSlot) {
         b.setButtonText(patternName);
         b.setToggleState(slot == selectedSlot, dontSendNotification);
         b.setName("Edit pattern " + patternName);
-        b.setTitle("Edit pattern " + patternName);
+        b.setTitle(ui::trackName(currentTrack) + " pattern " + patternName);
         b.setTooltip("Edit pattern " + patternName + ". In Pattern mode it plays on the next sixteenth.");
     }
     pageLabel.setText(String(patternPage + 1), dontSendNotification);
@@ -142,12 +137,13 @@ void PatternBankPanel::poll() {
         bankButtons[size_t(k)].setColour(TextButton::buttonOnColourId,
             playing && sounding == patternPage * Pattern::pageSize + k ? ui::amber : ui::mint);
     }
-    // The song position starts a block after Play, so compare the text itself.
-    bool inSong = false;
-    const auto text = currentStatus(inSong);
-    if (text == status && inSong == statusInSong) return;
-    status = text;
+    const bool inSong = playing && engine.timeline.position.load() >= 0;
+    const int slot = inSong ? sounding : engine.tracks[size_t(currentTrack)].selected();
+    if (slot == statusSlot && inSong == statusInSong) return;
+    statusSlot = slot;
     statusInSong = inSong;
+    status = inSong && slot == Scene::rest ? String("Live rest")
+        : (inSong ? "Live " : "Selected ") + String(Pattern::label(slot));
     repaint(0, 160, 288, 22);
 }
 }

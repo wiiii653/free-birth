@@ -5,7 +5,7 @@
 
 namespace fb {
 struct Project;
-class TransportPanel final : public juce::Component {
+class TransportPanel final : public ui::Group {
 public:
     TransportPanel(Engine& engine, std::function<void()> onPlay, std::function<void()> onStop,
                    std::function<void()> onKeys, std::function<void(bool)> onMonitor);
@@ -25,15 +25,16 @@ public:
         if (mute.onClick) mute.onClick();
         if (mute.onStateChange) mute.onStateChange();
     }
-    void focusFirst();
+    juce::Component& anchor();
+    ui::Button& keysOpener() { return keys; }
 private:
     void setCompactText(bool compact);
     ui::Style style;
     Engine& engine;
     std::function<void()> playCallback, stopCallback, keysCallback;
     std::function<void(bool)> monitorCallback;
-    juce::TextButton play{"Play"}, stop{"Stop"}, monitor{"440 Hz"}, keys{"Keys   R"}, mute{"Mute"};
-    juce::Slider tempo, gain;
+    ui::Button play{"Play"}, stop{"Stop"}, monitor{"440 Hz"}, keys{"Keys   R"}, mute{"Mute"};
+    ui::Slider tempo, gain;
     float meter = 0;
     unsigned meterBars = 0;
     bool compact = false, narrow = false;

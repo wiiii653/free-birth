@@ -1,4 +1,5 @@
 #pragma once
+#include "UiStyle.h"
 #include "sequencer/Session.h"
 #include <array>
 #include "midi/Port.h"
@@ -7,7 +8,7 @@
 
 namespace fb {
 class Panel;
-class TimelineView final : public juce::Component, private juce::MidiInputCallback {
+class TimelineView final : public ui::Group, private juce::MidiInputCallback {
 public:
     explicit TimelineView(Panel&);
     ~TimelineView() override;
@@ -19,7 +20,7 @@ public:
     void reset();
     void refresh();
     void changeRange(int delta);
-    void focusEditor() { ui::focus(mode); }
+    juce::Component& anchor() { return mode; }
     void visibilityChanged() override;
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;
@@ -39,11 +40,12 @@ private:
     bool canRoute() const;
     void outputControls();
     void applyControls();
-    void edit(int column, int row);
-    struct Cell final : juce::TextButton {
+    void edit(int column, int row, bool reverse = false);
+    struct Cell final : ui::Button {
         TimelineView* view = nullptr;
-        int column = 0;
+        int column = 0, row = 0;
         juce::String help;
+        bool keyPressed(const juce::KeyPress&) override;
         void mouseUp(const juce::MouseEvent&) override;
     };
     void arrange(Arrangement);
@@ -53,29 +55,29 @@ private:
     void updateRangeControl();
     int selected = 0;
     int rangeStart = 0;
-    juce::TextButton capture{"Capture"}, duplicate{"Duplicate"}, earlier{"Left"}, later{"Right"},
+    ui::Button capture{"Capture"}, duplicate{"Duplicate"}, earlier{"Left"}, later{"Right"},
                      remove{"Delete"}, carry{"Carry"}, sceneRange{"Scenes 1-16"};
     juce::ComboBox sceneNumber;
-    juce::Slider duration;
+    ui::Slider duration;
     Panel& panel;
     Engine& engine;
     SessionHistory changes;
     static constexpr int visibleColumns = 16;
     std::array<std::array<Cell, 6>, visibleColumns> cells;
-    juce::TextButton mode{"Pattern"}, undo{"Undo"}, redo{"Redo"}, stems{"Export stems"};
-    juce::TextButton learn{"Learn"}, unbind{"Clear"}, sync{"Follow clock"}, refreshPorts{"Scan"};
+    ui::Button mode{"Pattern"}, undo{"Undo"}, redo{"Redo"}, stems{"Export stems"};
+    ui::Button learn{"Learn"}, unbind{"Clear"}, sync{"Follow clock"}, refreshPorts{"Scan"};
     juce::ComboBox length, ports, destinations;
     juce::Array<juce::MidiDeviceInfo> devices;
     std::unique_ptr<juce::MidiInput> input;
     midi::Port output{engine.midiOut};
     juce::Array<juce::MidiDeviceInfo> outputs;
     juce::ComboBox outPorts;
-    juce::TextButton splitButton{"Split MIDI"}, timing{"Timing check"};
-    juce::TextButton outScan{"Scan"}, clockOut{"Clock"}, panic{"Panic"};
-    std::array<juce::TextButton,4> routes;
+    ui::Button splitButton{"Split MIDI"}, timing{"Timing check"};
+    ui::Button outScan{"Scan"}, clockOut{"Clock"}, panic{"Panic"};
+    std::array<ui::Button,4> routes;
     std::array<juce::ComboBox,4> channelBoxes;
-    juce::Slider offset;
-    juce::TextButton defaults{"Reset"}, presets{"Routing presets"};
+    ui::Slider offset;
+    ui::Button defaults{"Reset"}, presets{"Routing presets"};
     midi::Routing routing;
     int baseLead{};
     unsigned selection = midi::Output::all;

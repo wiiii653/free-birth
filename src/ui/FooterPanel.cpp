@@ -44,14 +44,20 @@ FooterPanel::FooterPanel(Actions a) : actions(std::move(a)) {
     setTitle("Footer");
     ui::addButton(style, *this, soundButton, {}, ui::mint);
     soundButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    soundButton.setTitle("Sound view");
+    soundButton.setToggleable(true);
     soundButton.setTooltip("Voice layers, distortion, chorus and compression (V)");
     soundButton.onClick = [this] { if (actions.onSound) actions.onSound(); };
     ui::addButton(style, *this, showSong, {}, ui::mint);
     showSong.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    showSong.setTitle("Song view");
+    showSong.setToggleable(true);
     showSong.setTooltip("Song timeline, MIDI input and output, mixer undo and stems (T).");
     showSong.onClick = [this] { if (actions.onSong) actions.onSong(); };
     ui::addButton(style, *this, showRack, {}, ui::violet);
     showRack.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
+    showRack.setTitle("FX and Swing view");
+    showRack.setToggleable(true);
     showRack.setTooltip("Open the master effects, automation, swing and probability seed (F).");
     showRack.onClick = [this] { if (actions.onEffects) actions.onEffects(); };
     for (int k = 0; k < 2; ++k) {
@@ -93,6 +99,7 @@ FooterPanel::FooterPanel(Actions a) : actions(std::move(a)) {
         };
     }
     ui::addButton(style, *this, help, {}, ui::mint);
+    help.setTitle("Help");
     help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
     help.onClick = [this] { if (actions.onHelp) actions.onHelp(); };
     ui::addButton(style, *this, license, {}, ui::mint);

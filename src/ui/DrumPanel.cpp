@@ -7,7 +7,7 @@ DrumPanel::DrumPanel(Engine& e, std::function<void()> onChanged) : engine(e) {
     setComponentID("DrumEditor");
     setTitle("Drum editor");
     for (int i = 0; i < 2; ++i) {
-        grids[size_t(i)] = std::make_unique<DrumGrid>(engine.kits[size_t(i)]);
+        grids[size_t(i)] = std::make_unique<DrumGrid>(engine.kits[size_t(i)], i + 2);
         addChildComponent(*grids[size_t(i)]);
         grids[size_t(i)]->setLookAndFeel(&style);
         grids[size_t(i)]->changed = onChanged;

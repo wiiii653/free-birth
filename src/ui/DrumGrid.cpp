@@ -8,7 +8,13 @@ int xAt(int col) { return 96 + 50 * col + 6 * (col / 4); }
 int yAt(int row) { return 23 + 25 * row; }
 }
 
-DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
+DrumGrid::DrumGrid(drums::Machine& machine, int track) : kit(machine), kitName(ui::trackName(track)) {
+    addAndMakeVisible(hitCursor);
+    hitCursor.setWantsKeyboardFocus(true);
+    hitCursor.setTitle(kitName + " grid");
+    hitCursor.setDescription("Arrows move between drums and steps. Enter toggles a hit. A accents.");
+    hitCursor.setInterceptsMouseClicks(false, false);
+    accent.setToggleable(true);
     auto add = [this](TextButton& b, Rectangle<int> bounds, Colour on) {
         addAndMakeVisible(b);
         b.setBounds(bounds);
@@ -21,11 +27,15 @@ DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
         auto& name = names[i];
         add(name, {9, yAt(i), 82, 24}, mint);
         name.setButtonText(kit.sound(i).name);
+        name.setWantsKeyboardFocus(false);
+        name.setAccessible(false);
         name.setTooltip("Select this drum for sound and pattern editing.");
-        name.onClick = [this, i] { select(i, step); };
+        name.onClick = [this, i] { select(i, step); focusHit(); };
         for (int j = 0; j < Clock::steps; ++j) {
             auto& cell = cells[i][j];
             add(cell, {xAt(j), yAt(i), 46, 24}, mint);
+            cell.setWantsKeyboardFocus(false);
+            cell.setAccessible(false);
             cell.setTitle(name.getButtonText() + " step " + String(page() * Clock::steps + j + 1));
             cell.setTooltip(cell.getTitle() + " - click to toggle, Shift-click to accent.");
             cell.setColour(TextButton::buttonColourId, j % 4 == 0 ? Colour{0xff404650} : Colour{0xff2e323a});
@@ -35,6 +45,7 @@ DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
                 row = i;
                 step = page() * Clock::steps + j;
                 toggle(ModifierKeys::getCurrentModifiers().isShiftDown());
+                focusHit();
             };
         }
     }
@@ -78,12 +89,27 @@ DrumGrid::DrumGrid(drums::Machine& machine) : kit(machine) {
     refresh();
 }
 
+String DrumGrid::HitCursor::cursorValue() const {
+    const auto hit = grid.selectedHit();
+    return String(grid.rowName()) + " step " + String(grid.step + 1)
+        + (hit.enabled ? hit.accent ? ", accented hit" : ", hit" : ", rest")
+        + (grid.step < grid.length ? "" : ", outside loop");
+}
+
+bool DrumGrid::HitCursor::keyPressed(const KeyPress& key) {
+    if (key == KeyPress::leftKey) grid.moveStep(-1);
+    else if (key == KeyPress::rightKey) grid.moveStep(1);
+    else if (key == KeyPress::returnKey) grid.toggle(false);
+    else return false;
+    return true;
+}
+
 void DrumGrid::setPosition(int position, int steps) {
     if (length != steps) {
         length = steps;
         for (int i = 0; i < kit.size(); ++i)
             for (int j = 0; j < Clock::steps; ++j)
-                cells[i][j].setAlpha(page() * Clock::steps + j < length ? 1.f : 0.4f);
+                cells[i][j].getProperties().set("outsideLoop", page() * Clock::steps + j >= length);
     }
     if (cursor != position) {
         cursor = position;
@@ -140,19 +166,21 @@ void DrumGrid::refresh() {
             cells[i][j].setTitle(names[i].getButtonText() + " step " + String(index + 1) + ", " + state
                                  + (data.customized() ? ", custom settings" : "")
                                  + (index < length ? "" : ", outside loop"));
-            cells[i][j].setButtonText(data.enabled && data.accent ? "A" : "");
+            cells[i][j].setButtonText(data.enabled ? data.accent ? "A" : "+" : "");
             cells[i][j].setTooltip(cells[i][j].getTitle() + " - click to toggle, Shift-click to accent.");
-            cells[i][j].setAlpha(index < length ? 1.f : 0.4f);
+            cells[i][j].getProperties().set("outsideLoop", index >= length);
             cells[i][j].setToggleState(data.enabled, dontSendNotification);
             cells[i][j].setColour(TextButton::buttonOnColourId, data.accent ? amber : mint);
         }
     }
+    hitCursor.setBounds(cells[row][step % Clock::steps].getBounds());
+    hitCursor.cursorChanged();
     const auto data = kit.lanes[row].pattern.get(step);
     const auto tone = kit.lanes[row].tone();
     for (auto* s : {&pitch, &decay, &level, &trim, &velocity})
-        s->setTitle(names[row].getButtonText() + " " + s->getName());
-    accent.setTitle(names[row].getButtonText() + " step " + String(step + 1) + " accent");
-    reverse.setTitle(names[row].getButtonText() + " reverse");
+        s->setTitle(kitName + " " + kit.sound(row).name + " " + s->getName());
+    accent.setTitle(kitName + " " + kit.sound(row).name + " accent");
+    reverse.setTitle(kitName + " " + kit.sound(row).name + " reverse");
     accent.setToggleState(data.enabled && data.accent, dontSendNotification);
     velocity.setValue(data.velocity, dontSendNotification);
     pitch.setValue(tone.pitch, dontSendNotification);
@@ -183,7 +211,7 @@ void DrumGrid::paint(Graphics& g) {
             g.setColour(amber);
             g.fillRoundedRectangle(float(x + 2), 0, 42, 21, 4);
         }
-        g.setColour(page() * Clock::steps + j == cursor ? dark : page() * Clock::steps + j < length ? dim : dim.darker());
+        g.setColour(page() * Clock::steps + j == cursor ? dark : page() * Clock::steps + j < length ? dim : Colour{0xff959da9});
         ui::drawText(g, String(page() * Clock::steps + j + 1).paddedLeft('0', 2), x, 0, 46, 21, Justification::centred);
     }
     g.setColour(Colours::white);

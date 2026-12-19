@@ -31,7 +31,7 @@ TEST_CASE("HeaderPanel lays out and edits header controls") {
     CHECK(live.calls == 1);
     click(*textButton(header, "Audio"));
     CHECK(audio.calls == 1);
-    auto* mute = button(header, "Mute Acid A");
+    auto* mute = button(header, "Acid A header mute");
     REQUIRE(mute != nullptr);
     click(*mute);
     CHECK(engine->tracks[0].muted.load() == 1);
@@ -46,7 +46,7 @@ TEST_CASE("HeaderPanel lays out and edits header controls") {
     project.tracks[1].mute = true;
     header.syncMutes(project);
     CHECK(mute->getToggleState() == false);
-    CHECK(button(header, "Mute Acid B")->getToggleState() == true);
+    CHECK(button(header, "Acid B header mute")->getToggleState() == true);
 }
 
 TEST_CASE("TransportPanel edits the engine and honours external clock and meters") {
@@ -235,7 +235,7 @@ TEST_CASE("MixerPanel keeps each strip on its own track and switches views") {
     CHECK(engine->tracks[0].delaySend.load() == 37);
     CHECK(engine->tracks[3].reverbSend.load() == 64);
     CHECK(engine->tracks[1].delaySend.load() == 0);
-    auto* muteC = find<juce::TextButton>(mixer, "Mute Drum 08");
+    auto* muteC = find<juce::TextButton>(mixer, "Drum 08 mixer mute");
     REQUIRE(muteC != nullptr);
     click(*muteC);
     CHECK(engine->tracks[2].muted.load() == 1);
@@ -262,7 +262,7 @@ TEST_CASE("MixerPanel keeps each strip on its own track and switches views") {
     CHECK(find<juce::Slider>(mixer, "Acid B pan")->getValue() == 25);
     CHECK(find<juce::Slider>(mixer, "Drum 08 delay send")->getValue() == 50);
     CHECK(find<juce::Slider>(mixer, "Drum 09 reverb send")->getValue() == 75);
-    CHECK(find<juce::TextButton>(mixer, "Solo Drum 09. Mute takes priority.")->getToggleState() == true);
+    CHECK(find<juce::TextButton>(mixer, "Drum 09 solo")->getToggleState() == true);
     engine->tracks[0].gain.store(5);
     engine->tracks[0].pan.store(-12);
     engine->tracks[0].delaySend.store(9);

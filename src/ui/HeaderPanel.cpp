@@ -13,9 +13,12 @@ HeaderPanel::HeaderPanel(Engine& e, std::function<void(int)> onSelectTrack,
     setTitle("Header");
     ui::addButton(style, *this, live, {795, 14, 65, 38}, ui::amber);
     live.setColour(TextButton::buttonColourId, Colour{0xff815126});
+    live.setTitle("Live");
+    live.setToggleable(true);
     live.setTooltip("Launch patterns, record a song and edit groove (L)");
     live.onClick = std::move(onLive);
     audio.setButtonText("Audio");
+    audio.setTitle("Audio setup");
     ui::addButton(style, *this, audio, {862, 14, 78, 38}, ui::mint);
     audio.onClick = std::move(onAudioSetup);
     for (int i = 0; i < 4; ++i) {
@@ -26,7 +29,9 @@ HeaderPanel::HeaderPanel(Engine& e, std::function<void(int)> onSelectTrack,
         ui::addButton(style, *this, button, {x + 101, 14, 34, 38}, ui::amber);
         tab.setButtonText(ui::trackName(i));
         button.setButtonText("M");
-        button.setTitle("Mute " + tab.getButtonText());
+        tab.setTitle(tab.getButtonText());
+        tab.setChoice();
+        button.setTitle(tab.getButtonText() + " header mute");
         button.setTooltip(button.getTitle() + " without stopping the track.");
         button.setClickingTogglesState(true);
         tab.onClick = [this, i] { if (selectTrack) selectTrack(i); };
@@ -36,12 +41,13 @@ HeaderPanel::HeaderPanel(Engine& e, std::function<void(int)> onSelectTrack,
     }
     ui::addButton(style, *this, sidePanel, {10, 14, 66, 38}, ui::mint);
     sidePanel.setName("Side panel");
+    sidePanel.setToggleable(true);
     sidePanel.setTitle("Side panel");
     sidePanel.setTooltip("Open the project, pattern bank and mixer side panel (I)");
     sidePanel.onClick = std::move(onSidePanel);
     ui::addButton(style, *this, help, {784, 14, 66, 38}, ui::mint);
-    help.setTitle("Keyboard shortcuts and audio diagnostics (F1)");
-    help.setTooltip(help.getTitle());
+    help.setTitle("Help");
+    help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
     help.onClick = std::move(onHelp);
     ui::addButton(style, *this, license, {858, 14, 78, 38}, ui::mint);
     license.setTitle("License and copyright");
@@ -97,8 +103,11 @@ void HeaderPanel::setMode(bool compact, bool narrow, bool shortLayout) {
 
 void HeaderPanel::setSidePanelState(bool open, bool dirty, bool exporting, int progress) {
     const bool showDot = dirty && !open;
-    const auto progressText = exporting && !open && progress >= 0
-        ? String(std::clamp(progress, 0, 100)) + "%" : String();
+    const int shownProgress = exporting && !open && progress >= 0 ? std::clamp(progress, 0, 100) : -1;
+    const std::array state{int(open), int(showDot), shownProgress};
+    if (state == sideState) return;
+    sideState = state;
+    const auto progressText = shownProgress < 0 ? String() : String(shownProgress) + "%";
     sidePanel.setToggleState(open, dontSendNotification);
     sidePanel.getProperties().set("unsavedDot", showDot);
     sidePanel.getProperties().set("exportProgress", progressText);

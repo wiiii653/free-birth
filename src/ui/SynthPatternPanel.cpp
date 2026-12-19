@@ -16,6 +16,12 @@ SynthPatternPanel::SynthPatternPanel(Engine& e, std::function<PatternEditor&()> 
         ui::addButton(style, *this, c.on, {}, ui::mint);
         ui::addButton(style, *this, c.accent, {}, ui::amber);
         ui::addButton(style, *this, c.slide, {}, ui::lilac);
+        c.pitch.setChoice();
+        c.pitch.readValue = [&c] { return c.pitch.getButtonText() + (c.pitch.getToggleState() ? ", selected" : ""); };
+        for (auto* toggle : {&c.on, &c.accent, &c.slide}) {
+            toggle->setToggleable(true);
+            toggle->getProperties().set("textMarksState", true);
+        }
         const auto id = "Page column " + String(i + 1);
         c.pitch.setComponentID("column " + String(i + 1) + " pitch");
         c.on.setComponentID("column " + String(i + 1) + " on");
@@ -37,8 +43,9 @@ SynthPatternPanel::SynthPatternPanel(Engine& e, std::function<PatternEditor&()> 
                 if (b == &col.slide) step.slide = !step.slide;
                 if (b != &col.pitch) {
                     editor().edit(index, step);
-                    if (selectStep) selectStep(index);
-                } else if (selectStep) selectStep(index);
+                }
+                if (selectStep) selectStep(index);
+                if (b->hasKeyboardFocus(false)) ui::focus(*b);
             };
         }
     }
@@ -132,6 +139,8 @@ void SynthPatternPanel::setTrack(int track, bool kit) {
 void SynthPatternPanel::setSelected(int index) {
     selected = std::clamp(index, 0, Pattern::capacity - 1);
     const auto step = engine.bass[size_t(currentTrack)].pattern.get(selected);
+    for (auto* slider : {&note, &velocity, &gate})
+        slider->setTitle(ui::trackName(currentTrack) + " " + slider->getName());
     note.setValue(step.note, dontSendNotification);
     velocity.setValue(step.velocity, dontSendNotification);
     gate.setValue(step.gate, dontSendNotification);
@@ -142,14 +151,14 @@ void SynthPatternPanel::setSelected(int index) {
         const int indexInPage = page * Clock::steps + j;
         const auto data = engine.bass[size_t(currentTrack)].pattern.get(indexInPage);
         for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
-            b->setAlpha(indexInPage < steps ? 1.f : 0.4f);
-        const auto prefix = ui::trackName(currentTrack) + " step " + String(indexInPage + 1) + ", ";
-        c.pitch.setTitle(prefix + ui::noteName(data.note)
-                         + (data.customized() ? ", custom settings" : "")
-                         + (indexInPage < steps ? "" : ", outside loop"));
-        c.on.setTitle(prefix + (data.enabled ? "on" : "rest"));
-        c.accent.setTitle(prefix + (data.accent ? "accent on" : "accent off"));
-        c.slide.setTitle(prefix + (data.slide ? "slide on" : "slide off"));
+            b->getProperties().set("outsideLoop", indexInPage >= steps);
+        const auto prefix = ui::trackName(currentTrack) + " step " + String(indexInPage + 1);
+        c.pitch.setTitle(prefix + " note");
+        c.on.setTitle(prefix + " on");
+        c.accent.setTitle(prefix + " accent");
+        c.slide.setTitle(prefix + " slide");
+        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
+            b->setWantsKeyboardFocus(indexInPage == selected);
         c.on.setButtonText(data.enabled ? "On" : "");
         c.accent.setButtonText(data.accent ? "A" : "");
         c.slide.setButtonText(data.slide ? "S" : "");
@@ -158,6 +167,12 @@ void SynthPatternPanel::setSelected(int index) {
         c.on.setToggleState(data.enabled, dontSendNotification);
         c.accent.setToggleState(data.accent, dontSendNotification);
         c.slide.setToggleState(data.slide, dontSendNotification);
+    }
+    // Only the selected column is a Tab stop, so focus moves along its row.
+    if (const int row = focusedRow(); row >= 0) {
+        auto& c = columns[size_t(selected % Clock::steps)];
+        const std::array<ui::Button*, 4> buttons{&c.pitch, &c.on, &c.accent, &c.slide};
+        if (!buttons[size_t(row)]->hasKeyboardFocus(false)) ui::focus(*buttons[size_t(row)]);
     }
     repaint();
 }
@@ -177,7 +192,20 @@ void SynthPatternPanel::poll() {
     repaint(98, 4, 818, 66);
 }
 
-void SynthPatternPanel::focusStep(int index) {
-    ui::focus(columns[size_t(std::clamp(index, 0, Clock::steps - 1))].pitch);
+int SynthPatternPanel::focusedRow() const {
+    const auto* focused = Component::getCurrentlyFocusedComponent();
+    for (const auto& c : columns) {
+        const std::array<const ui::Button*, 4> row{&c.pitch, &c.on, &c.accent, &c.slide};
+        const auto which = std::find(row.begin(), row.end(), focused);
+        if (which != row.end()) return int(which - row.begin());
+    }
+    return -1;
+}
+
+bool SynthPatternPanel::keyPressed(const KeyPress& key) {
+    const bool left = key == KeyPress::leftKey, right = key == KeyPress::rightKey;
+    if ((!left && !right) || focusedRow() < 0) return false;
+    selectStep((selected + (left ? Pattern::capacity - 1 : 1)) % Pattern::capacity);
+    return true;
 }
 }

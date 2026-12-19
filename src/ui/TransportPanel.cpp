@@ -15,6 +15,13 @@ TransportPanel::TransportPanel(Engine& e, std::function<void()> onPlay, std::fun
     ui::addButton(style, *this, monitor, {}, ui::amber);
     ui::addButton(style, *this, keys, {}, ui::mint);
     keys.setColour(TextButton::buttonColourId, Colour{0xff246457});
+    keys.setTitle("Keys");
+    keys.setToggleable(true);
+    monitor.setTitle("440 Hz monitor tone");
+    mute.setTitle("Master mute");
+    int order = 0;
+    for (Component* control : std::array<Component*, 7>{&play, &stop, &tempo, &gain, &monitor, &keys, &mute})
+        control->setExplicitFocusOrder(++order);
     keys.setTooltip("Play notes and record patterns (R)");
     keys.onClick = [this] { if (keysCallback) keysCallback(); };
     ui::addButton(style, *this, mute, {}, ui::amber);
@@ -162,8 +169,8 @@ void TransportPanel::setKeysActive(bool active) {
     keys.setButtonText(active ? "Back" : "Keys   R");
 }
 
-void TransportPanel::focusFirst() {
-    if (tempo.isEnabled()) ui::focus(tempo);
-    else ui::focus(stop);
+Component& TransportPanel::anchor() {
+    if (tempo.isEnabled()) return tempo;
+    return stop;
 }
 }
