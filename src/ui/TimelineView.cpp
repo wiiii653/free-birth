@@ -429,8 +429,7 @@ void TimelineView::applyControls() {
         panel.solo[i].setToggleState(t.solo.load(), dontSendNotification);
     }
     panel.refreshMixerButton();
-    panel.gain.setValue(engine.gainDb(), dontSendNotification);
-    panel.tempo.setValue(engine.bpm(), dontSendNotification);
+    panel.transportPanel().syncFromEngine();
     panel.performance->syncKnobs();
 }
 

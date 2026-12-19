@@ -15,17 +15,15 @@ void Panel::showPlaying(bool visible) {
     if (visible) {
         showEffects(false);
         showChip(false);
-        device.engine.monitor(false);
-        monitor.setToggleState(false, dontSendNotification);
+        transportPanel().setMonitor(false);
     }
     else {
         playingView->finish();
         device.engine.player.select(-1);
     }
-    monitor.setEnabled(!visible);
+    transportPanel().setMonitorEnabled(!visible);
     coverEditor(visible);
-    keysButton.setToggleState(visible, dontSendNotification);
-    keysButton.setButtonText(visible ? "Back" : "Keys   R");
+    transportPanel().setKeysActive(visible);
     playingView->setVisible(visible);
     if (visible) {
         playingView->toFront(false);

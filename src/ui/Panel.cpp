@@ -6,7 +6,7 @@ namespace fb {
 using namespace juce;
 using namespace ui;
 void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
-    ui::addButton(style, *this, b, bounds, on, &b == &play ? mint : keyFill);
+    ui::addButton(style, *this, b, bounds, on);
 }
 
 void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
@@ -25,30 +25,13 @@ Panel::Panel(Device& d) : device(d),
         [this] { showLive(!live->isVisible()); }, [this] { showSettings(); });
     addAndMakeVisible(*header);
     header->setBounds(0, 0, 952, 66);
-    addButton(play, {36, 83, 106, 48}, mint);
-    addButton(stop, {147, 83, 100, 48}, mint);
-    addButton(monitor, {470, 77, 85, 29}, amber);
-    addButton(keysButton, {470, 108, 85, 32}, mint);
-    keysButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    keysButton.setTooltip("Play notes and record patterns (R)");
-    keysButton.onClick = [this] { showPlaying(!playingView->isVisible()); };
-    addButton(mute, {846, 88, 78, 38}, amber);
-    mute.setClickingTogglesState(true);
-    monitor.setClickingTogglesState(true);
-    play.onClick = [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); };
-    stop.onClick = [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); };
-    mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
-    monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); repaint(); };
-    play.setTooltip("Start playback. Space toggles transport.");
-    stop.setTooltip("Stop and rewind to step 01.");
-    mute.setTooltip("Silence the output without stopping the clock (M).");
-    monitor.setTooltip("Replace the mix with a 440 Hz reference tone. Press again to return.");
-    addSlider(tempo, {262, 87, 144, 40}, "Tempo", Clock::minBpm, Clock::maxBpm,
-              Engine::defaultTempo, "");
-    tempo.onValueChange = [this] { device.engine.setTempo(roundToInt(tempo.getValue())); };
-    addSlider(gain, {578, 101, 250, 32}, "Master gain", Engine::minGain, Engine::maxGain,
-              Engine::defaultGain, " dB");
-    gain.onValueChange = [this] { device.engine.setGain(roundToInt(gain.getValue())); };
+    transport = std::make_unique<TransportPanel>(device.engine,
+        [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); },
+        [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); },
+        [this] { showPlaying(!playingView->isVisible()); },
+        [this](bool) { repaint(); });
+    addAndMakeVisible(*transport);
+    transport->setBounds(18, 64, 924, 86);
     addButton(help, {767, 685, 83, 27}, mint);
     help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
     help.onClick = [this] { showGuide(); };
@@ -457,7 +440,7 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (letter == 'F' || (key == KeyPress::escapeKey && performance->isVisible()))
         showEffects(!performance->isVisible());
     else if (letter == 'M')
-        mute.triggerClick();
+        transport->triggerMute();
     else if (live->isVisible()) return live->shortcut(key);
     else if (timelineView->isVisible() && (key == KeyPress::pageUpKey || key == KeyPress::pageDownKey)) {
         timelineView->changeRange(key == KeyPress::pageUpKey ? -1 : 1);
@@ -534,8 +517,7 @@ void Panel::timerCallback() {
     pollWorkspace();
     if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
-    play.setEnabled(ready && !device.engine.midiIn.external());
-    tempo.setEnabled(!device.engine.midiIn.external());
+    transport->poll(ready);
     if (device.updateStatus(status)) {
         header->setStatus(status);
         repaint(20, 681, 500, 35);
@@ -544,10 +526,6 @@ void Panel::timerCallback() {
         const auto& t = device.engine.tracks[track];
         grid().setPosition(device.engine.playing() && t.sounding.load() == t.selected() ? t.position.load() : -1, t.steps());
     }
-    meter = ready ? jmax(device.engine.takePeak(), meter * 0.85f) : 0.f;
-    if (meter < 0.00001f)
-        meter = 0;
-    repaint(580, 80, 252, 19);
     if (!isKit())
         repaint(116, 356, 818, 66);
 }
@@ -582,14 +560,6 @@ void Panel::paint(Graphics& g) {
         for (int i = 0; i < 2; ++i)
             label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, dim);
     }
-    box(g, {20, 66, 920, 82}, surface, rim);
-    label(g, "BPM", 410, 88, 48, 38, 14, dim);
-    const float db = Decibels::gainToDecibels(meter);
-    for (int i = 0; i < 30; ++i) {
-        g.setColour(db >= -65 + i * 2.1f ? mint : ink);
-        g.fillRoundedRectangle(586 + i * 8.f, 85, 6, 9, 1);
-    }
-
     box(g, {20, 160, 920, isKit() ? 488.f : 182.f}, surface, rim);
     label(g, "Length", 683, 169, 70, 32, 15, dim);
     if (isKit()) {
@@ -597,7 +567,7 @@ void Panel::paint(Graphics& g) {
         return;
     }
     label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);
-    if (monitor.getToggleState())
+    if (transport->monitorOn())
         label(g, "440 Hz", 610, 170, 64, 30, 15, amber, Justification::centred);
     for (int i = 0; i < acid::square; ++i)
         label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);

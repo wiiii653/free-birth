@@ -25,10 +25,9 @@ void Panel::showSampler(bool visible) {
         showEffects(false);
         showChip(false);
         if (!isKit()) selectTrack(2, true);
-        device.engine.monitor(false);
-        monitor.setToggleState(false, dontSendNotification);
+        transportPanel().setMonitor(false);
     } else sampler->leave();
-    monitor.setEnabled(!visible);
+    transportPanel().setMonitorEnabled(!visible);
     coverEditor(visible);
     sampler->setVisible(visible);
     if (visible) {

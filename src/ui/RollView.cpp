@@ -23,10 +23,9 @@ void Panel::showRoll(bool visible) {
         showEffects(false);
         showChip(false);
         if (isKit()) selectTrack(0, true);
-        device.engine.monitor(false);
-        monitor.setToggleState(false, dontSendNotification);
+        transportPanel().setMonitor(false);
     } else roll->leave();
-    monitor.setEnabled(!visible);
+    transportPanel().setMonitorEnabled(!visible);
     coverEditor(visible);
     roll->setVisible(visible);
     if (visible) {

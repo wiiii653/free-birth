@@ -128,8 +128,7 @@ void Panel::jump(bool backwards) {
     group = (group + count + (backwards ? -1 : 1)) % count;
     switch (group) {
         case 0:
-            if (tempo.isEnabled()) tempo.grabKeyboardFocus();
-            else stop.grabKeyboardFocus();
+            transportPanel().focusFirst();
             break;
         case 1:
             if (roll->isVisible()) roll->focusEditor();

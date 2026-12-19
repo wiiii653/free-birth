@@ -551,10 +551,7 @@ void Panel::install(Project state, File file) {
     message = recovered ? "Recovered" : "";
     for (auto& ed : editors) ed.reset();
     for (auto& g : grids) g->reset();
-    monitor.setToggleState(false, dontSendNotification);
-    mute.setToggleState(saved.mute, dontSendNotification);
-    gain.setValue(saved.master, dontSendNotification);
-    tempo.setValue(saved.tempo, dontSendNotification);
+    transport->sync(saved);
     for (int i = 0; i < 4; ++i) {
         const auto& t = saved.tracks[i];
         channelGain[i].setValue(t.gain, dontSendNotification);
@@ -566,7 +563,7 @@ void Panel::install(Project state, File file) {
     }
     header->syncMutes(saved);
     peaks = {};
-    meter = 0;
+    transport->resetMeter();
     selections = {};
     selected = 0;
     selectTrack(0);

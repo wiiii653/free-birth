@@ -2,6 +2,7 @@
 #include "audio/Device.h"
 #include "UiStyle.h"
 #include "HeaderPanel.h"
+#include "TransportPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -27,6 +28,7 @@ public:
     void paint(juce::Graphics&) override;
     bool keyPressed(const juce::KeyPress&) override;
     HeaderPanel& headerPanel() { return *header; }
+    TransportPanel& transportPanel() { return *transport; }
 
 private:
     void timerCallback() override;
@@ -49,7 +51,6 @@ private:
     std::unique_ptr<Sampler> sampler;
     void showPlaying(bool);
     bool keyStateChanged(bool) override;
-    juce::TextButton keysButton{"Keys   R"};
     std::unique_ptr<PlayView> playingView;
     void coverEditor(bool);
     void showSound(bool);
@@ -93,6 +94,7 @@ private:
     void startExport(juce::File, bool);
     void showError(const juce::String&);
     std::unique_ptr<HeaderPanel> header;
+    std::unique_ptr<TransportPanel> transport;
     juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
     juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
     juce::ComboBox rate, depth, bars, patches;
@@ -146,10 +148,9 @@ private:
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     Engine::Bass& bass() { return device.engine.bass[track]; }
     juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
-    juce::TextButton play{"Play"}, stop{"Stop"}, mute{"Mute"};
     juce::TextButton license{"License"};
-    juce::TextButton monitor{"440 Hz"}, saw{"Saw"}, square{"Square"};
-    juce::Slider tempo, gain, note, velocity, gate;
+    juce::TextButton saw{"Saw"}, square{"Square"};
+    juce::Slider note, velocity, gate;
     std::array<juce::Slider, acid::square> knobs;
     struct Column { juce::TextButton pitch, on, accent, slide; };
     std::array<Column, Clock::steps> columns;
@@ -167,6 +168,5 @@ private:
     juce::TooltipWindow tips{this, 500};
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     juce::String status;
-    float meter = 0;
 };
 }
