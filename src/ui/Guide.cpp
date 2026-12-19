@@ -143,7 +143,7 @@ void Panel::jump(bool backwards) {
             else columns[selected % Clock::steps].pitch.grabKeyboardFocus();
             break;
         case 2: showSong.grabKeyboardFocus(); break;
-        case 3: save.grabKeyboardFocus(); break;
+        case 3: projectPanel().focusSave(); break;
         case 4: bankButtons[device.engine.tracks[track].selected()].grabKeyboardFocus(); break;
         case 5: channelGain[track].grabKeyboardFocus(); break;
     }

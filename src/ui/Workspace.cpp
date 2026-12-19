@@ -25,10 +25,6 @@ File fileOf(const std::filesystem::path& path) {
 
 void Panel::setupWorkspace() {
     saved = Project::capture(device.engine);
-    addButton(empty, {966, 42, 56, 30}, mint);
-    addButton(open, {1023, 42, 62, 30}, mint);
-    addButton(save, {1086, 42, 60, 30}, mint);
-    addButton(saveAs, {1147, 42, 80, 30}, mint);
     blank = saved;
     blank.chips = {chip::Settings{}, chip::Settings{}};
     for (auto& t : blank.tracks) {
@@ -40,13 +36,6 @@ void Panel::setupWorkspace() {
             for (auto& lane : bank.lanes) lane = {};
         }
     }
-    empty.onClick = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
-    open.onClick = [this] { confirmDiscard([this] { choose(Action::open); }); };
-    save.onClick = [this] {
-        if (currentFile == File{}) choose(Action::save);
-        else processFile(Action::save, currentFile);
-    };
-    saveAs.onClick = [this] { choose(Action::save); };
     auto combo = [this](ComboBox& box, Rectangle<int> bounds, String name) {
         addAndMakeVisible(box);
         box.setBounds(bounds);
@@ -55,37 +44,6 @@ void Panel::setupWorkspace() {
         box.setTooltip(name);
         box.setColour(ComboBox::backgroundColourId, ink);
         box.setColour(ComboBox::outlineColourId, rim);
-    };
-    combo(rate, {967, 78, 112, 27}, "Export sample rate");
-    for (int hz : {44100, 48000, 96000}) rate.addItem(String(hz) + " Hz", hz);
-    rate.setSelectedId(48000, dontSendNotification);
-    combo(depth, {1083, 78, 145, 27}, "Export resolution");
-    depth.addItem("16-bit PCM", 16);
-    depth.addItem("24-bit PCM", 24);
-    depth.addItem("32-bit float", 32);
-    depth.addItem("16-bit dithered", 17);
-    depth.setSelectedId(24, dontSendNotification);
-    depth.setTooltip("Export resolution. 16-bit dithered adds TPDF dither.");
-    combo(bars, {967, 111, 110, 28}, "Duration in 4/4 bars");
-    bars.setLookAndFeel(&style);
-    for (int n : {1, 2, 4, 8, 16, 32, 64, 128}) bars.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
-    bars.setSelectedId(4, dontSendNotification);
-    addButton(tail, {1081, 111, 44, 28}, mint);
-    tail.setButtonText("Tail");
-    tail.setClickingTogglesState(true);
-    tail.setName("Export tail");
-    tail.setTitle("Export ringing effect tail");
-    tail.setTooltip("Keep delay, reverb, send and release tails, up to 30 seconds.");
-    addButton(bounce, {1129, 109, 99, 32}, mint);
-    bounce.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    bounce.setTooltip("Render from step one with the current mix, including mutes, solos and sends.");
-    bounce.onClick = [this] {
-        if (worker.joinable() && !complete.load()) {
-            cancel.store(true);
-            return;
-        }
-        if (worker.joinable()) pollWorkspace();
-        choose(Action::wave);
     };
     combo(patches, {1040, 172, 186, 30}, "Apply a factory sound to this instrument");
     patches.onChange = [this] {
@@ -306,15 +264,12 @@ void Panel::paintWorkspace(Graphics& g) {
         g.setFont(FontOptions(size, Font::bold));
         g.drawText(s, x, y, w, height, Justification::centredLeft);
     };
-    for (auto rect : {Rectangle<float>{952, 14, 288, 134}, {952, 160, 288, 182}, {952, 354, 288, 358}}) {
+    for (auto rect : {Rectangle<float>{952, 160, 288, 182}, {952, 354, 288, 358}}) {
         g.setColour(surface);
         g.fillRoundedRectangle(rect, 10);
         g.setColour(rim);
         g.drawRoundedRectangle(rect.reduced(0.5f), 10, 1);
     }
-    label((dirty ? "*  " : "") + (currentFile == File{} ? String("Untitled") : currentFile.getFileName()),
-          968, 15, 169, dirty ? amber : bright);
-    label(message, 1138, 15, 91, mint);
     label(ui::trackName(track), 968, 174, 72, mint, 14.f);
     const int sounding = device.engine.tracks[track].sounding.load();
     const int selectedSlot = device.engine.tracks[track].selected();
@@ -418,15 +373,19 @@ void Panel::pollWorkspace() {
     if (worker.joinable()) {
         if (complete.load()) {
             worker.join();
-            empty.setEnabled(true);
-            open.setEnabled(true);
-            bounce.setButtonText("Export WAV");
+            projectUi->setExporting(false, 0);
             message = exportError.isEmpty() ? "Exported" : "";
             if (exportError == "Cancelled") message = exportError;
             else if (exportError.isNotEmpty()) showError(exportError);
-        } else bounce.setButtonText("Cancel " + String(progress.load()) + "%");
+        } else projectUi->setExporting(true, progress.load());
     }
+    syncProjectPanel();
     repaint(952, 14, 288, 700);
+}
+
+void Panel::syncProjectPanel() {
+    projectUi->setProject(currentFile == File{} ? String()
+        : currentFile.getFileName(), dirty, message);
 }
 
 void Panel::confirmDiscard(std::function<void()> action) {
@@ -529,6 +488,7 @@ void Panel::processFile(Action action, const File& file) {
             discardRecovery();
             dirty = false;
             message = "Saved";
+            syncProjectPanel();
         }
     } catch (const std::exception& e) {
         showError(String::fromUTF8(e.what()));
@@ -549,6 +509,7 @@ void Panel::install(Project state, File file) {
     clipboard = {};
     dirty = recovered;
     message = recovered ? "Recovered" : "";
+    syncProjectPanel();
     for (auto& ed : editors) ed.reset();
     for (auto& g : grids) g->reset();
     transport->sync(saved);
@@ -583,16 +544,13 @@ void Panel::install(Project state, File file) {
 
 void Panel::startExport(File file, bool stems) {
     if (worker.joinable()) return;
-    const int selectedDepth = depth.getSelectedId();
-    const bool useDither = selectedDepth == 17;
-    Wave options{rate.getSelectedId(), useDither ? 16 : selectedDepth, std::max(1, bars.getSelectedId())};
-    options.dither = useDither;
-    options.tail = tail.getToggleState();
+    const auto options = projectUi->exportOptions();
     progress.store(0);
     complete.store(false);
     cancel.store(false);
     exportError.clear();
     message.clear();
+    syncProjectPanel();
     worker = std::thread([this, options, file, stems, state = Project::capture(device.engine)] {
         try {
             ScopedNoDenormals denormals;
@@ -604,7 +562,6 @@ void Panel::startExport(File file, bool stems) {
         }
         complete.store(true);
     });
-    empty.setEnabled(false);
-    open.setEnabled(false);
+    projectUi->setExporting(true, 0);
 }
 }

@@ -298,7 +298,7 @@ void PlayView::importFile(const std::filesystem::path& path) {
 }
 
 void PlayView::exportFile(const std::filesystem::path& path) {
-    midi::exportSequence(path, Project::capture(engine), panel.bars.getSelectedId());
+    midi::exportSequence(path, Project::capture(engine), panel.projectPanel().exportBars());
     status = "Exported four MIDI tracks";
     poll();
 }

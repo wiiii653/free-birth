@@ -3,6 +3,7 @@
 #include "UiStyle.h"
 #include "HeaderPanel.h"
 #include "TransportPanel.h"
+#include "ProjectPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -29,6 +30,7 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
     HeaderPanel& headerPanel() { return *header; }
     TransportPanel& transportPanel() { return *transport; }
+    ProjectPanel& projectPanel() { return *projectUi; }
 
 private:
     void timerCallback() override;
@@ -76,6 +78,7 @@ private:
     void paintWorkspace(juce::Graphics&);
     void pollWorkspace();
     void syncWorkspace();
+    void syncProjectPanel();
     void applyMixerView();
     void refreshMixerButton();
     void syncPages();
@@ -95,9 +98,9 @@ private:
     void showError(const juce::String&);
     std::unique_ptr<HeaderPanel> header;
     std::unique_ptr<TransportPanel> transport;
-    juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
-    juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
-    juce::ComboBox rate, depth, bars, patches;
+    std::unique_ptr<ProjectPanel> projectUi;
+    juce::TextButton copy{"Copy"}, paste{"Paste"}, twice{"Double"};
+    juce::ComboBox patches;
     std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
     juce::TextButton patternPrev{"<"}, patternNext{">"};
     juce::Label patternPageLabel;

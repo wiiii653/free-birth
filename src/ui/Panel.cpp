@@ -32,6 +32,25 @@ Panel::Panel(Device& d) : device(d),
         [this](bool) { repaint(); });
     addAndMakeVisible(*transport);
     transport->setBounds(18, 64, 924, 86);
+    ProjectPanel::Actions projectActions;
+    projectActions.onNew = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
+    projectActions.onOpen = [this] { confirmDiscard([this] { choose(Action::open); }); };
+    projectActions.onSave = [this] {
+        if (currentFile == File{}) choose(Action::save);
+        else processFile(Action::save, currentFile);
+    };
+    projectActions.onSaveAs = [this] { choose(Action::save); };
+    projectActions.onExport = [this] {
+        if (worker.joinable() && !complete.load()) {
+            cancel.store(true);
+            return;
+        }
+        if (worker.joinable()) pollWorkspace();
+        choose(Action::wave);
+    };
+    projectUi = std::make_unique<ProjectPanel>(std::move(projectActions));
+    addAndMakeVisible(*projectUi);
+    projectUi->setBounds(950, 12, 292, 138);
     addButton(help, {767, 685, 83, 27}, mint);
     help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
     help.onClick = [this] { showGuide(); };
@@ -411,10 +430,10 @@ bool Panel::keyPressed(const KeyPress& key) {
         return true;
     }
     if (key.getModifiers().isCommandDown()) {
-        if (letter == 'O') open.triggerClick();
-        else if (letter == 'S') (key.getModifiers().isShiftDown() ? saveAs : save).triggerClick();
-        else if (letter == 'N') empty.triggerClick();
-        else if (letter == 'E') bounce.triggerClick();
+        if (letter == 'O') projectUi->triggerOpen();
+        else if (letter == 'S') (key.getModifiers().isShiftDown() ? projectUi->triggerSaveAs() : projectUi->triggerSave());
+        else if (letter == 'N') projectUi->triggerNew();
+        else if (letter == 'E') projectUi->triggerExport();
         else return false;
         return true;
     }

@@ -369,16 +369,9 @@ void TimelineView::refresh() {
     remove.setEnabled(song.length > 1);
     carry.setEnabled(selected > 0);
     carry.setToggleState(selected > 0 && active.carry, dontSendNotification);
-    if (panel.bars.isEnabled()) patternBars = panel.bars.getSelectedId();
-    if (song.enabled) {
-        const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
-            : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
-        panel.bars.setText("Song " + text, dontSendNotification);
-    } else panel.bars.setSelectedId(patternBars, dontSendNotification);
-    panel.bars.setLookAndFeel(nullptr);
-    panel.bars.setLookAndFeel(&panel.style);
-    panel.bars.setEnabled(!song.enabled);
-    panel.bars.setTooltip(song.enabled ? "Export one complete song" : "Export duration in bars");
+    const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
+        : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
+    panel.projectPanel().updateSongBars(song.enabled, text, patternBars);
     panel.showSong.setToggleState(song.enabled, dontSendNotification);
     const int playingNow = engine.playing() ? engine.timeline.position.load() : -1;
     for (int slot = 0; slot < visibleColumns; ++slot) {

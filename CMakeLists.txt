@@ -150,7 +150,7 @@ if(BUILD_APP)
         URL_HASH SHA256=95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11)
     FetchContent_MakeAvailable(JUCE)
     juce_add_gui_app(FreeBirth ICON_BIG packaging/FreeBirth.svg PRODUCT_NAME "FreeBirth" BUNDLE_ID "local.freebirth.standalone")
-    set(FREEBIRTH_UI_SOURCES src/app/Main.cpp src/ui/HeaderPanel.cpp src/ui/TransportPanel.cpp src/ui/TimingCheck.cpp src/ui/OutputSplit.cpp src/ui/RouteLibrary.cpp src/ui/RollView.cpp src/ui/Sampler.cpp src/ui/Panel.cpp src/ui/LiveView.cpp src/ui/SoundView.cpp src/ui/PlayView.cpp src/ui/Guide.cpp src/ui/Workspace.cpp src/ui/Performance.cpp src/ui/TimelineView.cpp src/ui/DrumGrid.cpp src/ui/ChipView.cpp src/audio/Device.cpp)
+    set(FREEBIRTH_UI_SOURCES src/app/Main.cpp src/ui/HeaderPanel.cpp src/ui/TransportPanel.cpp src/ui/ProjectPanel.cpp src/ui/TimingCheck.cpp src/ui/OutputSplit.cpp src/ui/RouteLibrary.cpp src/ui/RollView.cpp src/ui/Sampler.cpp src/ui/Panel.cpp src/ui/LiveView.cpp src/ui/SoundView.cpp src/ui/PlayView.cpp src/ui/Guide.cpp src/ui/Workspace.cpp src/ui/Performance.cpp src/ui/TimelineView.cpp src/ui/DrumGrid.cpp src/ui/ChipView.cpp src/audio/Device.cpp)
     add_library(freebirth_ui STATIC ${FREEBIRTH_UI_SOURCES})
     target_compile_definitions(freebirth_ui PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
