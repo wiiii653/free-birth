@@ -33,6 +33,7 @@ void Panel::setupWorkspace() {
     for (auto& t : blank.tracks) {
         t.delaySend = 0;
         t.reverbSend = 0;
+        t.crunch = fx::Crunch::Settings{};
         for (auto& bank : t.banks) {
             bank.length = 16;
             for (auto& lane : bank.lanes) lane = {};

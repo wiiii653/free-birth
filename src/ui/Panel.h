@@ -5,6 +5,7 @@
 #include "TimelineView.h"
 #include "LiveView.h"
 #include "SoundView.h"
+#include "ChipView.h"
 #include "PlayView.h"
 #include "Sampler.h"
 #include "RollView.h"
@@ -30,6 +31,7 @@ private:
     friend class TimelineView;
     friend class LiveView;
     friend class SoundView;
+    friend class ChipView;
     friend class PlayView;
     friend class RollView;
     void showRoll(bool);
@@ -48,6 +50,7 @@ private:
     std::unique_ptr<PlayView> playingView;
     void coverEditor(bool);
     void showSound(bool);
+    void showChip(bool);
     void syncVoice();
     void showLive(bool);
     juce::TextButton liveButton{"Live"};
@@ -165,6 +168,8 @@ private:
     std::unique_ptr<Performance> performance;
     juce::TextButton soundButton{"Sound"};
     std::unique_ptr<SoundView> sound;
+    std::unique_ptr<ChipView> chip;
+    juce::TextButton chipButton{"Chip"};
     juce::TooltipWindow tips{this, 500};
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     juce::String status;

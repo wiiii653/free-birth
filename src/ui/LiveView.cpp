@@ -10,7 +10,10 @@ const char* tracks[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
 
 void Panel::showLive(bool visible) {
     if (!live || visible == live->isVisible()) return;
-    if (visible) showEffects(false);
+    if (visible) {
+        showEffects(false);
+        showChip(false);
+    }
     coverEditor(visible);
     liveButton.setToggleState(visible, dontSendNotification);
     liveButton.setButtonText(visible ? "Back" : "Live");

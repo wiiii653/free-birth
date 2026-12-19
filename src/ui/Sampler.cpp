@@ -23,6 +23,7 @@ void Panel::showSampler(bool visible) {
     if (!sampler || sampler->isVisible() == visible) return;
     if (visible) {
         showEffects(false);
+        showChip(false);
         if (!isKit()) selectTrack(2, true);
         device.engine.monitor(false);
         monitor.setToggleState(false, dontSendNotification);
