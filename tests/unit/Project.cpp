@@ -2179,8 +2179,7 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
     REQUIRE(schemaVersion(base) == 9);
     const auto doc = nlohmann::json::parse(base);
     auto reject = [&](const nlohmann::json& bad) {
-        std::ofstream out(file, std::ios::binary);
-        out << bad.dump();
+        std::ofstream(file, std::ios::binary) << bad.dump();
         CHECK_THROWS(Project::load(file));
     };
     for (const auto& value : {nlohmann::json(-1), nlohmann::json(3), nlohmann::json("0"),
@@ -2207,11 +2206,13 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
         bad["mixer"]["tracks"][0]["crunch"][1] = value;
         reject(bad);
     }
-    for (const auto& value : {nlohmann::json(2), nlohmann::json(-1), nlohmann::json(101)}) {
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(2)}) {
         auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][5] = value;
         reject(bad);
-        bad = doc;
+    }
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(101)}) {
+        auto bad = doc;
         bad["mixer"]["tracks"][0]["crunch"][6] = value;
         reject(bad);
     }
@@ -2243,8 +2244,7 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
         for (auto& track : legacy["mixer"]["tracks"]) {
             track["crunch"] = nlohmann::json::array({99, "ignored", true});
         }
-        std::ofstream out(file, std::ios::binary);
-        out << legacy.dump();
+        std::ofstream(file, std::ios::binary) << legacy.dump();
         const auto loaded = Project::load(file);
         CHECK(loaded == original);
         CHECK(loaded.tracks[0].crunch == fx::Crunch::Settings{});
@@ -2254,8 +2254,7 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
     const auto schema8Original = Project::load(fixturePath("schema8.fbproj"));
     auto validKey = nlohmann::json::parse(bytes(fixturePath("schema8.fbproj")));
     validKey["mixer"]["tracks"][0]["crunch"] = nlohmann::json::array({2, 5, 24, 12, -12, 0, 100});
-    std::ofstream validOut(file, std::ios::binary);
-    validOut << validKey.dump();
+    std::ofstream(file, std::ios::binary) << validKey.dump();
     const auto loadedValidKey = Project::load(file);
     CHECK(loadedValidKey == schema8Original);
     CHECK(loadedValidKey.tracks[0].crunch == fx::Crunch::Settings{});
