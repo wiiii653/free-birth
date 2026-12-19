@@ -141,8 +141,12 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
             const int id = chipArp[synth].getSelectedId();
             if (id >= 1) engine.bass[synth].chip.set(chip::arp, id - 1);
         };
-        slider(chipSpeed[synth], {chipSpeedX, y, chipSpeedW, 30}, prefix + "speed", 1, 6, 1, " frames",
+        slider(chipSpeed[synth], {chipSpeedX, y, chipSpeedW, 30}, prefix + "speed", 1, 6, 1, "",
                prefix + "speed, 1 to 6 twenty-millisecond frames per arpeggio note. Double-click to reset to 1 frame.");
+        chipSpeed[synth].textFromValueFunction = [](double value) {
+            return String(roundToInt(value)) + (roundToInt(value) == 1 ? " frame" : " frames");
+        };
+        chipSpeed[synth].updateText();
         chipSpeed[synth].onValueChange = [this, synth] {
             engine.bass[synth].chip.set(chip::speed, roundToInt(chipSpeed[synth].getValue()));
         };

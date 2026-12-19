@@ -361,7 +361,7 @@ void Panel::syncVoice() {
             : String(spec.name) + "   " + String(spec.low) + " to " + String(spec.high) + spec.unit
               + ". Type a value or double-click the control to reset.");
     }
-    repaint(20, 330, 900, 24);
+    repaint(20, 320, 900, 20);
     for (int j = 0; j < acid::square; ++j)
         knobs[j].setValue(patch[j], dontSendNotification);
     saw.setToggleState(!patch[acid::square], dontSendNotification);
@@ -773,7 +773,7 @@ void Panel::paint(Graphics& g) {
         g.setColour(amber);
         g.setFont(FontOptions(12.f, Font::bold));
         g.drawText("Chip on, Filter off: Cutoff, Resonance, Env mod and Drive have no effect.",
-                   34, 331, 880, 20, Justification::centredLeft);
+                   34, 322, 880, 16, Justification::centredLeft);
     }
 
     box(g, {20, 354, 920, 294}, surface, rim);
