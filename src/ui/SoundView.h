@@ -10,7 +10,7 @@ public:
     void paint(juce::Graphics&) override;
     void sync();
     void poll();
-    void focusEditor() { voices[0].grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(voices[0]); }
     static juce::StringArray presets();
 private:
     Panel& panel;

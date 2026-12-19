@@ -13,7 +13,7 @@ public:
     void page(int);
     void poll();
     void history(bool redo);
-    void focusEditor() { grid.grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(grid); }
     bool shortcut(const juce::KeyPress&);
     void paint(juce::Graphics&) override;
 

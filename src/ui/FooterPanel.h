@@ -24,7 +24,7 @@ public:
     void setEffectsActive(bool active);
     void setSongOpen(bool open);
     void setSongEnabled(bool enabled);
-    void focusSong() { showSong.grabKeyboardFocus(); }
+    void focusSong() { ui::focus(showSong); }
 private:
     void showLockMenu(int selector);
     void selectLock(int selector, int choice);

@@ -456,7 +456,7 @@ void RollView::Grid::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& 
 }
 
 void RollView::Grid::mouseDown(const MouseEvent& e) {
-    grabKeyboardFocus();
+    ui::focus(*this);
     auto& v = view;
     auto& d = v.data;
     const int n = v.bottom+(lane-1-e.y)/height;

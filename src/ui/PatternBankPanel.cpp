@@ -139,7 +139,8 @@ void PatternBankPanel::poll() {
     const bool playing = engine.playing();
     const int sounding = t.sounding.load();
     const int selectedSlot = t.selected();
-    bool changed = playing != lastPlaying || sounding != lastSounding || selectedSlot != lastSelected;
+    bool changed = playing != lastPlaying || sounding != lastSounding || selectedSlot != lastSelected
+                   || patternPage != lastPage || currentTrack != lastTrack;
     for (int k = 0; k < 4; ++k) {
         bankButtons[size_t(k)].setColour(TextButton::buttonOnColourId,
             playing && sounding == patternPage * Pattern::pageSize + k ? ui::amber : ui::mint);
@@ -147,6 +148,8 @@ void PatternBankPanel::poll() {
     lastPlaying = playing;
     lastSounding = sounding;
     lastSelected = selectedSlot;
+    lastPage = patternPage;
+    lastTrack = currentTrack;
     if (changed) repaint(0, 0, 288, 182);
 }
 }

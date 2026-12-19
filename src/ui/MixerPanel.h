@@ -17,7 +17,7 @@ public:
     void syncFromEngine();
     void poll();
     float peakValue(int track) const { return peaks[size_t(std::clamp(track, 0, 3))]; }
-    void focusGain(int track) { channelGain[size_t(std::clamp(track, 0, 3))].grabKeyboardFocus(); }
+    void focusGain(int track) { ui::focus(channelGain[size_t(std::clamp(track, 0, 3))]); }
 private:
     ui::Style style;
     Engine& engine;
@@ -26,6 +26,7 @@ private:
     bool sendView = false;
     int buttonState = -1;
     std::array<float, 4> peaks{};
+    std::array<unsigned, 4> litBars{};
     juce::TextButton mixerButton{"Mixer"};
     std::array<juce::TextButton, 4> channelMute, solo;
     std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;

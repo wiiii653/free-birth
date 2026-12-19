@@ -9,6 +9,10 @@ inline const juce::Colour base{0xff121417}, surface{0xff202328}, rim{0xff373b42}
     bright{0xfff0f3f5}, dim{0xffa9b1bd}, mint{0xff63ebc1}, amber{0xffffb24f},
     lilac{0xffb7a4ff}, violet{0xffb7a4ff}, keyFill{0xff343941};
 
+inline void focus(juce::Component& c) {
+    if (c.isShowing() || c.isOnDesktop()) c.grabKeyboardFocus();
+}
+
 inline int columnX(int i) { return 116 + 50 * i + 6 * (i / 4); }
 
 inline juce::String noteName(int n) {

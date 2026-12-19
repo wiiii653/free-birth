@@ -11,7 +11,6 @@ SynthPatternPanel::SynthPatternPanel(Engine& e, std::function<PatternEditor&()> 
     setComponentID("SynthPattern");
     setTitle("Synth pattern");
     for (int i = 0; i < Clock::steps; ++i) {
-        const int x = ui::columnX(i) - 18;
         auto& c = columns[size_t(i)];
         ui::addButton(style, *this, c.pitch, {}, ui::mint);
         ui::addButton(style, *this, c.on, {}, ui::mint);
@@ -175,6 +174,6 @@ void SynthPatternPanel::poll() {
 }
 
 void SynthPatternPanel::focusStep(int index) {
-    columns[size_t(std::clamp(index, 0, Clock::steps - 1))].pitch.grabKeyboardFocus();
+    ui::focus(columns[size_t(std::clamp(index, 0, Clock::steps - 1))].pitch);
 }
 }

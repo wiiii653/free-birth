@@ -19,7 +19,7 @@ public:
     void reset();
     void refresh();
     void changeRange(int delta);
-    void focusEditor() { mode.grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(mode); }
     void visibilityChanged() override;
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;

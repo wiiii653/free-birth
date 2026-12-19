@@ -1,5 +1,6 @@
 #pragma once
 #include "instruments/drums/Drums.h"
+#include "UiStyle.h"
 #include "sequencer/PatternEditor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
@@ -20,7 +21,7 @@ public:
     void setPosition(int position, int length);
     void moveStep(int offset);
     void moveRow(int delta) { select((row + delta + kit.size()) % kit.size(), step); }
-    void focusHit() { cells[row][step % Clock::steps].grabKeyboardFocus(); }
+    void focusHit() { ui::focus(cells[row][step % Clock::steps]); }
     int page() const { return step / Clock::steps; }
     void setPage(int p) { select(row, p * Clock::steps + step % Clock::steps); }
     PatternEditor& lane(int i) { return *history[i]; }

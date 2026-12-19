@@ -8,7 +8,7 @@ class PlayView final : public juce::Component {
 public:
     explicit PlayView(Panel&);
     void paint(juce::Graphics&) override;
-    void focusEditor() { record.grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(record); }
     void poll();
     void sync();
     void finish();

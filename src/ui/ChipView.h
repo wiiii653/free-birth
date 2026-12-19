@@ -10,7 +10,7 @@ public:
     void paint(juce::Graphics&) override;
     void sync();
     void poll();
-    void focusEditor() { levelSteps[0].grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(levelSteps[0]); }
 private:
     Panel& panel;
     Engine& engine;

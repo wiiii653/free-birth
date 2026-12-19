@@ -66,7 +66,17 @@ void TransportPanel::poll(bool ready) {
     tempo.setEnabled(!engine.midiIn.external());
     meter = ready ? jmax(engine.takePeak(), meter * 0.85f) : 0.f;
     if (meter < 0.00001f) meter = 0;
-    repaint(0, 16, 924, 19);
+    const float db = Decibels::gainToDecibels(meter);
+    unsigned mask = 0;
+    for (int i = 0; i < 30; ++i)
+        if (!(db < -65.f + i * 2.1f)) mask |= 1u << unsigned(i);
+    const unsigned changed = mask ^ meterBars;
+    if (changed != 0) {
+        for (int i = 0; i < 30; ++i)
+            if ((changed & (1u << unsigned(i))) != 0)
+                repaint(568 + 8 * i, 20, 7, 11);
+        meterBars = mask;
+    }
 }
 
 void TransportPanel::sync(const Project& project) {
@@ -97,7 +107,7 @@ void TransportPanel::setKeysActive(bool active) {
 }
 
 void TransportPanel::focusFirst() {
-    if (tempo.isEnabled()) tempo.grabKeyboardFocus();
-    else stop.grabKeyboardFocus();
+    if (tempo.isEnabled()) ui::focus(tempo);
+    else ui::focus(stop);
 }
 }

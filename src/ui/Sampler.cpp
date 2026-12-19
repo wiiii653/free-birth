@@ -33,7 +33,7 @@ void Panel::showSampler(bool visible) {
     if (visible) {
         sampler->toFront(false);
         sampler->sync(grid().selectedRow());
-        sampler->grabKeyboardFocus();
+        ui::focus(*sampler);
     } else refreshEditor();
     footerPanel().setHint(visible ? "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps." : String());
     repaint();
@@ -70,8 +70,8 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     search.setColour(TextEditor::backgroundColourId, ink);
     search.setColour(TextEditor::focusedOutlineColourId, mint);
     search.onTextChange = [this] { filter(); };
-    search.onEscapeKey = [this] { search.clear(); grabKeyboardFocus(); };
-    search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); list.grabKeyboardFocus(); } };
+    search.onEscapeKey = [this] { search.clear(); ui::focus(*this); };
+    search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); ui::focus(list); } };
     addAndMakeVisible(list);
     list.setBounds(15, 126, 230, 252);
     list.setColour(ListBox::backgroundColourId, ink);

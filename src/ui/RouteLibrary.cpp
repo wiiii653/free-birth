@@ -297,7 +297,7 @@ private:
             savedIndex = choices.getSelectedItemIndex();
             page = 0;
             refresh(0);
-            checks.front().grabKeyboardFocus();
+            ui::focus(checks.front());
         } catch (const std::exception& e) {
             report(String::fromUTF8(e.what()),amber);
         }
@@ -305,7 +305,7 @@ private:
     void finishPreview(int index) {
         plan = {};
         refresh(index);
-        choices.grabKeyboardFocus();
+        ui::focus(choices);
     }
     void commit(midi::Presets next) {
         std::filesystem::create_directories(file.parent_path());

@@ -214,7 +214,12 @@ if(BUILD_TESTING)
         target_link_libraries(ui_tests PRIVATE freebirth_ui engine)
         target_include_directories(ui_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
         target_include_directories(ui_tests PRIVATE src ${juce_SOURCE_DIR}/modules)
-        target_compile_definitions(ui_tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+        target_compile_definitions(ui_tests PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+            $<$<CONFIG:Debug>:DEBUG=1>
+            $<$<CONFIG:Debug>:_DEBUG=1>)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(ui_tests PRIVATE "-Wno-#warnings")
+        endif()
         freebirth_target_defaults(ui_tests ${FREEBIRTH_UI_TEST_SOURCES})
         if(MSVC)
             target_link_options(ui_tests PRIVATE /STACK:4194304)

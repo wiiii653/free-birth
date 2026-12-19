@@ -21,7 +21,7 @@ public:
     void syncPages(int page, int steps);
     void setPasteEnabled(bool enabled) { paste.setEnabled(enabled); }
     void poll();
-    void focusSlot(int slot) { bankButtons[size_t(std::clamp(slot, 0, 3))].grabKeyboardFocus(); }
+    void focusSlot(int slot) { ui::focus(bankButtons[size_t(std::clamp(slot, 0, 3))]); }
 private:
     ui::Style style;
     Engine& engine;
@@ -34,5 +34,7 @@ private:
     int lastSounding = -2;
     bool lastPlaying = false;
     int lastSelected = -1;
+    int lastPage = -1;
+    int lastTrack = -1;
 };
 }

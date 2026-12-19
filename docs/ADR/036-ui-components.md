@@ -21,6 +21,14 @@ Each component:
 - paints its own boxes and labels and repaints only the area it changes;
 - does not include `Panel.h` and is not a friend of `Panel`.
 
+Timer updates stay inside the components that own the changed pixels:
+`TransportPanel` repaints only meter bars whose lit state changes,
+`MixerPanel` only changed peak bars, and `SynthPatternPanel` only when the
+current step or play state changes. `Panel::pollWorkspace()` therefore no
+longer invalidates the whole sidebar on every tick. `ui::focus()` ignores
+focus requests for components that are not on screen, which keeps component
+tests from requesting focus without a display peer.
+
 The repeated palette, `label`, `box`, button/slider setup and the custom
 `LookAndFeel` live in `src/ui/UiStyle.h` and are shared by every component.
 The `Panel` keeps one private look-and-feel for the existing overlay views

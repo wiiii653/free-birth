@@ -34,5 +34,6 @@ private:
     juce::TextButton play{"Play"}, stop{"Stop"}, monitor{"440 Hz"}, keys{"Keys   R"}, mute{"Mute"};
     juce::Slider tempo, gain;
     float meter = 0;
+    unsigned meterBars = 0;
 };
 }

@@ -151,7 +151,6 @@ void Panel::pollWorkspace() {
         } else projectUi->setExporting(true, exporter->progress());
     }
     syncProjectPanel();
-    repaint(952, 14, 288, 700);
 }
 
 void Panel::syncControlsFromEngine() {

@@ -23,7 +23,7 @@ public:
     void triggerSave() { save.triggerClick(); }
     void triggerSaveAs() { saveAs.triggerClick(); }
     void triggerExport() { bounce.triggerClick(); }
-    void focusSave() { save.grabKeyboardFocus(); }
+    void focusSave() { ui::focus(save); }
 private:
     ui::Style style;
     juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};

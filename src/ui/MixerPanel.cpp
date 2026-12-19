@@ -149,6 +149,8 @@ void MixerPanel::sync(const Project& project) {
         solo[size_t(i)].setToggleState(t.solo, dontSendNotification);
     }
     peaks = {};
+    litBars = {};
+    repaint(0, 34, 288, 344);
     refreshButton();
 }
 
@@ -171,8 +173,19 @@ void MixerPanel::poll() {
         channelMute[size_t(i)].setToggleState(t.muted.load(), dontSendNotification);
         peaks[size_t(i)] = jmax(t.peak.exchange(0), peaks[size_t(i)] * 0.83f);
         if (peaks[size_t(i)] < 0.00001f) peaks[size_t(i)] = 0;
+        const float db = Decibels::gainToDecibels(peaks[size_t(i)]);
+        unsigned mask = 0;
+        for (int j = 0; j < 18; ++j)
+            if (!(db < -54.f + j * 3.f)) mask |= 1u << unsigned(j);
+        const unsigned changed = mask ^ litBars[size_t(i)];
+        if (changed != 0) {
+            const int y = 36 + i * 79 + 9;
+            for (int j = 0; j < 18; ++j)
+                if ((changed & (1u << unsigned(j))) != 0)
+                    repaint(88 + 6 * j, y - 1, 5, 11);
+            litBars[size_t(i)] = mask;
+        }
     }
     refreshButton();
-    repaint(0, 34, 288, 344);
 }
 }
