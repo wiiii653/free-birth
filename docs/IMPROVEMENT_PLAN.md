@@ -111,11 +111,13 @@ Exit evidence: fuzzing runs clean for the stated time per target. A test proves 
 
 ### Phase D: M23 UI and accessibility
 
-- Responsive layout with a readable minimum size and HiDPI assets.
-- Split `Panel` and `Workspace` into components that can be tested on their own.
-- A screen-reader pass (NVDA, VoiceOver, Orca) and keyboard-only navigation.
+The owner started this phase on 2026-12-19. Each slice is its own pull request into `develop/1.2`. The window was one fixed 1260 × 726 drawing scaled as a picture, so at the smallest size its small text was about 5 pixels high. The split comes first because a layout that adapts needs parts that can place themselves.
 
-Exit evidence: screenshots at three sizes, accessibility notes and component tests.
+| ID | Change | Acceptance |
+| --- | --- | --- |
+| D1 | **Components**: split `Panel` and `Workspace` into parts that lay out, paint and update themselves through narrow interfaces, with a `ui_tests` program that needs no audio device or screen. No visible change. | Stopped views are pixel-identical to the code before the split. Component tests run in `ctest` on Linux, Windows and macOS. The app test passes with unchanged click positions. |
+| D2 | **Responsive layout**: parts rearrange instead of shrinking, text stays readable at the smallest window, and drawing stays sharp on HiDPI displays. | Screenshots at three sizes. Tests find no overlapping, clipped or unreachable control and no text below the stated minimum size. |
+| D3 | **Accessibility and keyboard**: names, values and states for screen readers, announcements for status changes, a sensible focus order and full use without a mouse. | Component tests check names, roles and focus order. The main workflow passes with the keyboard only. Accessibility notes say which screen readers were really used. |
 
 ### Phase E: M24 chip sound (1.2)
 
@@ -135,4 +137,4 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-Phase D (M23 UI and accessibility), starting with a responsive layout that keeps text readable at smaller sizes and splitting `Panel` and `Workspace` into testable components. Phase E (M24 chip sound) is complete and merged into `develop/1.2`; `main` does not have it yet. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
+D1 of Phase D (M23 UI and accessibility), then D2 and D3. Phase E (M24 chip sound) is complete and merged into `develop/1.2`; `main` does not have it yet. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
