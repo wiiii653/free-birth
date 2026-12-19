@@ -1,5 +1,6 @@
 #pragma once
 #include "audio/Device.h"
+#include "UiStyle.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -128,15 +129,7 @@ private:
     void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
                    int low, int high, int initial, const juce::String& unit, bool rotary = false,
                    const juce::String& tooltipText = {});
-    struct Style final : juce::LookAndFeel_V4 {
-        void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&,
-                                  bool, bool) override;
-        void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
-        juce::Font getComboBoxFont(juce::ComboBox&) override;
-        void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float,
-                              juce::Slider&) override;
-        juce::Label* createSliderTextBox(juce::Slider&) override;
-    } style;
+    ui::Style style;
     Device& device;
     std::array<PatternEditor, 2> editors;
     std::array<std::unique_ptr<DrumGrid>, 2> grids;
