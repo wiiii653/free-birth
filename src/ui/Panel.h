@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/Device.h"
 #include "UiStyle.h"
+#include "HeaderPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -25,6 +26,7 @@ public:
     void requestClose();
     void paint(juce::Graphics&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    HeaderPanel& headerPanel() { return *header; }
 
 private:
     void timerCallback() override;
@@ -54,7 +56,6 @@ private:
     void showChip(bool);
     void syncVoice();
     void showLive(bool);
-    juce::TextButton liveButton{"Live"};
     std::unique_ptr<LiveView> live;
     void showTimeline(bool);
     void setupRecovery();
@@ -91,6 +92,7 @@ private:
     void install(Project, juce::File);
     void startExport(juce::File, bool);
     void showError(const juce::String&);
+    std::unique_ptr<HeaderPanel> header;
     juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
     juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
     juce::ComboBox rate, depth, bars, patches;
@@ -133,7 +135,6 @@ private:
     Device& device;
     std::array<PatternEditor, 2> editors;
     std::array<std::unique_ptr<DrumGrid>, 2> grids;
-    std::array<juce::TextButton, 4> tabs, trackMutes;
     std::array<int, 2> selections{};
     int track = 0;
     juce::Slider length;
@@ -145,7 +146,7 @@ private:
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     Engine::Bass& bass() { return device.engine.bass[track]; }
     juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
-    juce::TextButton play{"Play"}, stop{"Stop"}, mute{"Mute"}, settings{"Audio setup"};
+    juce::TextButton play{"Play"}, stop{"Stop"}, mute{"Mute"};
     juce::TextButton license{"License"};
     juce::TextButton monitor{"440 Hz"}, saw{"Saw"}, square{"Square"};
     juce::Slider tempo, gain, note, velocity, gate;

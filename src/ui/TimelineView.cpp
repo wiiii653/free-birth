@@ -425,7 +425,7 @@ void TimelineView::applyControls() {
         panel.pan[i].setValue(t.pan.load(), dontSendNotification);
         panel.sendDelay[i].setValue(t.delaySend.load(), dontSendNotification);
         panel.sendReverb[i].setValue(t.reverbSend.load(), dontSendNotification);
-        panel.trackMutes[i].setToggleState(t.muted.load(), dontSendNotification);
+        panel.headerPanel().setMuted(i, t.muted.load());
         panel.solo[i].setToggleState(t.solo.load(), dontSendNotification);
     }
     panel.refreshMixerButton();

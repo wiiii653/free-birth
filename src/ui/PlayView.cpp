@@ -277,7 +277,7 @@ void PlayView::history(bool forward) {
     const int t = bank.move(forward);
     if (t >= 0) {
         panel.refreshEditor();
-        status = String(forward ? "Redid   /   " : "Undid   /   ") + panel.tabs[t].getButtonText();
+        status = String(forward ? "Redid   /   " : "Undid   /   ") + ui::trackName(t);
     } else if (t == -2) status = "Bank edited since take. Undo those edits first.";
     poll();
 }
@@ -376,7 +376,7 @@ void PlayView::paint(Graphics& g) {
         ? track.position.load() : -1;
     const int start = jmax(0, position / 16) * 16;
     const String slot = String(Pattern::label(track.selected()));
-    text(panel.tabs[panel.track].getButtonText() + "   /   " + slot, 18, 397, 140, mint, 17);
+    text(ui::trackName(panel.track) + "   /   " + slot, 18, 397, 140, mint, 17);
     for (int i = 0; i < 16; ++i) {
         const int col = i + start;
         bool active = false;

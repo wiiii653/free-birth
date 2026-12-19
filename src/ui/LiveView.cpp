@@ -15,8 +15,7 @@ void Panel::showLive(bool visible) {
         showChip(false);
     }
     coverEditor(visible);
-    liveButton.setToggleState(visible, dontSendNotification);
-    liveButton.setButtonText(visible ? "Back" : "Live");
+    headerPanel().setLiveActive(visible);
     live->setVisible(visible);
     if (visible) live->toFront(false);
     else refreshEditor();

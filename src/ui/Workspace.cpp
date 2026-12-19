@@ -135,22 +135,22 @@ void Panel::setupWorkspace() {
         addButton(solo[i], {1190, y, 37, 28}, violet);
         channelMute[i].setButtonText("M");
         solo[i].setButtonText("S");
-        channelMute[i].setTooltip("Mute " + tabs[i].getButtonText());
-        solo[i].setTooltip("Solo " + tabs[i].getButtonText() + ". Mute takes priority.");
+        channelMute[i].setTooltip("Mute " + ui::trackName(i));
+        solo[i].setTooltip("Solo " + ui::trackName(i) + ". Mute takes priority.");
         for (auto* button : {&channelMute[i], &solo[i]}) {
             button->setTitle(button->getTooltip());
             button->setClickingTogglesState(true);
         }
         channelMute[i].onClick = [this, i] {
-            trackMutes[i].setToggleState(channelMute[i].getToggleState(), dontSendNotification);
+            header->setMuted(i, channelMute[i].getToggleState());
             device.engine.tracks[i].muted.store(channelMute[i].getToggleState());
         };
         solo[i].onClick = [this, i] { device.engine.tracks[i].solo.store(solo[i].getToggleState()); };
         addSlider(channelGain[i], {964, y + 32, 144, 30}, "Gain", -60, 6, 0, " dB");
         channelGain[i].setSkewFactorFromMidPoint(-12);
-        channelGain[i].setTitle(tabs[i].getButtonText() + " gain");
+        channelGain[i].setTitle(ui::trackName(i) + " gain");
         addSlider(pan[i], {1111, y + 32, 119, 30}, "Pan", -100, 100, 0, "");
-        pan[i].setTitle(tabs[i].getButtonText() + " pan");
+        pan[i].setTitle(ui::trackName(i) + " pan");
         pan[i].setTooltip("Pan from -100 (left) to +100 (right). Double-click to centre.");
         channelGain[i].onValueChange = [this, i] {
             device.engine.tracks[i].gain.store(roundToInt(channelGain[i].getValue()));
@@ -162,7 +162,7 @@ void Panel::setupWorkspace() {
         addSlider(sendDelay[i], {964, y + 32, 144, 30}, "Delay send", 0, 100, 0, "%", false, delayHelp);
         sendDelay[i].setColour(Slider::thumbColourId, violet);
         sendDelay[i].setColour(Slider::trackColourId, violet.darker(0.2f));
-        sendDelay[i].setTitle(tabs[i].getButtonText() + " delay send");
+        sendDelay[i].setTitle(ui::trackName(i) + " delay send");
         sendDelay[i].onValueChange = [this, i] {
             device.engine.tracks[i].delaySend.store(roundToInt(sendDelay[i].getValue()));
         };
@@ -170,7 +170,7 @@ void Panel::setupWorkspace() {
         addSlider(sendReverb[i], {1111, y + 32, 119, 30}, "Reverb send", 0, 100, 0, "%", false, reverbHelp);
         sendReverb[i].setColour(Slider::thumbColourId, violet);
         sendReverb[i].setColour(Slider::trackColourId, violet.darker(0.2f));
-        sendReverb[i].setTitle(tabs[i].getButtonText() + " reverb send");
+        sendReverb[i].setTitle(ui::trackName(i) + " reverb send");
         sendReverb[i].onValueChange = [this, i] {
             device.engine.tracks[i].reverbSend.store(roundToInt(sendReverb[i].getValue()));
         };
@@ -315,7 +315,7 @@ void Panel::paintWorkspace(Graphics& g) {
     label((dirty ? "*  " : "") + (currentFile == File{} ? String("Untitled") : currentFile.getFileName()),
           968, 15, 169, dirty ? amber : bright);
     label(message, 1138, 15, 91, mint);
-    label(tabs[track].getButtonText(), 968, 174, 72, mint, 14.f);
+    label(ui::trackName(track), 968, 174, 72, mint, 14.f);
     const int sounding = device.engine.tracks[track].sounding.load();
     const int selectedSlot = device.engine.tracks[track].selected();
     const bool inSong = device.engine.playing() && device.engine.timeline.position.load() >= 0;
@@ -335,7 +335,7 @@ void Panel::paintWorkspace(Graphics& g) {
         const int y = 390 + i * 79;
         g.setColour(rim);
         g.drawHorizontalLine(y - 4, 968, 1225);
-        label(tabs[i].getButtonText(), 968, y, 72, track == i ? mint : bright, 14.f);
+        label(ui::trackName(i), 968, y, 72, track == i ? mint : bright, 14.f);
         const float db = Decibels::gainToDecibels(peaks[i]);
         for (int j = 0; j < 18; ++j) {
             g.setColour(db < -54 + j * 3 ? ink : j >= 16 ? amber : mint);
@@ -561,10 +561,10 @@ void Panel::install(Project state, File file) {
         pan[i].setValue(t.pan, dontSendNotification);
         sendDelay[i].setValue(t.delaySend, dontSendNotification);
         sendReverb[i].setValue(t.reverbSend, dontSendNotification);
-        trackMutes[i].setToggleState(t.mute, dontSendNotification);
         channelMute[i].setToggleState(t.mute, dontSendNotification);
         solo[i].setToggleState(t.solo, dontSendNotification);
     }
+    header->syncMutes(saved);
     peaks = {};
     meter = 0;
     selections = {};

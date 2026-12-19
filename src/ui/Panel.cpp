@@ -21,12 +21,10 @@ Panel::Panel(Device& d) : device(d),
     setSize(1260, 726);
     setOpaque(true);
     setWantsKeyboardFocus(true);
-    addButton(liveButton, {795, 14, 65, 38}, amber);
-    liveButton.setColour(TextButton::buttonColourId, Colour{0xff815126});
-    liveButton.setTooltip("Launch patterns, record a song and edit groove (L)");
-    liveButton.onClick = [this] { showLive(!live->isVisible()); };
-    settings.setButtonText("Audio");
-    addButton(settings, {862, 14, 78, 38}, mint);
+    header = std::make_unique<HeaderPanel>(device.engine, [this](int i) { selectTrack(i); },
+        [this] { showLive(!live->isVisible()); }, [this] { showSettings(); });
+    addAndMakeVisible(*header);
+    header->setBounds(0, 0, 952, 66);
     addButton(play, {36, 83, 106, 48}, mint);
     addButton(stop, {147, 83, 100, 48}, mint);
     addButton(monitor, {470, 77, 85, 29}, amber);
@@ -41,7 +39,6 @@ Panel::Panel(Device& d) : device(d),
     stop.onClick = [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); };
     mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
     monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); repaint(); };
-    settings.onClick = [this] { showSettings(); };
     play.setTooltip("Start playback. Space toggles transport.");
     stop.setTooltip("Stop and rewind to step 01.");
     mute.setTooltip("Silence the output without stopping the clock (M).");
@@ -87,23 +84,6 @@ Panel::Panel(Device& d) : device(d),
 }
 
 void Panel::setupTracks() {
-    const char* labels[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
-    for (int i = 0; i < 4; ++i) {
-        auto& tab = tabs[i];
-        auto& button = trackMutes[i];
-        const int x = 225 + i * 143;
-        addButton(tab, {x, 14, 99, 38}, mint);
-        addButton(button, {x + 101, 14, 34, 38}, amber);
-        tab.setButtonText(labels[i]);
-        button.setButtonText("M");
-        button.setTitle("Mute " + tab.getButtonText());
-        button.setTooltip(button.getTitle() + " without stopping the track.");
-        button.setClickingTogglesState(true);
-        tab.onClick = [this, i] { selectTrack(i); };
-        button.onClick = [this, i] {
-            device.engine.tracks[i].muted.store(trackMutes[i].getToggleState());
-        };
-    }
     for (int i = 0; i < 2; ++i) {
         grids[i] = std::make_unique<DrumGrid>(device.engine.kits[i]);
         auto& g = *grids[i];
@@ -153,8 +133,7 @@ void Panel::selectTrack(int i, bool stay) {
     track = i;
     patternPage = device.engine.tracks[track].selected() / Pattern::pageSize;
     group = -1;
-    for (int j = 0; j < 4; ++j)
-        tabs[j].setToggleState(track == j, dontSendNotification);
+    header->setTrack(track);
     for (int j = 0; j < 2; ++j)
         grids[j]->setVisible(track == j + 2);
     for (auto& knob : knobs)
@@ -339,7 +318,7 @@ void Panel::selectStep(int i) {
         const auto data = bass().pattern.get(index);
         for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
             b->setAlpha(index < device.engine.tracks[track].steps() ? 1.f : 0.4f);
-        const auto prefix = tabs[track].getButtonText() + " step " + String(index + 1) + ", ";
+        const auto prefix = ui::trackName(track) + " step " + String(index + 1) + ", ";
         c.pitch.setTitle(prefix + noteName(data.note) + (data.customized() ? ", custom settings" : "")
                          + (index < device.engine.tracks[track].steps() ? "" : ", outside loop"));
         c.on.setTitle(prefix + (data.enabled ? "on" : "rest"));
@@ -558,7 +537,7 @@ void Panel::timerCallback() {
     play.setEnabled(ready && !device.engine.midiIn.external());
     tempo.setEnabled(!device.engine.midiIn.external());
     if (device.updateStatus(status)) {
-        settings.setTooltip(status + "\nChoose output device, sample rate and buffer size.");
+        header->setStatus(status);
         repaint(20, 681, 500, 35);
     }
     if (isKit()) {
@@ -579,12 +558,6 @@ void Panel::paint(Graphics& g) {
     const int step = !running ? 0 : current.sounding.load() == current.selected() ? current.position.load() : -1;
     g.fillAll(base);
     paintWorkspace(g);
-    for (int i = 0; i < 5; ++i) {
-        const float h = std::array{12.f, 24.f, 34.f, 20.f, 10.f}[i];
-        g.setColour(mint);
-        g.fillRoundedRectangle(26.f + 7 * i, 39 - h / 2, 4.f, h, 2.f);
-    }
-    label(g, "FreeBirth", 70, 18, 188, 42, 30, bright);
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
