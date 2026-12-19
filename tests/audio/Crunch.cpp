@@ -421,7 +421,7 @@ TEST_CASE("Crunch tone and output filter match measured gains and neutral settin
         CAPTURE(entry.name);
         const double measured = measuredGain(entry.config, rate, entry.frequency);
         const double expected = expectedGain(entry.config, rate, entry.frequency);
-        CHECK(measured == doctest::Approx(expected).epsilon(0.04));
+        CHECK(std::abs(measured / expected - 1.0) < 0.01);
     }
     CHECK(measuredGain(lowBoost, rate, 100.0) > 3.0);
     CHECK(measuredGain(lowBoost, rate, 8000.0) == doctest::Approx(1.0).epsilon(0.06));
