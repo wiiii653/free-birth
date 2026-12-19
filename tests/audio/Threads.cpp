@@ -480,6 +480,17 @@ int main() {
                 engine.bass[next(rng) % 2].synth.set(acid::Param(param),
                     range(rng, acid::ranges[param].low, acid::ranges[param].high));
             }
+            if (iteration % 61 == 0) {
+                auto& chipControls = engine.bass[next(rng) % 2].chip;
+                chipControls.set(chip::on, int(next(rng) & 1u));
+                chipControls.set(chip::wave, int(next(rng) % 8));
+                chipControls.set(chip::clock, int(next(rng) & 1u));
+                chipControls.set(chip::volume, int(next(rng) & 1u));
+                chipControls.set(chip::fade, int(next(rng) % 101));
+                chipControls.set(chip::arp, int(next(rng) % 7));
+                chipControls.set(chip::speed, 1 + int(next(rng) % 6));
+                chipControls.set(chip::filter, int(next(rng) & 1u));
+            }
             if (iteration % 41 == 0) {
                 midi::Routing setup;
                 setup.assign(int(next(rng) % 4), 1 + int(next(rng) % 16));

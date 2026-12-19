@@ -494,7 +494,7 @@ for i in 1 2; do
     xdotool windowfocus "$win" key F1
     guide=$(wait_for_window "FreeBirth help")
     sleep 0.5
-    xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
+    xdotool windowfocus "$guide" mousemove --window "$guide" 560 466 click 1
     sleep 0.4
     python3 - <<'PY'
 import os
@@ -1166,6 +1166,16 @@ click 892 357 # Drum 08 Crunch mix text box.
 sleep .3
 xdotool key ctrl+a 4 0 Return
 sleep .35
+click 125 499 # Acid A chip voice on.
+sleep .25
+click 520 499 # Acid A chip fade text box.
+sleep .25
+xdotool key ctrl+a 2 5 Return
+sleep .25
+click 823 499 # Acid A chip filter on.
+sleep .25
+click 125 551 # Acid B chip voice on.
+sleep .3
 xdotool windowfocus "$win" key Escape
 sleep .45
 xdotool windowfocus "$win" key c
@@ -1187,7 +1197,8 @@ tracks = d['mixer']['tracks']
 assert tracks[0].get('crunch') == [0, 2, 0, 0, 0, 1, 65], tracks[0]
 assert tracks[2].get('crunch') == [0, 2, 0, 0, 0, 1, 40], tracks[2]
 assert 'crunch' not in tracks[1] and 'crunch' not in tracks[3]
-print('Chip view opened, mixes changed, Escape/Back/toggle returned and schema 9 Crunch saved')
+assert d['instruments'].get('chip') == [[1, 0, 0, 1, 25, 0, 1, 1], [1, 0, 0, 1, 0, 0, 1, 0]], d['instruments']
+print('Chip view opened, Crunch mixes and chip voices changed, Escape/Back/toggle returned and schema 9 saved')
 PY
 click 994 57 # New resets the project and Crunch settings.
 sleep .5
@@ -1200,7 +1211,8 @@ d = json.loads(Path(sys.argv[1]).read_bytes())
 assert d['schemaVersion'] == 5, d['schemaVersion']
 for track in d['mixer']['tracks']:
     assert 'crunch' not in track, track
-print('New reset Crunch back to defaults and schema 5')
+assert 'chip' not in d['instruments'], d['instruments']
+print('New reset Crunch and chip voices back to defaults and schema 5')
 PY
 "$tmp/close-window" "$win"
 wait_app

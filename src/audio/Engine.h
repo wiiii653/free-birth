@@ -80,6 +80,7 @@ public:
     void mute(bool value) noexcept { muted.store(value); }
     struct Bass : Poly {
         acid::Controls synth;
+        chip::Controls chip;
     };
     struct Track {
         static constexpr int slotBits = 4, slotMask = (1 << slotBits) - 1;
@@ -152,6 +153,21 @@ private:
     std::array<float,2> trim{1.f,1.f};
     float synthSample(size_t track) noexcept;
     std::array<std::array<Step, Poly::count>, 2> active{};
+    struct Chord {
+        bool engaged = false;
+        std::array<bool, Poly::count> gated{};
+        std::array<Step, Poly::count> notes{};
+        std::int64_t age = 0;
+        int lastRow = -1;
+    };
+    std::array<Chord, 2> chords{};
+    std::array<chip::Settings, 2> manualChip{};
+    bool chordMode(size_t track) const noexcept;
+    void chordClear(size_t track, bool releaseVoice) noexcept;
+    void chordAdd(size_t track, int row, const Step& step) noexcept;
+    void chordRemove(size_t track, int row) noexcept;
+    void chordSelect(size_t track, bool force) noexcept;
+    acid::Patch patched(size_t index, int row) const noexcept;
     struct Sequence {
         std::array<Groove::Lane, drums::rows> lanes{};
         Groove::Time next = 0, nominal = 0, preview = 0;

@@ -100,7 +100,7 @@ fixtures_for_schema() {
         6) echo schema6.fbproj ;;
         7) echo "schema7.fbproj schema7-rc1.fbproj" ;;
         8) echo schema8.fbproj ;;
-        9) echo schema9.fbproj ;;
+        9) echo "schema9.fbproj schema9-chip.fbproj" ;;
     esac
 }
 

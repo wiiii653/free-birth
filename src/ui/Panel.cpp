@@ -348,6 +348,20 @@ void Panel::refreshEditor() {
 void Panel::syncVoice() {
     if (isKit()) return;
     const auto patch = bass().synth.read();
+    const auto chips = bass().chip.read().values;
+    const bool chipIgnored = chips[chip::on] != 0 && chips[chip::filter] == 0;
+    for (int j = 0; j < acid::square; ++j) {
+        const auto& spec = acid::ranges[j];
+        const bool matters = j == acid::cutoff || j == acid::resonance || j == acid::depth
+                             || j == acid::drive;
+        knobs[j].setTooltip(matters && chipIgnored
+            ? String(spec.name) + " has no effect while the chip source is on with Filter off. "
+              + String(spec.low) + " to " + String(spec.high) + spec.unit
+              + ". Type a value or double-click to reset."
+            : String(spec.name) + "   " + String(spec.low) + " to " + String(spec.high) + spec.unit
+              + ". Type a value or double-click the control to reset.");
+    }
+    repaint(20, 330, 900, 24);
     for (int j = 0; j < acid::square; ++j)
         knobs[j].setValue(patch[j], dontSendNotification);
     saw.setToggleState(!patch[acid::square], dontSendNotification);
@@ -754,6 +768,13 @@ void Panel::paint(Graphics& g) {
         label(g, "440 Hz", 610, 170, 64, 30, 15, amber, Justification::centred);
     for (int i = 0; i < acid::square; ++i)
         label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);
+    const auto chipVoice = bass().chip.read().values;
+    if (chipVoice[chip::on] != 0 && chipVoice[chip::filter] == 0) {
+        g.setColour(amber);
+        g.setFont(FontOptions(12.f, Font::bold));
+        g.drawText("Chip on, Filter off: Cutoff, Resonance, Env mod and Drive have no effect.",
+                   34, 331, 880, 20, Justification::centredLeft);
+    }
 
     box(g, {20, 354, 920, 294}, surface, rim);
     label(g, bass().voices() > 1 ? "VOICE 1" : "PATTERN", 40, 364, 95, 30, 17, bright);

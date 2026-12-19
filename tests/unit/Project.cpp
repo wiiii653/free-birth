@@ -1424,6 +1424,7 @@ TEST_CASE("golden fixtures from every schema load unchanged and save their recor
         {"schema7-rc1.fbproj", 7, 7, true},
         {"schema8.fbproj", 8, 8, true},
         {"schema9.fbproj", 9, 9, true},
+        {"schema9-chip.fbproj", 9, 9, true},
     };
     for (const auto& fixture : fixtures) {
         CAPTURE(fixture.name);
@@ -2258,4 +2259,205 @@ TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray
     const auto loadedValidKey = Project::load(file);
     CHECK(loadedValidKey == schema8Original);
     CHECK(loadedValidKey.tracks[0].crunch == fx::Crunch::Settings{});
+}
+
+TEST_CASE("schema 9 round trips chip voice settings and selects schema 9 only when non-default") {
+    Folder folder;
+    auto file = folder.dir / "chip.fbproj";
+    auto p = defaultProject();
+    p.save(file);
+    const auto clean5 = bytes(file);
+    REQUIRE(schemaVersion(clean5) == 5);
+    CHECK(clean5.find("\"chip\"") == std::string::npos);
+
+    p.chips[0].values = {1, 5, 1, 1, 73, 4, 3, 1};
+    p.chips[1].values = {0, 0, 0, 0, 0, 0, 1, 0};
+    p.save(file);
+    const auto text = bytes(file);
+    CHECK(schemaVersion(text) == 9);
+    const auto doc = nlohmann::json::parse(text);
+    REQUIRE(doc.at("instruments").contains("chip"));
+    CHECK(doc.at("instruments").at("chip")
+          == nlohmann::json::array({nlohmann::json::array({1, 5, 1, 1, 73, 4, 3, 1}),
+                                    nlohmann::json::array({0, 0, 0, 0, 0, 0, 1, 0})}));
+    for (const auto& track : doc.at("mixer").at("tracks"))
+        CHECK_FALSE(track.contains("crunch"));
+    const auto loaded = Project::load(file);
+    CHECK(loaded == p);
+    CHECK(loaded.chips[0].values[chip::wave] == 5);
+    CHECK(loaded.chips[1].values[chip::filter] == 0);
+
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
+    loaded.apply(engine);
+    CHECK(engine.bass[0].chip.read() == p.chips[0]);
+    CHECK(engine.bass[1].chip.read() == p.chips[1]);
+    CHECK(Project::capture(engine) == p);
+    CHECK_FALSE(engine.bass[0].chip.read() == chip::Settings{});
+
+    // New resets the chip voice controls through the blank project.
+    auto blank = defaultProject();
+    blank.apply(engine);
+    CHECK(engine.bass[0].chip.read() == chip::Settings{});
+    CHECK(engine.bass[1].chip.read() == chip::Settings{});
+    CHECK(Project::capture(engine) == blank);
+
+    // Only non-default chip settings select schema 9; Crunch-only projects keep
+    // the E1 bytes and no chip key.
+    auto crunchOnly = defaultProject();
+    crunchOnly.tracks[0].crunch.values[0] = 1;
+    crunchOnly.save(file);
+    const auto crunchText = bytes(file);
+    CHECK(schemaVersion(crunchText) == 9);
+    const auto crunchDoc = nlohmann::json::parse(crunchText);
+    CHECK_FALSE(crunchDoc.at("instruments").contains("chip"));
+    auto onlyChip = defaultProject();
+    onlyChip.chips[1].values[chip::filter] = 1;
+    onlyChip.save(file);
+    CHECK(schemaVersion(bytes(file)) == 9);
+    CHECK(nlohmann::json::parse(bytes(file)).at("instruments").at("chip")
+          == nlohmann::json::array({nlohmann::json::array({0, 0, 0, 1, 0, 0, 1, 0}),
+                                    nlohmann::json::array({0, 0, 0, 1, 0, 0, 1, 1})}));
+
+    // Boundary values save, reopen and validate.
+    for (int edge = 0; edge < 2; ++edge) {
+        auto bounds = defaultProject();
+        for (int k = 0; k < chip::count; ++k)
+            bounds.chips[0].values[k] = edge == 0 ? chip::ranges[k].low : chip::ranges[k].high;
+        bounds.save(file);
+        CHECK(schemaVersion(bytes(file)) == 9);
+        CHECK(Project::load(file) == bounds);
+    }
+
+    // Recovery preserves chip settings.
+    loaded.save(folder.dir / "Recovery.fbproj");
+    CHECK(loadRecovery(folder.dir) == loaded);
+}
+
+TEST_CASE("schema 9 rejects malformed chip arrays and schemas 1-8 ignore stray chip keys") {
+    Folder folder;
+    auto file = folder.dir / "bad-chip.fbproj";
+    auto p = defaultProject();
+    p.chips[0].values = {1, 3, 0, 1, 25, 2, 4, 0};
+    p.save(file);
+    const auto base = bytes(file);
+    REQUIRE(schemaVersion(base) == 9);
+    const auto doc = nlohmann::json::parse(base);
+    auto reject = [&](const nlohmann::json& bad, const char* message) {
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << bad.dump();
+        }
+        try {
+            (void)Project::load(file);
+            FAIL("expected chip rejection: " << message);
+        } catch (const std::exception& error) {
+            CHECK(std::string(error.what()) == message);
+        }
+    };
+    const char* sizeMessage = "Wrong number of tracks, patterns, rows or steps.";
+    const char* rangeMessage = "Out of range project integer.";
+    const char* invalidMessage = "Invalid project parameter.";
+
+    for (const auto& wrong : {nlohmann::json::object(), nlohmann::json("chip"),
+                              nlohmann::json(7), nlohmann::json(nullptr), nlohmann::json(true)}) {
+        auto bad = doc;
+        bad["instruments"]["chip"] = wrong;
+        reject(bad, sizeMessage);
+    }
+    for (size_t size : {size_t(0), size_t(1), size_t(3)}) {
+        auto bad = doc;
+        auto& chipArray = bad["instruments"]["chip"];
+        while (chipArray.size() > size) chipArray.erase(chipArray.size() - 1);
+        while (chipArray.size() < size) chipArray.push_back(chipArray[0]);
+        reject(bad, sizeMessage);
+    }
+    for (int synth = 0; synth < 2; ++synth)
+        for (size_t size : {size_t(0), size_t(7), size_t(9)}) {
+            auto bad = doc;
+            auto& row = bad["instruments"]["chip"][synth];
+            while (row.size() > size) row.erase(row.size() - 1);
+            while (row.size() < size) row.push_back(0);
+            reject(bad, sizeMessage);
+        }
+    for (int k = 0; k < chip::count; ++k) {
+        auto high = doc;
+        high["instruments"]["chip"][0][k] = chip::ranges[k].high + 1;
+        reject(high, rangeMessage);
+        auto low = doc;
+        low["instruments"]["chip"][1][k] = chip::ranges[k].low - 1;
+        reject(low, invalidMessage);
+    }
+    for (const auto& wrong : {nlohmann::json("0"), nlohmann::json(false),
+                              nlohmann::json(nullptr), nlohmann::json(1.5)}) {
+        auto bad = doc;
+        bad["instruments"]["chip"][0][1] = wrong;
+        reject(bad, invalidMessage);
+        bad = doc;
+        bad["instruments"]["chip"][1][4] = wrong;
+        reject(bad, invalidMessage);
+    }
+
+    // Valid array boundaries load where a rejected sibling does not.
+    auto boundary = doc;
+    boundary["instruments"]["chip"][0] = nlohmann::json::array({1, 7, 1, 1, 100, 6, 6, 1});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << boundary.dump();
+    }
+    const auto loadedBoundary = Project::load(file);
+    CHECK(loadedBoundary.chips[0].values == (std::array<int, chip::count>{1, 7, 1, 1, 100, 6, 6, 1}));
+
+    fs::create_directory(folder.dir / "FreeBirth Samples");
+    fs::copy(fixturePath("FreeBirth Samples"), folder.dir / "FreeBirth Samples",
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    const char* fixtures[]{"schema1.fbproj", "schema2.fbproj", "schema3.fbproj", "schema4.fbproj",
+                           "schema5.fbproj", "schema6.fbproj", "schema7.fbproj", "schema8.fbproj"};
+    for (const auto* name : fixtures) {
+        CAPTURE(std::string(name));
+        const auto original = Project::load(fixturePath(name));
+        auto legacy = nlohmann::json::parse(bytes(fixturePath(name)));
+        legacy["instruments"]["chip"] = nlohmann::json::array(
+            {nlohmann::json::array({99, "ignored", true, -5, 1000, 9, 0, 7}),
+             nlohmann::json::value_t::null});
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << legacy.dump();
+        }
+        const auto loaded = Project::load(file);
+        CHECK(loaded == original);
+        CHECK(loaded.chips[0] == chip::Settings{});
+        CHECK(loaded.chips[1] == chip::Settings{});
+    }
+    const auto schema8Original = Project::load(fixturePath("schema8.fbproj"));
+    auto validKey = nlohmann::json::parse(bytes(fixturePath("schema8.fbproj")));
+    validKey["instruments"]["chip"] = nlohmann::json::array(
+        {nlohmann::json::array({1, 5, 1, 1, 75, 4, 3, 1}),
+         nlohmann::json::array({1, 7, 1, 1, 100, 6, 6, 1})});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << validKey.dump();
+    }
+    const auto loadedValidKey = Project::load(file);
+    CHECK(loadedValidKey == schema8Original);
+    CHECK(loadedValidKey.chips[0] == chip::Settings{});
+    CHECK(loadedValidKey.chips[1] == chip::Settings{});
+
+    // Schema 9 with the chip key missing defaults; malformed validation still
+    // refuses to save or apply out-of-range controls.
+    auto missing = nlohmann::json::parse(base);
+    missing["instruments"].erase("chip");
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << missing.dump();
+    }
+    const auto defaults = Project::load(file);
+    CHECK(defaults.chips[0] == chip::Settings{});
+    CHECK(defaults.chips[1] == chip::Settings{});
+    auto invalid = p;
+    invalid.chips[0].values[chip::wave] = 8;
+    CHECK_THROWS(invalid.save(file));
+    auto engineStorage = std::make_unique<Engine>();
+    CHECK_THROWS(invalid.apply(*engineStorage));
+    CHECK(defaults == Project::load(file));
 }
