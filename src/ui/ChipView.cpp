@@ -249,7 +249,7 @@ void ChipView::paint(Graphics& g) {
                      Justification align = Justification::centredLeft) {
         g.setColour(colour);
         g.setFont(FontOptions(size, Font::bold));
-        g.drawText(text, x, y, w, h, align);
+        ui::drawText(g, text, x, y, w, h, align);
     };
     label("CHIP  /  CRUNCH", 18, 8, 300, 26, mint, 18.f);
     label("TRACK", nameX, 42, nameW, 18, dim, 12.f);
@@ -269,14 +269,14 @@ void ChipView::paint(Graphics& g) {
         label(trackNames[t], nameX, rowY(t), nameW, 32, bright, 15.f);
     }
     label("CHIP  /  VOICE  ACID A + B", 18, 284, 360, 20, mint, 14.f);
-    label("ON", chipOnX, 305, chipOnW, 15, dim, 11.f, Justification::centred);
-    label("WAVE", chipWaveX, 305, chipWaveW, 15, dim, 11.f, Justification::centred);
-    label("CLOCK", chipClockX, 305, chipClockW, 15, dim, 11.f, Justification::centred);
-    label("VOLUME", chipVolumeX, 305, chipVolumeW, 15, dim, 11.f, Justification::centred);
-    label("FADE", chipFadeX, 305, chipFadeW, 15, dim, 11.f, Justification::centred);
-    label("ARP", chipArpX, 305, chipArpW, 15, dim, 11.f, Justification::centred);
-    label("SPEED", chipSpeedX, 305, chipSpeedW, 15, dim, 11.f, Justification::centred);
-    label("FILTER", chipFilterX, 305, chipFilterW, 15, dim, 11.f, Justification::centred);
+    label("ON", chipOnX, 305, chipOnW, 15, dim, 12.f, Justification::centred);
+    label("WAVE", chipWaveX, 305, chipWaveW, 15, dim, 12.f, Justification::centred);
+    label("CLOCK", chipClockX, 305, chipClockW, 15, dim, 12.f, Justification::centred);
+    label("VOLUME", chipVolumeX, 305, chipVolumeW, 15, dim, 12.f, Justification::centred);
+    label("FADE", chipFadeX, 305, chipFadeW, 15, dim, 12.f, Justification::centred);
+    label("ARP", chipArpX, 305, chipArpW, 15, dim, 12.f, Justification::centred);
+    label("SPEED", chipSpeedX, 305, chipSpeedW, 15, dim, 12.f, Justification::centred);
+    label("FILTER", chipFilterX, 305, chipFilterW, 15, dim, 12.f, Justification::centred);
     for (int s = 0; s < 2; ++s) {
         const int y = chipBandY(s);
         g.setColour(graphite);
@@ -302,13 +302,14 @@ void Panel::showChip(bool visible) {
         showTimeline(false);
         showEffects(false);
     }
-    if (visible) trackControlsUi->floatChipAbove(*this, 612, 168);
+    if (visible) trackControlsUi->floatChipAbove(*this, 612, layout.roll.y + 8);
     chip->setVisible(visible);
     coverEditor(visible);
     trackControlsUi->setChipActive(visible);
     if (visible) {
         chip->toFront(false);
         trackControlsUi->chip().toFront(false);
+        raiseSidePanel();
         chip->sync();
         chip->focusEditor();
     } else {

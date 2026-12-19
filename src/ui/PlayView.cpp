@@ -27,6 +27,7 @@ void Panel::showPlaying(bool visible) {
     playingView->setVisible(visible);
     if (visible) {
         playingView->toFront(false);
+        raiseSidePanel();
         playingView->sync();
         ui::focus(*playingView);
     } else refreshEditor();
@@ -139,10 +140,10 @@ void PlayView::Key::paintButton(Graphics& g, bool hover, bool downNow) {
     g.drawRoundedRectangle(box, pad ? 7.f : 4.f, 1);
     g.setColour(label);
     g.setFont(FontOptions(pad ? 16.f : 14.f, Font::bold));
-    g.drawText(name, 0, getHeight() - (pad ? 49 : 28), getWidth(), 22, Justification::centred);
+    ui::drawText(g, name, 0, getHeight() - (pad ? 49 : 28), getWidth(), 22, Justification::centred);
     g.setFont(FontOptions(14.f, Font::bold));
-    if (pad) g.drawText(letter + "   /   " + String(note), 0, 10, getWidth(), 21, Justification::centred);
-    else g.drawText(letter, 0, getHeight() - 52, getWidth(), 21, Justification::centred);
+    if (pad) ui::drawText(g, letter + "   /   " + String(note), 0, 10, getWidth(), 21, Justification::centred);
+    else ui::drawText(g, letter, 0, getHeight() - 52, getWidth(), 21, Justification::centred);
     if (pad) {
         g.setColour(active ? ink : violet);
         g.fillRoundedRectangle(14, float(getHeight() - 14), float(getWidth() - 28), 4, 2);
@@ -391,7 +392,7 @@ void PlayView::paint(Graphics& g) {
     auto text = [&](String s, int x, int y, int w, Colour colour, float size = 15) {
         g.setFont(FontOptions(size, Font::bold));
         g.setColour(colour);
-        g.drawText(s, x, y, w, 24, Justification::centredLeft);
+        ui::drawText(g, s, x, y, w, 24, Justification::centredLeft);
     };
     text("PLAY  +  REC", 18, 19, 152, mint, 19);
     text("MIDI channel", 18, 57, 145, dim);
@@ -417,7 +418,7 @@ void PlayView::paint(Graphics& g) {
         g.fillRoundedRectangle(float(156 + i * 41 + i / 4 * 5), 398, 36, 22, 4);
         g.setColour(col == position || (active && col < track.steps()) ? ink : dim);
         g.setFont(FontOptions(14.f, Font::bold));
-        g.drawText(String(col + 1), 156 + i * 41 + i / 4 * 5, 397, 36, 24, Justification::centred);
+        ui::drawText(g, String(col + 1), 156 + i * 41 + i / 4 * 5, 397, 36, 24, Justification::centred);
     }
     text("/ " + String(track.steps()), 850, 397, 54, dim);
     text("Higher on a key or pad plays louder", 18, 446, 280, dim, 14);

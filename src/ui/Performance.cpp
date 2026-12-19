@@ -60,7 +60,7 @@ void Panel::showTimeline(bool visible) {
     coverEditor(visible);
     footerUi->setSongOpen(visible);
     timelineView->setVisible(visible);
-    if (visible) timelineView->toFront(false);
+    if (visible) { timelineView->toFront(false); raiseSidePanel(); }
     footerUi->setHint(visible ? "Drag scenes to reorder. MIDI channels swap when occupied. Negative offsets send earlier." : String());
     repaint();
 }
@@ -77,7 +77,7 @@ void Panel::showEffects(bool visible) {
     coverEditor(visible);
     footerUi->setEffectsActive(visible);
     performance->setVisible(visible);
-    if (visible) performance->toFront(false);
+    if (visible) { performance->toFront(false); raiseSidePanel(); }
     footerUi->setHint(visible ? "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane." : String());
     repaint();
 }
@@ -247,7 +247,7 @@ void Performance::paint(Graphics& g) {
     auto label = [&](String s, int x, int y, int w, Colour colour, float size = 15) {
         g.setColour(colour);
         g.setFont(FontOptions(size, Font::bold));
-        g.drawText(s, x, y, w, 26, Justification::centredLeft);
+        ui::drawText(g, s, x, y, w, 26, Justification::centredLeft);
     };
     label("MASTER FX", 20, 14, 170, mint, 19);
     label("Swing", 207, 14, 55, dim);

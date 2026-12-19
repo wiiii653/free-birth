@@ -17,7 +17,7 @@ void Panel::showLive(bool visible) {
     coverEditor(visible);
     headerPanel().setLiveActive(visible);
     live->setVisible(visible);
-    if (visible) live->toFront(false);
+    if (visible) { live->toFront(false); raiseSidePanel(); }
     else refreshEditor();
     footerPanel().setHint(visible ? "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor" : String());
     repaint();
@@ -302,7 +302,7 @@ void LiveView::paint(Graphics& g) {
     auto label = [&](String s, int x, int y, int w, Colour colour, float size = 15) {
         g.setColour(colour);
         g.setFont(FontOptions(size, Font::bold));
-        g.drawText(s, x, y, w, 34, Justification::centredLeft);
+        ui::drawText(g, s, x, y, w, 34, Justification::centredLeft);
     };
     label("LIVE", 19, 13, 60, amber, 20);
     label("Launch", 86, 13, 64, dim);

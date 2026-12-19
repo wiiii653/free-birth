@@ -184,21 +184,21 @@ void DrumGrid::paint(Graphics& g) {
             g.fillRoundedRectangle(float(x + 2), 0, 42, 21, 4);
         }
         g.setColour(page() * Clock::steps + j == cursor ? dark : page() * Clock::steps + j < length ? dim : dim.darker());
-        g.drawText(String(page() * Clock::steps + j + 1).paddedLeft('0', 2), x, 0, 46, 21, Justification::centred);
+        ui::drawText(g, String(page() * Clock::steps + j + 1).paddedLeft('0', 2), x, 0, 46, 21, Justification::centred);
     }
     g.setColour(Colours::white);
     g.drawRoundedRectangle(float(xAt(step % Clock::steps)), float(yAt(row)), 46, 24, 6, 1);
     g.setColour(Colour{0xff404650});
     g.drawHorizontalLine(353, 16, 904);
     g.setColour(dim);
-    g.drawText("Velocity " + String(step + 1).paddedLeft('0', 2), 18, 359, 82, 29, Justification::centredLeft);
+    ui::drawText(g, "Velocity " + String(step + 1).paddedLeft('0', 2), 18, 359, 82, 29, Justification::centredLeft);
     for (auto* s : {&pitch, &decay, &level, &trim})
         if (s->isVisible())
-            g.drawText(s->getName(), s->getX() + 6, 360, 135, 28, Justification::centredLeft);
+            ui::drawText(g, s->getName(), s->getX() + 6, 360, 135, 28, Justification::centredLeft);
     if (!trim.isVisible()) {
         g.setColour(mint);
         const auto& s = kit.custom()[row];
-        g.drawText(s.assigned() ? String::fromUTF8(s.name.c_str()) : String(kit.sound(row).name), 708, 392, 196, 38, Justification::centredLeft);
+        ui::drawText(g, s.assigned() ? String::fromUTF8(s.name.c_str()) : String(kit.sound(row).name), 708, 392, 196, 38, Justification::centredLeft);
     }
 }
 }

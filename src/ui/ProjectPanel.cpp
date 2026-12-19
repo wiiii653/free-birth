@@ -78,6 +78,8 @@ void ProjectPanel::setProject(const String& fileName, bool dirty, const String& 
 }
 
 void ProjectPanel::setExporting(bool running, int progress) {
+    shownExporting = running;
+    shownProgress = running ? progress : 0;
     if (running) {
         empty.setEnabled(false);
         open.setEnabled(false);

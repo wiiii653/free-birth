@@ -39,6 +39,7 @@ void Panel::showSound(bool visible) {
     sound->setVisible(visible);
     if (visible) {
         sound->toFront(false);
+        raiseSidePanel();
         sound->sync();
     } else refreshEditor();
     footerPanel().setSoundActive(visible);
@@ -182,7 +183,7 @@ void SoundView::paint(Graphics& g) {
     auto label = [&](String s, int x, int y, Colour c) {
         g.setColour(c);
         g.setFont(FontOptions(16.f, Font::bold));
-        g.drawText(s, x, y, 185, 28, Justification::centredLeft);
+        ui::drawText(g, s, x, y, 185, 28, Justification::centredLeft);
     };
     label("VOICE LAYERS", 18, 5, mint);
     label("MASTER  /  COLOUR", 18, 169, violet);
@@ -193,12 +194,12 @@ void SoundView::paint(Graphics& g) {
             g.setColour(row == 0 ? mint : row == 1 && i >= 3 ? violet : amber);
             g.setFont(FontOptions(15.f, Font::bold));
             const auto name = row == 0 ? acid::ranges[acid::sub + i].name : fx::bus::specs[i + (row - 1) * 6].name;
-            g.drawText(name, x, 9 + 164 * row, 108, 24, Justification::centred);
+            ui::drawText(g, name, x, 9 + 164 * row, 108, 24, Justification::centred);
         }
     }
     g.setColour(dim);
     g.setFont(FontOptions(14.f, Font::bold));
-    g.drawText("Stereo linked", 18, 362, 176, 25, Justification::centredLeft);
+    ui::drawText(g, "Stereo linked", 18, 362, 176, 25, Justification::centredLeft);
     for (int i = 0; i < 22; ++i) {
         g.setColour(meter > i ? (i > 12 ? Colour{0xffff8279} : amber) : rim);
         g.fillRoundedRectangle(18.f + i * 8.f, 418, 6, 10, 1);

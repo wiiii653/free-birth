@@ -70,31 +70,36 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
 }
 
 void MixerPanel::resized() {
-    mixerButton.setBounds(14, 3, 80, 28);
+    const bool compact = getHeight() < 340;
+    mixerButton.setBounds(14, compact ? 2 : 3, 80, compact ? 26 : 28);
     for (int i = 0; i < 4; ++i) {
-        const int y = 36 + i * 79;
-        channelMute[size_t(i)].setBounds(199, y, 37, 28);
-        solo[size_t(i)].setBounds(238, y, 37, 28);
-        channelGain[size_t(i)].setBounds(12, y + 32, 144, 30);
-        pan[size_t(i)].setBounds(159, y + 32, 119, 30);
-        sendDelay[size_t(i)].setBounds(12, y + 32, 144, 30);
-        sendReverb[size_t(i)].setBounds(159, y + 32, 119, 30);
+        const int y = (compact ? 34 : 36) + i * (compact ? 62 : 79);
+        channelMute[size_t(i)].setBounds(199, y, 37, compact ? 26 : 28);
+        solo[size_t(i)].setBounds(238, y, 37, compact ? 26 : 28);
+        const int sy = y + (compact ? 28 : 32);
+        const int sh = compact ? 28 : 30;
+        channelGain[size_t(i)].setBounds(12, sy, 144, sh);
+        pan[size_t(i)].setBounds(159, sy, 119, sh);
+        sendDelay[size_t(i)].setBounds(12, sy, 144, sh);
+        sendReverb[size_t(i)].setBounds(159, sy, 119, sh);
     }
 }
 
 void MixerPanel::paint(Graphics& g) {
+    const bool compact = getHeight() < 340;
     g.fillAll(ui::base);
-    ui::box(g, {0, 0, 288, 358}, ui::surface, ui::rim);
+    ui::box(g, {0, 0, 288, float(compact ? 284 : 358)}, ui::surface, ui::rim);
+    const int headY = compact ? 1 : 6;
     if (sendView) {
-        ui::label(g, "Delay", 101, 6, 57, 26, 15, ui::dim);
-        ui::label(g, "Reverb", 161, 6, 64, 26, 15, ui::dim);
+        ui::label(g, "Delay", 101, headY, 57, 26, 15, ui::dim);
+        ui::label(g, "Reverb", 161, headY, 64, 26, 15, ui::dim);
     } else {
-        ui::label(g, "Gain", 101, 6, 57, 26, 15, ui::dim);
-        ui::label(g, "Pan", 167, 6, 52, 26, 15, ui::dim);
+        ui::label(g, "Gain", 101, headY, 57, 26, 15, ui::dim);
+        ui::label(g, "Pan", 167, headY, 52, 26, 15, ui::dim);
     }
-    ui::label(g, "M / S", 230, 6, 49, 26, 15, ui::dim);
+    ui::label(g, "M / S", 230, headY, 49, 26, 15, ui::dim);
     for (int i = 0; i < 4; ++i) {
-        const int y = 36 + i * 79;
+        const int y = (compact ? 34 : 36) + i * (compact ? 62 : 79);
         g.setColour(ui::rim);
         g.drawHorizontalLine(y - 4, 16, 273);
         ui::label(g, ui::trackName(i), 16, y, 72, 26, 14, currentTrack == i ? ui::mint : ui::bright);
@@ -179,7 +184,8 @@ void MixerPanel::poll() {
             if (!(db < -54.f + j * 3.f)) mask |= 1u << unsigned(j);
         const unsigned changed = mask ^ litBars[size_t(i)];
         if (changed != 0) {
-            const int y = 36 + i * 79 + 9;
+            const bool compact = getHeight() < 340;
+            const int y = (compact ? 34 : 36) + i * (compact ? 62 : 79) + 9;
             for (int j = 0; j < 18; ++j)
                 if ((changed & (1u << unsigned(j))) != 0)
                     repaint(88 + 6 * j, y - 1, 5, 11);

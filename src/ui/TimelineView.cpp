@@ -656,7 +656,7 @@ void TimelineView::paint(Graphics& g) {
     auto label = [&](String text, int x, int y, int w, Colour c, float size = 15) {
         g.setColour(c);
         g.setFont(FontOptions(size, Font::bold));
-        g.drawText(text, x, y, w, 33, Justification::centredLeft);
+        ui::drawText(g, text, x, y, w, 33, Justification::centredLeft);
     };
     label("SONG", 19, 14, 80, bright, 18);
     const auto song = engine.timeline.read();
@@ -664,7 +664,7 @@ void TimelineView::paint(Graphics& g) {
     if (position >= 0) time += "    /    Scene " + String(position + 1) + "  /  Bar " + String(bar + 1);
     g.setColour(position >= 0 ? amber : dim);
     g.setFont(FontOptions(15.f, Font::bold));
-    g.drawFittedText(time, 360, 14, 219, 33, Justification::centredLeft, 1);
+    ui::drawFittedText(g, time, 360, 14, 219, 33, Justification::centredLeft, 1);
     for (int i = 0; i < 4; ++i) label(tracks[i], 19, 104 + i * 39, 80, i < 2 ? mint : violet);
     label("Length", 19, 260, 80, dim);
     label("Steps", 648, 302, 55, dim);

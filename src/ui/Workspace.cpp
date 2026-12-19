@@ -151,6 +151,7 @@ void Panel::pollWorkspace() {
         } else projectUi->setExporting(true, exporter->progress());
     }
     syncProjectPanel();
+    syncSidePanelHeader();
 }
 
 void Panel::syncControlsFromEngine() {
@@ -163,6 +164,7 @@ void Panel::syncControlsFromEngine() {
 void Panel::syncProjectPanel() {
     projectUi->setProject(currentFile == File{} ? String()
         : currentFile.getFileName(), dirty, message);
+    syncSidePanelHeader();
 }
 
 void Panel::confirmDiscard(std::function<void()> action) {
@@ -328,5 +330,6 @@ void Panel::startExport(File file, bool stems) {
     if (!exporter) exporter = std::make_unique<ExportWorker>();
     exporter->start(options, pathOf(file), stems, Project::capture(device.engine));
     projectUi->setExporting(true, 0);
+    syncSidePanelHeader();
 }
 }

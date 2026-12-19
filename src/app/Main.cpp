@@ -2,6 +2,27 @@
 
 namespace fb {
 using namespace juce;
+namespace {
+Image makeAppIcon(int size) {
+    Image image(Image::ARGB, size, size, true);
+    Graphics g(image);
+    const float s = float(size) / 1024.f;
+    g.setColour(Colour{0xff14171c});
+    g.fillRoundedRectangle(64.f * s, 64.f * s, 896.f * s, 896.f * s, 206.f * s);
+    Path border;
+    border.addRoundedRectangle(72.f * s, 72.f * s, 880.f * s, 880.f * s, 198.f * s);
+    g.setColour(Colour{0xff39404a});
+    g.strokePath(border, PathStrokeType(jmax(0.75f, 16.f * s)));
+    g.setColour(Colour{0xff63ebc1});
+    const float heights[]{176.f, 400.f, 612.f, 400.f, 176.f};
+    const float tops[]{424.f, 312.f, 206.f, 312.f, 424.f};
+    for (int i = 0; i < 5; ++i)
+        g.fillRoundedRectangle((190.f + 136.f * i) * s, tops[i] * s, 100.f * s, heights[i] * s, 50.f * s);
+    g.setColour(Colour{0xffffb24f});
+    g.fillEllipse((784.f - 52.f) * s, (256.f - 52.f) * s, 104.f * s, 104.f * s);
+    return image;
+}
+}
 
 class Frame final : public Component {
 public:
@@ -11,9 +32,10 @@ public:
     }
     void paint(Graphics& g) override { g.fillAll(Colour{0xff121417}); }
     void resized() override {
-        const float scale = jmin(getWidth() / 1260.f, getHeight() / 726.f);
-        if (scale > 0) panel.setTransform(AffineTransform::scale(scale).translated(
-            (getWidth() - 1260 * scale) / 2, (getHeight() - 726 * scale) / 2));
+        const auto layout = ui::layoutWindow(getWidth(), getHeight(), panel.isSidePanelOpen());
+        panel.applyLayout(layout);
+        panel.setTransform(AffineTransform::scale(layout.scale).translated(
+            layout.offsetX, layout.offsetY));
     }
     Panel panel;
 };
@@ -24,12 +46,22 @@ public:
         : DocumentWindow("FreeBirth", Colour(0xff121417), allButtons), frame(new Frame(device)) {
         setUsingNativeTitleBar(true);
         setResizable(true, false);
-        setResizeLimits(630, 363, 3150, 1815);
-        getConstrainer()->setFixedAspectRatio(1260.0 / 726);
+        setResizeLimits(ui::minimumWindowWidth, ui::minimumWindowHeight, 4096, 2400);
         setContentOwned(frame, false);
-        centreWithSize(1260, 726);
-        zoom(0);
+        const auto& displays = Desktop::getInstance().getDisplays();
+        auto* display = displays.getPrimaryDisplay();
+        const auto area = display ? display->userArea : Rectangle<int>{0, 0, 1260, 726};
+        const int fitWidth = jmax(ui::minimumWindowWidth, area.getWidth() - 12);
+        const int fitHeight = jmax(ui::minimumWindowHeight, area.getHeight() - 40);
+        const int startWidth = jmin(1260, fitWidth);
+        const int startHeight = jmin(726, fitHeight);
+        setBounds(area.withSizeKeepingCentre(startWidth, startHeight));
         setVisible(true);
+        if (auto* peer = getPeer()) {
+            auto* shown = displays.getDisplayForRect(getScreenBounds());
+            const float desktopScale = shown ? shown->scale : 1.f;
+            peer->setIcon(makeAppIcon(roundToInt(64.f * jmax(1.f, desktopScale))));
+        }
         frame->panel.grabKeyboardFocus();
     }
     void zoom(int direction) {
@@ -39,11 +71,20 @@ public:
         if (!display) display = displays.getPrimaryDisplay();
         if (!display) return;
         const auto area = display->userArea;
-        const auto limit = jlimit(0.5f, 2.5f, jmin((area.getWidth() - 12) / 1260.f,
-                                                   (area.getHeight() - 40) / 726.f));
-        const auto target = direction == 0 ? 1.f : getWidth() / 1260.f + direction * 0.1f;
-        const float scale = jlimit(0.5f, limit, target);
-        setBounds(area.withSizeKeepingCentre(roundToInt(1260 * scale), roundToInt(726 * scale)));
+        const int maxWidth = jmax(ui::minimumWindowWidth, area.getWidth() - 12);
+        const int maxHeight = jmax(ui::minimumWindowHeight, area.getHeight() - 40);
+        const bool standardFits = maxWidth >= 1260 && maxHeight >= 726;
+        int width = 1260, height = 726;
+        if (direction != 0 || standardFits) {
+            const float current = jmin(getWidth() / 1260.f, getHeight() / 726.f);
+            const float target = direction == 0 ? 1.f : current + direction * 0.1f;
+            const float scale = jmax(0.5f, target);
+            width = jmax(ui::minimumWindowWidth, roundToInt(1260 * scale));
+            height = jmax(ui::minimumWindowHeight, roundToInt(726 * scale));
+        }
+        width = jmin(width, maxWidth);
+        height = jmin(height, maxHeight);
+        setBounds(area.withSizeKeepingCentre(width, height));
     }
     bool keyPressed(const KeyPress& key) override {
         if (key.getModifiers().isCommandDown()) {

@@ -41,23 +41,79 @@ TransportPanel::TransportPanel(Engine& e, std::function<void()> onPlay, std::fun
     monitor.setTooltip("Replace the mix with a 440 Hz reference tone. Press again to return.");
 }
 
+void TransportPanel::setCompactText(bool compactText) {
+    for (auto* b : {&play, &stop, &monitor, &keys, &mute}) {
+        b->getProperties().set("compactText", compactText);
+        b->repaint();
+    }
+}
+
 void TransportPanel::resized() {
-    play.setBounds(18, 19, 106, 48);
-    stop.setBounds(129, 19, 100, 48);
-    monitor.setBounds(452, 13, 85, 29);
-    keys.setBounds(452, 44, 85, 32);
-    mute.setBounds(828, 24, 78, 38);
-    tempo.setBounds(244, 23, 144, 40);
-    gain.setBounds(560, 37, 250, 32);
+    compact = getHeight() < 70;
+    narrow = getWidth() < 700;
+    boxX = 2;
+    boxY = 2;
+    boxW = getWidth() - 4;
+    boxH = getHeight() - 4;
+    if (!compact && !narrow) {
+        play.setBounds(18, 19, 106, 48);
+        stop.setBounds(129, 19, 100, 48);
+        monitor.setBounds(452, 13, 85, 29);
+        keys.setBounds(452, 44, 85, 32);
+        mute.setBounds(828, 24, 78, 38);
+        tempo.setBounds(244, 23, 144, 40);
+        gain.setBounds(560, 37, 250, 32);
+        bpmX = 392; bpmY = 24; bpmW = 48; bpmH = 38; bpmSize = 14.f;
+        meterX = 568; meterY = 21; meterW = 240; meterH = 9;
+        meterCount = 30; meterPitch = 8.f; meterBarW = 6.f; meterStepDb = 2.1f;
+        setCompactText(false);
+    } else if (!compact && narrow) {
+        play.setBounds(12, 8, 76, 32);
+        stop.setBounds(92, 8, 76, 32);
+        tempo.setBounds(174, 8, 132, 32);
+        gain.setBounds(174, 47, 240, 30);
+        monitor.setBounds(422, 47, 64, 30);
+        keys.setBounds(492, 47, 64, 30);
+        mute.setBounds(562, 47, 54, 30);
+        bpmX = 306; bpmY = 8; bpmW = 38; bpmH = 32; bpmSize = 14.f;
+        meterX = 344; meterY = 18; meterW = 207; meterH = 9;
+        meterCount = 30; meterPitch = 7.f; meterBarW = 4.f; meterStepDb = 2.1f;
+        setCompactText(true);
+    } else if (compact && !narrow) {
+        play.setBounds(14, 6, 76, 32);
+        stop.setBounds(94, 6, 76, 32);
+        tempo.setBounds(176, 5, 130, 32);
+        gain.setBounds(498, 5, 190, 32);
+        monitor.setBounds(696, 6, 68, 30);
+        keys.setBounds(768, 6, 70, 30);
+        mute.setBounds(842, 6, 68, 30);
+        bpmX = 310; bpmY = 5; bpmW = 32; bpmH = 32; bpmSize = 14.f;
+        meterX = 344; meterY = 18; meterW = 148; meterH = 9;
+        meterCount = 30; meterPitch = 5.f; meterBarW = 3.f; meterStepDb = 2.1f;
+        setCompactText(false);
+    } else {
+        play.setBounds(14, 6, 56, 32);
+        stop.setBounds(74, 6, 56, 32);
+        tempo.setBounds(134, 5, 90, 32);
+        gain.setBounds(328, 5, 124, 32);
+        monitor.setBounds(456, 6, 44, 30);
+        keys.setBounds(504, 6, 46, 30);
+        mute.setBounds(554, 6, 44, 30);
+        bpmX = 226; bpmY = 5; bpmW = 28; bpmH = 32; bpmSize = 12.f;
+        meterX = 256; meterY = 18; meterW = 68; meterH = 9;
+        meterCount = 20; meterPitch = 3.3f; meterBarW = 2.4f; meterStepDb = 63.f / 19.f;
+        setCompactText(true);
+    }
 }
 
 void TransportPanel::paint(Graphics& g) {
-    ui::box(g, {2, 2, 920, 82}, ui::surface, ui::rim);
-    ui::label(g, "BPM", 392, 24, 48, 38, 14, ui::dim);
+    ui::box(g, {float(boxX), float(boxY), float(boxW), float(boxH)}, ui::surface, ui::rim);
+    ui::label(g, "BPM", bpmX, bpmY, bpmW, bpmH, bpmSize, ui::dim);
     const float db = Decibels::gainToDecibels(meter);
-    for (int i = 0; i < 30; ++i) {
-        g.setColour(db >= -65 + i * 2.1f ? ui::mint : ui::ink);
-        g.fillRoundedRectangle(568 + i * 8.f, 21, 6, 9, 1);
+    for (int i = 0; i < meterCount; ++i) {
+        g.setColour(db >= -65.f + i * meterStepDb ? ui::mint : ui::ink);
+        g.fillRoundedRectangle(float(meterX) + i * meterPitch, float(meterY),
+                               meterBarW, float(meterH), 1);
     }
 }
 
@@ -68,13 +124,14 @@ void TransportPanel::poll(bool ready) {
     if (meter < 0.00001f) meter = 0;
     const float db = Decibels::gainToDecibels(meter);
     unsigned mask = 0;
-    for (int i = 0; i < 30; ++i)
-        if (!(db < -65.f + i * 2.1f)) mask |= 1u << unsigned(i);
+    for (int i = 0; i < meterCount; ++i)
+        if (!(db < -65.f + i * meterStepDb)) mask |= 1u << unsigned(i);
     const unsigned changed = mask ^ meterBars;
     if (changed != 0) {
-        for (int i = 0; i < 30; ++i)
+        for (int i = 0; i < meterCount; ++i)
             if ((changed & (1u << unsigned(i))) != 0)
-                repaint(568 + 8 * i, 20, 7, 11);
+                repaint(roundToInt(meterX + i * meterPitch) - 1, meterY - 1,
+                        roundToInt(meterBarW) + 2, meterH + 2);
         meterBars = mask;
     }
 }

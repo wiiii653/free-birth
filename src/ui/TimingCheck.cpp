@@ -96,7 +96,7 @@ public:
         auto label = [&](String s,int x,int y,int w,Colour colour,int size=16) {
             g.setColour(colour);
             g.setFont(FontOptions(float(size),Font::bold));
-            g.drawText(s,x,y,w,30,Justification::centredLeft);
+            ui::drawText(g, s,x,y,w,30,Justification::centredLeft);
         };
         label("MIDI timing check",22,11,330,bright,23);
         label("96 clock pulses",439,13,142,dim);

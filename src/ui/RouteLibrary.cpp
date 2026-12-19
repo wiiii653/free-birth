@@ -120,7 +120,7 @@ public:
         auto text = [&](String s,int x,int y,int w,Colour colour,float size = 15.f) {
             g.setColour(colour);
             g.setFont(FontOptions(size,Font::bold));
-            g.drawText(s,x,y,w,26,Justification::centredLeft);
+            ui::drawText(g, s,x,y,w,26,Justification::centredLeft);
         };
         text(reviewing() ? "Review import" : "Routing presets",20,15,300,bright,22);
         text(String(int(presets.size())) + " / " + String(int(midi::presetLimit)) + " saved",560,15,104,dim);
