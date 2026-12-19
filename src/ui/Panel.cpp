@@ -5,16 +5,6 @@
 namespace fb {
 using namespace juce;
 using namespace ui;
-void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
-    ui::addButton(look, *this, b, bounds, on);
-}
-
-void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
-                      int low, int high, int initial, const String& unit, bool rotary,
-                      const String& tooltipText) {
-    ui::addSlider(look, *this, s, bounds, name, low, high, initial, unit, rotary, tooltipText);
-}
-
 Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     editors{PatternEditor(d.engine.bass[0]), PatternEditor(d.engine.bass[1])} {
     recoveryRoot = std::move(recoveryFolder);

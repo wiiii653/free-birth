@@ -3,15 +3,17 @@
 #include <stdexcept>
 
 namespace fb {
-RecoveryStore::RecoveryStore(std::filesystem::path folder) : folderPath(std::move(folder)) {}
+RecoveryStore::RecoveryStore(std::filesystem::path folder, std::string name)
+    : folderPath(std::move(folder)), lockName(std::move(name)) {}
 
 RecoveryStore::~RecoveryStore() {
-    if (locked) recoveryLock.exit();
+    if (locked && recoveryLock) recoveryLock->exit();
 }
 
 RecoveryStore::OpenResult RecoveryStore::open(std::optional<Project>& loaded) {
     if (!owns()) {
-        locked = recoveryLock.enter(0);
+        if (!recoveryLock) recoveryLock = std::make_unique<juce::InterProcessLock>(lockName);
+        locked = recoveryLock->enter(0);
         if (!locked) return OpenResult::locked;
     }
     recoveryFile = folderPath / "Recovery.fbproj";
@@ -20,7 +22,7 @@ RecoveryStore::OpenResult RecoveryStore::open(std::optional<Project>& loaded) {
         loaded = loadRecovery(folderPath);
         if (loaded) return OpenResult::recovered;
     } catch (const std::exception&) {}
-    recoveryLock.exit();
+    if (recoveryLock) recoveryLock->exit();
     locked = false;
     recoveryFile.clear();
     return OpenResult::failed;

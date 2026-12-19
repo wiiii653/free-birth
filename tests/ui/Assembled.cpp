@@ -173,7 +173,6 @@ TEST_CASE("Assembled undo refreshes the visible pattern controls") {
     CHECK(undo->isEnabled());
     click(*undo);
     CHECK((note->getValue() != 52 || velocity->getValue() != 77));
-    const auto afterUndo = note->getValue();
     click(*textButton(panel.trackControls(), "Redo"));
     CHECK(note->getValue() == 52);
     CHECK(velocity->getValue() == 77);

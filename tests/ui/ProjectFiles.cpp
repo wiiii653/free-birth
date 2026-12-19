@@ -20,7 +20,7 @@ TEST_CASE("RecoveryStore checkpoints, discards and locks a private folder") {
     auto engine = std::make_unique<Engine>();
     TempDir folder("recovery");
     {
-        RecoveryStore store(folder.path);
+        RecoveryStore store(folder.path, "FreeBirth-Test-" + folder.path.filename().string());
         std::optional<Project> loaded;
         CHECK(store.open(loaded) == RecoveryStore::OpenResult::none);
         CHECK(store.owns());
@@ -40,7 +40,7 @@ TEST_CASE("RecoveryStore checkpoints, discards and locks a private folder") {
         CHECK(std::filesystem::exists(store.path()) == false);
     }
     {
-        RecoveryStore store(folder.path);
+        RecoveryStore store(folder.path, "FreeBirth-Test-" + folder.path.filename().string());
         std::optional<Project> loaded;
         CHECK(store.open(loaded) == RecoveryStore::OpenResult::none);
         auto state = sampleProject(*engine);
@@ -48,7 +48,7 @@ TEST_CASE("RecoveryStore checkpoints, discards and locks a private folder") {
         CHECK(store.checkpoint(state, true) == false);
     }
     {
-        RecoveryStore store(folder.path);
+        RecoveryStore store(folder.path, "FreeBirth-Test-" + folder.path.filename().string());
         std::optional<Project> loaded;
         CHECK(store.open(loaded) == RecoveryStore::OpenResult::recovered);
         REQUIRE(loaded.has_value());
@@ -58,12 +58,12 @@ TEST_CASE("RecoveryStore checkpoints, discards and locks a private folder") {
     {
         std::filesystem::create_directories(folder.path);
         std::ofstream(folder.path / "Recovery.fbproj") << "not a project";
-        RecoveryStore store(folder.path);
+        RecoveryStore store(folder.path, "FreeBirth-Test-" + folder.path.filename().string());
         std::optional<Project> loaded;
         CHECK(store.open(loaded) == RecoveryStore::OpenResult::failed);
         CHECK(store.owns() == false);
         std::filesystem::remove(folder.path / "Recovery.fbproj");
-        RecoveryStore again(folder.path);
+        RecoveryStore again(folder.path, "FreeBirth-Test-" + folder.path.filename().string());
         CHECK(again.open(loaded) == RecoveryStore::OpenResult::none);
     }
 }

@@ -145,10 +145,6 @@ private:
     void editStep(Step);
     void setupPattern();
     void updateHistory();
-    void addButton(juce::TextButton&, juce::Rectangle<int>, juce::Colour on);
-    void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
-                   int low, int high, int initial, const juce::String& unit, bool rotary = false,
-                   const juce::String& tooltipText = {});
     ui::Style look;
     Device& device;
     std::array<PatternEditor, 2> editors;

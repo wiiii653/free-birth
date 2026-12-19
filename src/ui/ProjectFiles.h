@@ -12,7 +12,7 @@ namespace fb {
 class RecoveryStore final {
 public:
     enum class OpenResult { none, recovered, locked, failed };
-    explicit RecoveryStore(std::filesystem::path folder);
+    explicit RecoveryStore(std::filesystem::path folder, std::string lockName);
     ~RecoveryStore();
     RecoveryStore(const RecoveryStore&) = delete;
     RecoveryStore& operator=(const RecoveryStore&) = delete;
@@ -25,7 +25,8 @@ public:
     const std::filesystem::path& folder() const { return folderPath; }
 private:
     std::filesystem::path folderPath, recoveryFile;
-    juce::InterProcessLock recoveryLock{"FreeBirth-Recovery-0.5"};
+    std::string lockName;
+    std::unique_ptr<juce::InterProcessLock> recoveryLock;
     std::optional<Project> previousCopy;
     bool locked = false, warned = false;
 };

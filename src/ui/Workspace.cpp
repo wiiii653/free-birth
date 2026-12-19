@@ -92,10 +92,14 @@ void Panel::pasteBank(bool duplicate) {
 }
 
 void Panel::setupRecovery() {
-    const auto dir = recoveryRoot != File{}
+    const bool custom = recoveryRoot != File{};
+    const auto dir = custom
         ? recoveryRoot
         : File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FreeBirth");
-    recoveryStore = std::make_unique<RecoveryStore>(pathOf(dir));
+    const auto folder = pathOf(dir);
+    const auto lockName = custom ? "FreeBirth-Recovery-" + std::to_string(std::hash<std::string>{}(folder.string()))
+                                 : std::string("FreeBirth-Recovery-0.5");
+    recoveryStore = std::make_unique<RecoveryStore>(folder, lockName);
     std::optional<Project> loaded;
     switch (recoveryStore->open(loaded)) {
         case RecoveryStore::OpenResult::none: return;
