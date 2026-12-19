@@ -168,16 +168,22 @@ void FooterPanel::resized() {
 }
 
 void FooterPanel::paint(Graphics& g) {
+    // Device names and wide system fonts can need more room than one line has.
+    auto fitted = [&g](const String& text, int x, int y, int w, int h, float size, Colour colour) {
+        g.setColour(colour);
+        g.setFont(FontOptions(size, Font::bold));
+        ui::drawFittedText(g, text, x, y, w, h, Justification::centredLeft, 1, 0.8f);
+    };
     if (!narrowLayout) {
         if (hintText.isNotEmpty()) {
-            ui::label(g, hintText, 24, row1Y + 1, 676, 32, 15, ui::dim);
+            fitted(hintText, 24, row1Y + 1, 676, 32, 15.f, ui::dim);
         } else {
             const char* names[]{"Chance", "Ratchet"};
             for (int i = 0; i < 2; ++i)
                 ui::label(g, names[i], 24 + 172 * i, row1Y, 68, 32, 14, ui::dim);
         }
         if (shortLayout) return;
-        ui::label(g, statusText, 24, 34, 320, 34, 14, readyState ? ui::dim : ui::amber);
+        fitted(statusText, 24, 34, 320, 34, 14.f, readyState ? ui::dim : ui::amber);
         ui::label(g, "Vibecoded by Ognjen. December 2026.", 345, 34, 265, 34, 14, ui::dim,
                   Justification::centred);
         ui::label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 34, 143, 34, 14, ui::dim,
@@ -186,10 +192,7 @@ void FooterPanel::paint(Graphics& g) {
     }
     const int r1h = shortLayout ? 30 : 32;
     if (hintText.isNotEmpty()) {
-        g.setColour(ui::dim);
-        g.setFont(FontOptions(13.f, Font::bold));
-        ui::drawFittedText(g, hintText, 12, row1Y, getWidth() - 24, r1h,
-                         Justification::centredLeft, 1, 0.8f);
+        fitted(hintText, 12, row1Y, getWidth() - 24, r1h, 13.f, ui::dim);
     } else {
         const char* names[]{"Chance", "Ratchet"};
         const int labelX[] = {12, 162};
@@ -198,11 +201,9 @@ void FooterPanel::paint(Graphics& g) {
             ui::label(g, names[i], labelX[i], row1Y, labelW[i], r1h, 14, ui::dim);
     }
     if (!shortLayout) {
-        ui::label(g, statusText, 14, row2Y, 280, 28, 13, readyState ? ui::dim : ui::amber);
+        fitted(statusText, 14, row2Y, 280, 28, 13.f, readyState ? ui::dim : ui::amber);
     } else if (!readyState && statusText.isNotEmpty()) {
-        g.setColour(ui::amber);
-        g.setFont(FontOptions(12.f, Font::bold));
-        ui::drawFittedText(g, statusText, 14, row2Y, 410, 22, Justification::centredLeft, 1, 0.8f);
+        fitted(statusText, 14, row2Y, 410, 22, 12.f, ui::amber);
     }
 }
 

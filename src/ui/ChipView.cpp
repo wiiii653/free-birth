@@ -146,6 +146,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.engine()) {
         chipSpeed[synth].textFromValueFunction = [](double value) {
             return String(roundToInt(value)) + (roundToInt(value) == 1 ? " frame" : " frames");
         };
+        chipSpeed[synth].setTextBoxStyle(Slider::TextBoxRight, false, 60, 26);
         chipSpeed[synth].updateText();
         chipSpeed[synth].onValueChange = [this, synth] {
             engine.bass[synth].chip.set(chip::speed, roundToInt(chipSpeed[synth].getValue()));

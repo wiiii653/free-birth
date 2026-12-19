@@ -186,6 +186,8 @@ inline void Style::drawLabel(juce::Graphics& g, juce::Label& l) {
 inline juce::Label* Style::createSliderTextBox(juce::Slider& s) {
     auto* l = juce::LookAndFeel_V4::createSliderTextBox(s);
     l->setFont(juce::FontOptions(s.getName() == "Tempo" ? 23.f : 15.f, juce::Font::bold));
+    // Fonts differ in width between systems. Leave the text all the room there is.
+    l->setBorderSize({1, 1, 1, 1});
     return l;
 }
 

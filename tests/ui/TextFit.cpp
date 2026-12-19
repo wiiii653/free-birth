@@ -106,6 +106,46 @@ TEST_CASE("Every rendered text meets the readable minimum and fit") {
     CHECK_MESSAGE(issues.empty(), joined.toStdString());
 }
 
+TEST_CASE("The longest and shortest slider values fit their boxes") {
+    ui::textHook() = &hook;
+    struct Reset {
+        ~Reset() { ui::textHook() = nullptr; }
+    } reset;
+    Window w;
+    auto& panel = *w.panel;
+    panel.applyLayout(ui::layoutWindow(880, 600, false));
+    std::set<juce::String> issues;
+    int sliders = 0;
+    for (int track : {0, 2}) {
+        panel.selectTrack(track);
+        for (int view : std::array<int, 9>{0, 'P', 'B', 'R', 'V', 'C', 'L', 'T', 'F'}) {
+            closeAllViews(panel);
+            if (view != 0) panel.keyPressed(juce::KeyPress(view));
+            for (bool open : {false, true})
+                for (bool high : {false, true}) {
+                    if (panel.isSidePanelOpen() != open) panel.toggleSidePanel();
+                    for (auto* c : descendants(panel))
+                        if (auto* s = dynamic_cast<juce::Slider*>(c)) {
+                            ++sliders;
+                            s->setValue(high ? s->getMaximum() : s->getMinimum(), juce::dontSendNotification);
+                        }
+                    for (const auto& t : render(panel, 880, 600, open)) {
+                        if (t.horizontalScale >= 0.8f - 0.002f && !t.truncated) continue;
+                        juce::String line;
+                        line << "view " << view << " track " << track << " high " << int(high) << " \"" << t.text
+                             << "\" hs=" << t.horizontalScale << " glyphs " << t.glyphCount << "/"
+                             << t.expectedGlyphs << " clip " << t.clipDevice.toString();
+                        issues.insert(line);
+                    }
+                }
+        }
+    }
+    CHECK(sliders > 500);
+    juce::String joined;
+    for (const auto& line : issues) joined << line << "\n";
+    CHECK_MESSAGE(issues.empty(), joined.toStdString());
+}
+
 TEST_CASE("Sends and poly modes render readable text at compact sizes") {
     ui::textHook() = &hook;
     struct Reset {

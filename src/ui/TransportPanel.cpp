@@ -95,10 +95,10 @@ void TransportPanel::resized() {
         play.setBounds(14, 6, 56, 32);
         stop.setBounds(74, 6, 56, 32);
         tempo.setBounds(134, 5, 90, 32);
-        gain.setBounds(328, 5, 124, 32);
-        monitor.setBounds(456, 6, 44, 30);
-        keys.setBounds(504, 6, 46, 30);
-        mute.setBounds(554, 6, 44, 30);
+        gain.setBounds(328, 5, 116, 32);
+        monitor.setBounds(446, 6, 46, 30);
+        keys.setBounds(495, 6, 58, 30);
+        mute.setBounds(556, 6, 42, 30);
         bpmX = 226; bpmY = 5; bpmW = 28; bpmH = 32; bpmSize = 12.f;
         meterX = 256; meterY = 18; meterW = 68; meterH = 9;
         meterCount = 20; meterPitch = 3.3f; meterBarW = 2.4f; meterStepDb = 63.f / 19.f;

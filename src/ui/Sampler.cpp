@@ -99,6 +99,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     addAndMakeVisible(status);
     status.setTitle("Sampler status");
     status.setBounds(10, 419, 240, 60);
+    status.setMinimumHorizontalScale(0.8f);
     status.setColour(Label::textColourId, dim);
     status.setFont(FontOptions(14.f));
     addAndMakeVisible(packs);
