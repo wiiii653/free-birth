@@ -98,6 +98,13 @@ Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
         updateHistory();
         syncPages();
         syncStepTools();
+        // The drum cursor moves without changing the focused component.
+        if (sideBackdrop.isVisible()) {
+            auto* focused = Component::getCurrentlyFocusedComponent();
+            if (grid().isParentOf(focused)
+                && sideBackdrop.getBounds().intersects(getLocalArea(focused, focused->getLocalBounds())))
+                header->focusSidePanel();
+        }
     });
     addAndMakeVisible(*drumUi);
     drumUi->setBounds(18, 158, 924, 492);

@@ -212,6 +212,16 @@ TEST_CASE("Accessibility F6 covers all sections and restores focus from hidden c
     REQUIRE(current != nullptr);
     CHECK(current != tempo);
     CHECK(current->isEnabled());
+
+    REQUIRE(window->press('3'));
+    REQUIRE(window->press(']'));
+    REQUIRE(window->press('I'));
+    REQUIRE(panel.isSidePanelOpen());
+    for (int i = 0; i < 16 && section(panel, Component::getCurrentlyFocusedComponent()) == 2; ++i)
+        REQUIRE(window->press(KeyPress::rightKey));
+    CHECK(section(panel, Component::getCurrentlyFocusedComponent()) == 0);
+    REQUIRE(window->press(KeyPress::escapeKey));
+    CHECK_FALSE(panel.isSidePanelOpen());
 }
 
 TEST_CASE("Accessibility reports stable mixer names, units and engine mute state") {

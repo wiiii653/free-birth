@@ -125,7 +125,10 @@ void Panel::paintOverChildren(Graphics& g) {
     if (!focused || !isParentOf(focused)) return;
     if (auto* slider = focused->findParentComponentOfClass<Slider>()) focused = slider;
     if (!focused->isShowing() || !focused->isEnabled()) return;
-    ui::drawFocusRing(g, getLocalArea(focused, focused->getLocalBounds()).toFloat());
+    const auto area = getLocalArea(focused, focused->getLocalBounds());
+    if (sideBackdrop.isVisible() && focusGroup(focused) < 4 && sideBackdrop.getBounds().intersects(area))
+        return;
+    ui::drawFocusRing(g, area.toFloat());
 }
 
 // A single traversal supplies both Tab and the section jumps. Use actual
