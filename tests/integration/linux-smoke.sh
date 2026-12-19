@@ -1218,6 +1218,50 @@ PY
 wait_app
 pid=
 
+launch
+# Load the Pixel kit, try a chip voice preset, save, reopen and export.
+xdotool windowfocus "$win" key b
+sleep .75
+click 340 187 # Factory kits: Ember, Prism, Pixel.
+sleep .3
+xdotool key Down Down Down Return
+sleep .5
+xdotool windowfocus "$win" key Escape
+sleep .35
+xdotool windowfocus "$win" key 1
+sleep .25
+click 1100 187 # Voice preset list.
+sleep .35
+for _ in {1..10}; do xdotool key Down; done
+xdotool key Return
+sleep .5
+xdotool windowfocus "$win" key ctrl+shift+s
+choose_file 'Save project' "$tmp/pixelchip.fbproj"
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$tmp/pixelchip.fbproj"
+xdotool windowfocus "$win" key ctrl+e
+choose_file 'Export WAV' "$tmp/pixelchip.wav"
+for i in {1..100}; do [[ -s "$tmp/pixelchip.wav" ]] && break; sleep .1; done
+python3 - "$tmp" <<'PY'
+import json, sys
+from pathlib import Path
+folder = Path(sys.argv[1])
+doc = json.loads((folder / 'pixelchip.fbproj').read_bytes())
+refs = doc['assetReferences']
+assert len(refs) == 13, len(refs)
+assert all(ref['name'].startswith('Pixel ') for ref in refs), [ref['name'] for ref in refs]
+assert doc['schemaVersion'] == 9, doc['schemaVersion']
+assert doc['instruments']['chip'][0] == [1, 2, 0, 0, 25, 1, 1, 0], doc['instruments']
+wav = (folder / 'pixelchip.wav').read_bytes()
+assert wav.startswith(b'RIFF') and any(wav[44:]), len(wav)
+samples = folder / 'FreeBirth Samples'
+assert all((samples / f"{ref['id']}.wav").is_file() for ref in refs), sorted(samples.glob('*.wav'))
+print('Pixel kit, Thin pulse chip preset, save, reopen and export passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

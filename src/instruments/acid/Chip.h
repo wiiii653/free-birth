@@ -78,6 +78,10 @@ inline double buzzGain(int step) noexcept {
     return step >= 31 ? 0.0 : std::pow(10.0, -1.5 * std::clamp(step, 0, 31) / 20.0);
 }
 
+// Mean of the 32 ramp levels. The ramps sound around it, so they carry no DC.
+inline constexpr double buzzMean = 0.1960982819454238;
+inline double buzzLevel(int step) noexcept { return buzzGain(step) - buzzMean; }
+
 // Maximal-length Fibonacci shift register, tapped at bit 3:
 // x^4 + x^3 + 1 (15 steps), x^5 + x^3 + 1 (31 steps) and
 // x^17 + x^3 + 1 (131071 steps). Seed all ones; the all-zero state is unreachable.

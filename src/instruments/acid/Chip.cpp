@@ -25,8 +25,8 @@ void Oscillator::select(int wave) noexcept {
         case 3: reg.reset(4); level = reg.bit() ? 1.0 : -1.0; break;
         case 4: reg.reset(5); level = reg.bit() ? 1.0 : -1.0; break;
         case 5: reg.reset(17); level = reg.bit() ? 1.0 : -1.0; break;
-        case 6: level = buzzGain(0); break;
-        default: level = buzzGain(0); break;
+        case 6: level = buzzLevel(0); break;
+        default: level = buzzLevel(0); break;
     }
 }
 
@@ -104,8 +104,8 @@ double Oscillator::next(int wave, double increment) noexcept {
             const long long cycle = index / 32;
             const int k = int(index - cycle * 32);
             if (kind == 7 && k == 0) rising = !rising;
-            const double newLevel = kind == 6 ? buzzGain(k)
-                                             : rising ? buzzGain(31 - k) : buzzGain(k);
+            const double newLevel = kind == 6 ? buzzLevel(k)
+                                             : rising ? buzzLevel(31 - k) : buzzLevel(k);
             addEvent(b, newLevel);
             ++index;
             ++events;
@@ -117,7 +117,7 @@ double Oscillator::next(int wave, double increment) noexcept {
             const double endPhase = uEnd - std::floor(uEnd);
             int k = int(std::floor(endPhase * 32.0 + eps));
             k = std::clamp(k, 0, 31);
-            level = kind == 6 ? buzzGain(k) : rising ? buzzGain(31 - k) : buzzGain(k);
+            level = kind == 6 ? buzzLevel(k) : rising ? buzzLevel(31 - k) : buzzLevel(k);
         }
     }
     phase = uEnd - std::floor(uEnd);

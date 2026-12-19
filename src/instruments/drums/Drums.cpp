@@ -1,4 +1,5 @@
 #include "Drums.h"
+#include "instruments/acid/Chip.h"
 #include <cmath>
 #include <numbers>
 
@@ -230,9 +231,185 @@ float Machine::next() noexcept {
     return sum;
 }
 
-// Two original banks of baked percussion. Synthesis never runs in the callback.
+// Pixel is the chip-style factory kit. It uses only band-limited squares and
+// shift-register noise from the chip source, with volume snapped to 3 dB steps
+// on short frames. The other two kits remain sample-for-sample unchanged.
+std::vector<float> makePixel(int row) {
+    constexpr int frame = 96;        // 2 ms at 48 kHz: <= 20 ms volume frame
+    constexpr int pitchFrame = 480;  // 10 ms stepped pitch sweep
+    constexpr double pitchStep = double(pitchFrame) / pcmRate;
+    constexpr double log1000 = 6.907755278982137;
+    auto framesFor = [](double seconds) {
+        const int count = std::max(1, int(std::lround(seconds * pcmRate / frame)));
+        return count * frame;
+    };
+    auto snap = [](double value) { return float(chip::snapVolume(value)); };
+    auto decay = [&](double t, double seconds) {
+        return t < seconds ? std::exp(-log1000 * t / seconds) : 0.0;
+    };
+    auto steppedPitch = [&](double t, double start, double stop, double fall) {
+        const double step = std::floor(t / pitchStep) * pitchStep;
+        return stop + (start - stop) * std::exp(-step / fall);
+    };
+    auto squareAt = [](chip::Oscillator& osc, double hz) {
+        return osc.next(0, std::clamp(hz, 20.0, pcmRate * 0.45) / pcmRate);
+    };
+
+    if (row == kick) {
+        const double seconds = 0.60;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator osc;
+        float gain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            const double t = double(i) / pcmRate;
+            if (i % frame == 0)
+                gain = f == count / frame - 1 ? 0.f : snap(decay(double(f) * frame / pcmRate, seconds));
+            const double hz = steppedPitch(t, 220.0, 48.0, 0.035);
+            pcm[size_t(i)] = float(0.88 * squareAt(osc, hz) * gain);
+        }
+        return pcm;
+    }
+    if (row == snare) {
+        const double seconds = 0.34;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator tone, grit, noise;
+        float toneGain = 0, noiseGain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            const double t = double(i) / pcmRate;
+            if (i % frame == 0) {
+                const double ft = double(f) * frame / pcmRate;
+                toneGain = f == count / frame - 1 ? 0.f : snap(decay(ft, 0.26));
+                noiseGain = f == count / frame - 1 ? 0.f : snap(decay(ft, 0.42));
+            }
+            const double hz = steppedPitch(t, 200.0, 160.0, 0.08);
+            const double tp = squareAt(tone, hz);
+            // Mostly 17-bit noise. The 31-step loop alone is a 1 kHz buzz.
+            const double nz = 0.45 * noise.next(5, 40000.0 / pcmRate)
+                            + 0.15 * grit.next(4, 32000.0 / pcmRate);
+            pcm[size_t(i)] = float((0.40 * tp * toneGain + nz * noiseGain) * 0.90);
+        }
+        return pcm;
+    }
+    if (row == clap) {
+        const double seconds = 0.34;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator grit;
+        float gain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            if (i % frame == 0) {
+                const double ft = double(f) * frame / pcmRate;
+                double target = 0;
+                if (ft < 0.030)
+                    target = std::fmod(ft, 0.010) < 0.004 ? 1.0 : 0.125;
+                else
+                    target = decay(ft - 0.030, 0.10);
+                gain = f == count / frame - 1 ? 0.f : snap(target);
+            }
+            const double nz = grit.next(5, 72000.0 / pcmRate);
+            pcm[size_t(i)] = float(0.86 * nz * gain);
+        }
+        return pcm;
+    }
+    if (row == closed || row == open || row == cymbal) {
+        const double seconds = row == closed ? 0.10 : row == open ? 0.50 : 1.20;
+        const double rate = row == closed ? 130000.0 : row == open ? 120000.0 : 100000.0;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator grit;
+        float gain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            if (i % frame == 0)
+                gain = f == count / frame - 1 ? 0.f : snap(decay(double(f) * frame / pcmRate, seconds));
+            const double nz = grit.next(5, rate / pcmRate);
+            pcm[size_t(i)] = float(0.86 * nz * gain);
+        }
+        return pcm;
+    }
+    if (row >= lowTom && row <= highTom) {
+        const double seconds = row == lowTom ? 0.54 : row == midTom ? 0.46 : 0.40;
+        const double top = row == lowTom ? 155.0 : row == midTom ? 215.0 : 290.0;
+        const double bottom = row == lowTom ? 85.0 : row == midTom ? 120.0 : 165.0;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator osc;
+        float gain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            const double t = double(i) / pcmRate;
+            if (i % frame == 0)
+                gain = f == count / frame - 1 ? 0.f : snap(decay(double(f) * frame / pcmRate, seconds));
+            pcm[size_t(i)] = float(0.88 * squareAt(osc, steppedPitch(t, top, bottom, 0.055)) * gain);
+        }
+        return pcm;
+    }
+    if (row == rim || row == claves) {
+        const double seconds = row == rim ? 0.08 : 0.11;
+        const double fall = row == rim ? 0.06 : 0.075;
+        const double hz = row == rim ? 880.0 : 2100.0;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator osc;
+        float gain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            const double t = double(i) / pcmRate;
+            if (i % frame == 0)
+                gain = f == count / frame - 1 ? 0.f : snap(decay(double(f) * frame / pcmRate, fall));
+            const double pitch = row == rim ? steppedPitch(t, 880.0, 572.0, 0.02) : hz;
+            pcm[size_t(i)] = float(0.82 * squareAt(osc, pitch) * gain);
+        }
+        return pcm;
+    }
+    if (row == metal) {
+        const double seconds = 0.36;
+        const int count = framesFor(seconds);
+        std::vector<float> pcm(std::size_t(count), 0.f);
+        chip::Oscillator first, second;
+        float gain = 0;
+        for (int i = 0; i < count; ++i) {
+            const int f = i / frame;
+            if (i % frame == 0)
+                gain = f == count / frame - 1 ? 0.f : snap(decay(double(f) * frame / pcmRate, seconds));
+            const double a = squareAt(first, 540.0);
+            const double b = squareAt(second, 800.0);
+            pcm[size_t(i)] = float(0.86 * 0.5 * (a + b) * gain);
+        }
+        return pcm;
+    }
+    // Maracas: a very short bright noise tick.
+    const double seconds = 0.06;
+    const int count = framesFor(seconds);
+    std::vector<float> pcm(std::size_t(count), 0.f);
+    chip::Oscillator grit;
+    float gain = 0;
+    for (int i = 0; i < count; ++i) {
+        const int f = i / frame;
+        const double t = double(i) / pcmRate;
+        if (i % frame == 0)
+            gain = f == count / frame - 1 ? 0.f : snap(decay(double(f) * frame / pcmRate, seconds));
+        const double step = std::floor(t / pitchStep) * pitchStep;
+        const double nz = grit.next(5, (130000.0 + 20000.0 * std::exp(-step / 0.02)) / pcmRate);
+        pcm[size_t(i)] = float(0.86 * nz * gain);
+    }
+    return pcm;
+}
+
+// Three original banks of baked percussion. Synthesis never runs in the callback.
 Samples factory(int style) {
     Samples result;
+    if (style == 2) {
+        for (int r = 0; r < rows; ++r)
+            result[r] = Sample::create(std::string("Pixel ") + roundSounds[r].name + ".wav",
+                                       pcmRate, makePixel(r));
+        return result;
+    }
     const bool glass = style != 0;
     for (int r = 0; r < rows; ++r) {
         const auto& sound = roundSounds[r];

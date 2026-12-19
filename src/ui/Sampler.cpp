@@ -47,6 +47,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     if (favoriteFile.getSize() < 1024 * 1024) favoriteFile.readLines(stars);
     banks[0] = drums::factory(0);
     banks[1] = drums::factory(1);
+    banks[2] = drums::factory(2);
     auto button = [&](Button& b, int x, int y, int w, String text, String hint, Colour c = mint) {
         panel.addButton(b, {x,y,w,32}, c);
         addAndMakeVisible(b);
@@ -55,7 +56,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
         b.setTitle(hint);
         b.setTooltip(hint);
     };
-    button(library, 14, 53, 78, "Factory", "Browse Ember and Prism one-shots");
+    button(library, 14, 53, 78, "Factory", "Browse Ember, Prism and Pixel one-shots");
     button(folder, 94, 53, 83, "Folder", "Browse WAV files in a folder");
     button(favorites, 179, 53, 67, "Stars", "Show favorites from all folders", amber);
     library.onClick = [this] { factory = true; favorites.setToggleState(false, dontSendNotification); filter(); };
@@ -105,14 +106,14 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     packs.setTitle(packs.getName());
     packs.setColour(ComboBox::backgroundColourId, ink);
     packs.setTextWhenNothingSelected("Factory kits...");
-    packs.addItemList({"Ember", "Prism", "Built-in drums"}, 1);
+    packs.addItemList({"Ember", "Prism", "Pixel", "Built-in drums"}, 1);
     packs.onChange = [this] {
         const int index = packs.getSelectedId() - 1;
         if (index < 0) return;
         auto p = DrumPreset::capture(machine());
         p.samples = {};
         for (int i = 0; i < machine().size(); ++i) {
-            if (index < 2) p.samples[i] = banks[index][i];
+            if (index < 3) p.samples[i] = banks[index][i];
             p.tones[i] = {0, 100, machine().sound(i).level};
         }
         commit(std::move(p));
@@ -337,7 +338,7 @@ void Sampler::filter() {
             items.push_back(std::move(item));
     };
     if (factory || starred)
-        for (int i = 0; i < drums::rows * 2; ++i) {
+        for (int i = 0; i < drums::rows * 3; ++i) {
             const auto name = title(banks[i / drums::rows][i % drums::rows]);
             add({"factory/" + name, name, i});
         }

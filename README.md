@@ -17,7 +17,7 @@ The [licensing notice](NOTICE.md) has the details and the third-party terms.
 
 ## About FreeBirth
 
-FreeBirth is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. The app runs offline without a DAW or sample library.
+FreeBirth is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. It also has a chip sound mode on both synths with six chip presets, a per-track Crunch insert and a third original factory kit called Pixel. The app runs offline without a DAW or sample library.
 
 This branch is the development version **1.2.0-dev**. It contains the published test version 1.1.0-beta.1 and later unreleased changes; builds made from it are not releases. 1.0.0-rc.1 remains the release candidate for 1.0. See the [changelog](CHANGELOG.md) for what 1.1 adds.
 
@@ -49,6 +49,12 @@ This branch is the development version **1.2.0-dev**. It contains the published 
 - Velocity belongs to a hit. Pitch, decay and level apply to the selected drum from its next hit. The Drum 09 hats, ride and crash also support trim and reverse of their built-in, originally synthesized samples.
 - Set **Length** independently for each track. Try 13 steps on Acid B against a 16-step kit. Shortening a pattern preserves the dimmed steps.
 
+## Try the chip sound
+
+![Chip view with Crunch on two tracks and the chip voice on](docs/images/chip.png)
+
+Press **C** to open the **Chip** view. Turn up **Crunch** mix on a track to hear its stepped, filtered and toned lo-fi version; stems include Crunch. Below the track rows, switch **Chip voice** on for Acid A or Acid B and choose a wave, clock, stepped volume, fade, arpeggio and filter. The **Sound** and sidebar preset lists add six chip presets after the original eight, including **Thin pulse**, **Chord ladder** for Poly and **Buzz bass**. In the Sampler, **Factory kits** now includes **Pixel**, an original third kit made from stepped square sweeps and shift-register noise. The [user guide](docs/GUIDE.md#chip-sound-crunch-the-chip-voice-and-pixel) covers the controls and three short recipes.
+
 ## Save and export
 
 1. Set each track's gain and pan. **S** solos one or more tracks. **M** always silences its track. Check the master level before exporting.
@@ -59,13 +65,13 @@ This branch is the development version **1.2.0-dev**. It contains the published 
 
 **Export stems** in Song view creates a new `.stems` folder. Import all four stereo 32-bit float WAVs from time zero. Channel gain, pan, solos, mutes and per-track Crunch apply. Master gain, global mute, saturation and shared effects are excluded. Each file has a 5 ms fade at both ends. With **Tail** on, all four files share the longest tail length and shorter tails are padded with silence. Use **Export WAV** to capture the processed mix. Cancel either export from the sidebar, including during the tail; a cancelled export leaves an earlier destination file untouched. See [export quality](docs/ADR/024-export-quality.md).
 
-FreeBirth 1.1 opens projects from 0.3 onward. Saves use the lowest schema that fits. A project with non-default Crunch settings uses schema 9, which 1.1 cannot open. A project that uses a 1.1 feature (patterns on pages 2–4, more than 16 scenes, the new step locks or track sends) uses schema 8, which 1.0 cannot open. Otherwise, once you enable Poly, saves use schema 7, even after switching back to Mono. Other saves use schema 5 without custom samples and schema 6 with sample assignments. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
+FreeBirth 1.1 opens projects from 0.3 onward. Saves use the lowest schema that fits. A project with non-default Crunch or chip voice settings uses schema 9, which 1.1 (including 1.1.0-beta.1) cannot open. A project that uses a 1.1 feature (patterns on pages 2–4, more than 16 scenes, the new step locks or track sends) uses schema 8, which 1.0 cannot open. Otherwise, once you enable Poly, saves use schema 7, even after switching back to Mono. Other saves use schema 5 without custom samples and schema 6 with sample assignments; Pixel and other factory kit samples are collected as ordinary files. Use **Save as** to keep an editable copy for older versions. The app checkpoints unsaved changes about every three seconds. Following a crash it reopens the latest readable copy, stopped and untitled. Choose **Save as** to keep it. See [recovery details](docs/PROJECT_SCHEMA.md#saving-and-recovery).
 
 See the [milestone status](IMPLEMENTATION_STATUS.md) for what has been tested.
 
 ## Guides and reference
 
-- [User guide](docs/GUIDE.md): chords, basslines, drum kits, recording, shaping sounds, performing, groove, variations, movement, automation, arranging, shortcuts and controls.
+- [User guide](docs/GUIDE.md): chords, basslines, drum kits, recording, shaping sounds, chip sound, performing, groove, variations, movement, automation, arranging, shortcuts and controls.
 - [MIDI guide](docs/MIDI.md): sending MIDI to a synth or DAW, splitting tracks, aligning devices, loopback timing, routing presets, MIDI files and controllers.
 - [Desktop checks, profiling and known limitations](docs/RELEASE.md)
 - [Signal path and real-time boundaries](docs/ARCHITECTURE.md)

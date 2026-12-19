@@ -4,7 +4,7 @@
 # The project must be the converted Glass Harbor demo with FreeBirth Samples beside it.
 # Runs under a private Xvfb display, a private HOME and XDG directories, and a
 # temporary PulseAudio-compatible null sink. Never touches the real audio device.
-# Exit status: 0 when all 16 images were captured; 3 when the 11 non-MIDI images
+# Exit status: 0 when all 17 images were captured; 3 when the 12 non-MIDI images
 # were captured and the five MIDI images were skipped because ALSA sequencer
 # virtual receivers are unavailable; 1 on error.
 set -euo pipefail
@@ -293,6 +293,31 @@ xdotool windowfocus "$win" key space
 sleep .3
 stop_app
 
+# Chip view with the chip voice on, Crunch on Acid A and Drum 08, while playing.
+start_app chip
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$project"
+sleep .8
+click 643 184 # Chip.
+sleep .5
+click 892 245 # Acid A Crunch mix.
+sleep .3
+xdotool key ctrl+a 6 5 Return
+sleep .35
+click 892 357 # Drum 08 Crunch mix.
+sleep .3
+xdotool key ctrl+a 4 0 Return
+sleep .35
+click 125 499 # Acid A chip voice on.
+sleep .3
+defocus
+xdotool windowfocus "$win" key space
+sleep .75
+capture_win chip
+xdotool windowfocus "$win" key space
+sleep .3
+stop_app
+
 midi_available=0
 if command -v aconnect >/dev/null 2>&1 && command -v cc >/dev/null 2>&1 \
         && [[ -r "$repo/tests/integration/midi-receiver.c" ]] \
@@ -453,7 +478,8 @@ fi
 # Verify sizes and copy the captured images into the requested output folder.
 expected=(
     freebirth:1260x726 kit:1260x726 keys:1260x726 pads:1260x726 sampler:1260x726
-    sound:1260x726 live:1260x726 roll:1260x726 effects:1260x726 sends:1260x726 help:672x518
+    sound:1260x726 live:1260x726 roll:1260x726 effects:1260x726 sends:1260x726 chip:1260x726
+    help:672x544
 )
 if [[ $midi_available == 1 ]]; then
     expected+=(song:1260x726 split:602x528 timing:602x502 routing:682x442 import:682x442)
@@ -474,10 +500,10 @@ for item in "${expected[@]}"; do
     install -m 0644 "$file" "$out/$name.png"
 done
 if [[ $midi_available == 1 ]]; then
-    echo "Captured all 16 screenshots in $out"
+    echo "Captured all 17 screenshots in $out"
 else
     echo "Waiting on ALSA sequencer virtual MIDI receivers: skipped song.png, split.png, timing.png, routing.png and import.png." >&2
     echo "The MIDI screenshots need aconnect, a C compiler, ALSA headers and only the default Midi Through output at startup." >&2
-    echo "Captured the 11 other screenshots in $out." >&2
+    echo "Captured the 12 other screenshots in $out." >&2
     exit 3
 fi

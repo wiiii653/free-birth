@@ -23,7 +23,9 @@ void tenths(Slider& s) {
 }
 
 StringArray SoundView::presets() {
-    return {"Acid A", "Acid B", "Deep pulse", "Bright wire", "Sub cellar", "Twin saw", "Needle", "Slow tide"};
+    return {"Acid A", "Acid B", "Deep pulse", "Bright wire", "Sub cellar", "Twin saw", "Needle",
+            "Slow tide", "Square lead", "Thin pulse", "Chord ladder", "Grit bass", "Buzz bass",
+            "Noise sweep"};
 }
 
 void Panel::showSound(bool visible) {

@@ -318,8 +318,17 @@ void Panel::selectTrack(int i, bool stay) {
     sampleButton.setVisible(isKit());
     saw.setVisible(!isKit());
     square.setVisible(!isKit());
-    for (auto* b : {&undo, &redo, &clear, &restore})
-        b->setTopLeftPosition(b->getX(), isKit() ? 169 : 363);
+    if (isKit()) {
+        undo.setBounds(314, 169, 68, 30);
+        redo.setBounds(385, 169, 68, 30);
+        clear.setBounds(456, 169, 70, 30);
+        restore.setBounds(529, 169, 79, 30);
+    } else {
+        undo.setBounds(314, 363, 74, 30);
+        redo.setBounds(391, 363, 74, 30);
+        clear.setBounds(480, 363, 76, 30);
+        restore.setBounds(559, 363, 84, 30);
+    }
     length.setValue(device.engine.tracks[track].steps(), dontSendNotification);
     clear.setTooltip(isKit() ? "Clear the selected drum row." : "Clear voice one. Use the piano roll to edit the other voices.");
     restore.setTooltip(isKit() ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");

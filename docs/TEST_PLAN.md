@@ -44,7 +44,7 @@ The test launches the executable in a private display, checks its audio route be
 
 `tests/audio/Chip.cpp` verifies the E2 chip source:
 
-- Divider formulas for every wave, clock, note 24–84 and 44.1/48/96 kHz, snapped wrong high notes, audible square/pulse periods, full 15/31/131071 shift-register periods with no zero state, and the documented 32 buzz levels and bounded DC.
+- Divider formulas for every wave, clock, note 24–84 and 44.1/48/96 kHz, snapped wrong high notes, audible square/pulse periods, full 15/31/131071 shift-register periods with no zero state, and the documented 32 buzz levels around their mean without DC.
 - Stepped volume levels and frame rounding, trigger-aligned frame boundaries with a pre-roll offset, smooth versus stepped behaviour, exact release silence, and buzzer plateau levels.
 - Exact arpeggio offset sequences and change frames for modes 1–5 and speeds 1–6 at 48 kHz plus boundary checks at 44.1/96 kHz, Mono mode 6 equivalence, Poly chord one-to-four notes, joins, leaves, block-size invariance, Poly→Mono, mute, Stop/Panic, note-off and MIDI export equality.
 - Filter-off skipping and filter-on tone, velocity, accent, tune, fade, Decay lock, slide, ratchets, filter locks, live keys, recording, external clock, offline Tail, preset reset and Session undo/redo.
@@ -53,6 +53,15 @@ The test launches the executable in a private display, checks its audio route be
 - Schema 9 chip defaults, boundaries, reject messages, ignored stray keys in schemas 1–8, undo, New, recovery, equality and the second schema 9 fixture.
 
 The project fuzz mutator alternates the two schema 9 fixtures, and the dictionary and corpus include the chip fields. See [ADR 034](ADR/034-chip-voice.md).
+
+## Chip drums, presets and combined project
+
+- [tests/audio/Sampler.cpp](../tests/audio/Sampler.cpp) verifies the Pixel kit: exact 13 one-shot lengths at 48 kHz mono, recorded peak and RMS values and their closeness to the matching Ember and Prism rows, the 0.006 absolute mean limit, noise rows that do not repeat like a short register loop, a nonzero first sample and silent final frame with a small last nonzero value, all-row distinctness, ordered tom pitches and hat/cymbal lengths, and volume frames matching the 15 chip levels 3 dB apart on 2 ms frames. It records quantised 16-bit FNV hashes for Ember, Prism and Pixel under the same GCC 15 Linux guard as the render hashes, with repeatability and length/peak/RMS checks on every compiler.
+- Preset tests in [tests/audio/Sound.cpp](../tests/audio/Sound.cpp) pin all 14 acid patches, the eight old chip resets and six new chip setting arrays, valid ranges, invalid indices, unchanged Mono/Poly and Crunch, one shared undo step for a new preset, and measured loudness (old eight RMS 0.049–0.086, new six 0.051–0.084). They also play the new presets with full gates, slides, live preset changes, several block sizes, stop, a rest scene and a track change, and check the first 2 ms and 20 ms of each sound are audible.
+- The combined test creates Pixel on Drum 08 and Drum 09 with chip voice and Crunch, saves and reopens it as schema 9 with 13 collected samples, checks fields and play, exports mix in Pattern and Song modes, stems and MIDI twice byte for byte, and saves and reloads both `.fbkit` layouts.
+- Schema 9 reject checks use exact expected messages for each malformed Crunch and chip field, write files through temporary closed streams, and check that valid low/high boundaries load. Ember and Prism are compared with the pre-change build by frame count, peak, RMS and recorded quantised hash.
+- The Linux smoke script ends with a launch that loads Pixel in the Sampler, selects the Thin pulse chip preset, saves, reopens and exports a WAV, checking 13 Pixel references and the schema 9 chip values.
+- In scratch copies under `/tmp`, planted faults (Pixel rows 2 and 3 swapped, an old preset no longer resetting chip settings, a new preset forgetting one chip field, and a kit seeded differently per start) must fail the named tests. Report the measured startup time and memory of Pixel and the preset loudness range in [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
 
 ## Pattern pages and schema 8
 

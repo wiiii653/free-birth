@@ -67,7 +67,7 @@ private:
     juce::File favoriteFile, directory;
     juce::StringArray stars;
     juce::Array<juce::File> files;
-    std::array<drums::Samples, 2> banks;
+    std::array<drums::Samples, 3> banks;
     std::vector<Item> items;
     juce::ListBox list{"Sample browser", this};
     bool factory = true;
