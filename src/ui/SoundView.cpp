@@ -147,6 +147,8 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.engine()) {
     reduction.setAccessible(false);
 }
 
+Component& SoundView::anchor() { return voices[panel.trackIndex() == 1 ? 1 : 0]; }
+
 void SoundView::sync() {
     if (!isVisible() || panel.isKit()) return;
     const auto patch = panel.bass().synth.read();

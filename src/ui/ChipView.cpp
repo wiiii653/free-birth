@@ -296,6 +296,8 @@ void ChipView::paint(Graphics& g) {
           18, 444, 884, 20, amber, 13.f);
 }
 
+Component& ChipView::anchor() { return filter[size_t(panel.trackIndex())]; }
+
 void Panel::showChip(bool visible) {
     if (!chip || visible == chip->isVisible()) return;
     if (visible) {
@@ -318,7 +320,6 @@ void Panel::showChip(bool visible) {
         trackControlsUi->chip().toFront(false);
         raiseSidePanel();
         chip->sync();
-        chip->focusEditor();
     } else {
         trackControlsUi->dockChip();
         refreshEditor();

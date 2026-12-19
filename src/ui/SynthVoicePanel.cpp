@@ -78,9 +78,9 @@ void SynthVoicePanel::setTrack(int track, bool kit) {
     setVisible(!kit);
     if (!kit) {
         const auto prefix = ui::trackName(track) + " ";
-        saw.setTitle(prefix + " saw");
-        square.setTitle(prefix + " square or pulse");
-        poly.setTitle(prefix + " polyphony");
+        saw.setTitle(prefix + "saw");
+        square.setTitle(prefix + "square or pulse");
+        poly.setTitle(prefix + "polyphony");
         for (auto& knob : knobs) knob.setTitle(prefix + knob.getName());
     }
     sync();

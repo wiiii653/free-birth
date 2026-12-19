@@ -13,7 +13,7 @@ public:
     void poll();
     void reset();
     void syncKnobs();
-    void focusEditor() { ui::focus(swing); }
+    juce::Component& anchor() { return lanes[size_t(lane)]; }
     void history(bool redo);
 private:
     void sync();

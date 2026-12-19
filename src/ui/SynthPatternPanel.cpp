@@ -168,6 +168,12 @@ void SynthPatternPanel::setSelected(int index) {
         c.accent.setToggleState(data.accent, dontSendNotification);
         c.slide.setToggleState(data.slide, dontSendNotification);
     }
+    // Only the selected column is a Tab stop, so focus moves along its row.
+    if (const int row = focusedRow(); row >= 0) {
+        auto& c = columns[size_t(selected % Clock::steps)];
+        const std::array<ui::Button*, 4> buttons{&c.pitch, &c.on, &c.accent, &c.slide};
+        if (!buttons[size_t(row)]->hasKeyboardFocus(false)) ui::focus(*buttons[size_t(row)]);
+    }
     repaint();
 }
 
@@ -186,25 +192,20 @@ void SynthPatternPanel::poll() {
     repaint(98, 4, 818, 66);
 }
 
-bool SynthPatternPanel::keyPressed(const KeyPress& key) {
-    const bool left = key == KeyPress::leftKey, right = key == KeyPress::rightKey;
-    if (!left && !right) return false;
-    auto* focused = Component::getCurrentlyFocusedComponent();
-    for (auto& col : columns) {
-        const std::array<ui::Button*, 4> row{&col.pitch, &col.on, &col.accent, &col.slide};
+int SynthPatternPanel::focusedRow() const {
+    const auto* focused = Component::getCurrentlyFocusedComponent();
+    for (const auto& c : columns) {
+        const std::array<const ui::Button*, 4> row{&c.pitch, &c.on, &c.accent, &c.slide};
         const auto which = std::find(row.begin(), row.end(), focused);
-        if (which == row.end()) continue;
-        const int next = (selected + (left ? Pattern::capacity - 1 : 1)) % Pattern::capacity;
-        selectStep(next);
-        auto& nextCol = columns[size_t(next % Clock::steps)];
-        std::array<ui::Button*, 4> nextRow{&nextCol.pitch, &nextCol.on, &nextCol.accent, &nextCol.slide};
-        ui::focus(*nextRow[size_t(which - row.begin())]);
-        return true;
+        if (which != row.end()) return int(which - row.begin());
     }
-    return false;
+    return -1;
 }
 
-void SynthPatternPanel::focusStep(int index) {
-    ui::focus(columns[size_t(std::clamp(index, 0, Clock::steps - 1))].pitch);
+bool SynthPatternPanel::keyPressed(const KeyPress& key) {
+    const bool left = key == KeyPress::leftKey, right = key == KeyPress::rightKey;
+    if ((!left && !right) || focusedRow() < 0) return false;
+    selectStep((selected + (left ? Pattern::capacity - 1 : 1)) % Pattern::capacity);
+    return true;
 }
 }

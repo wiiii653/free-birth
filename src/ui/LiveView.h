@@ -14,7 +14,7 @@ public:
     void finish();
     bool inTake() const { return recording; }
     void visibilityChanged() override;
-    void focusEditor() { ui::focus(pads[0][0]); }
+    juce::Component& anchor();
     bool shortcut(const juce::KeyPress&);
     void sync();
 private:

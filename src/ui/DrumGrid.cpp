@@ -174,6 +174,7 @@ void DrumGrid::refresh() {
         }
     }
     hitCursor.setBounds(cells[row][step % Clock::steps].getBounds());
+    hitCursor.cursorChanged();
     const auto data = kit.lanes[row].pattern.get(step);
     const auto tone = kit.lanes[row].tone();
     for (auto* s : {&pitch, &decay, &level, &trim, &velocity})

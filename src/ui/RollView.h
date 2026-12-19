@@ -14,6 +14,7 @@ public:
     void page(int);
     void poll();
     void history(bool redo);
+    juce::Component& anchor() { return grid; }
     void focusEditor() { ui::focus(grid); }
     bool shortcut(const juce::KeyPress&);
     void paint(juce::Graphics&) override;

@@ -193,13 +193,14 @@ keyboard_pass() {
     }
     xdotool key ctrl+n
     sleep .3
-    xdotool key Tab 2 bracketright g a s F6 F6
-    xdotool key --repeat 6 Tab
+    xdotool key Tab 2 bracketright g a s F6
+    # From Tempo, past the transport and the voice buttons to Cutoff.
+    xdotool key --repeat 11 Tab
     xdotool key Up Up Return
     sleep .2
     xdotool key ctrl+a 6 1 0 Return
     sleep .25
-    xdotool key BackSpace F6 F6 F6 Down
+    xdotool key BackSpace F6 F6 F6 shift+Tab shift+Tab shift+Tab Down
     sleep .25
     xdotool key 3 F6 F6 F6 F6 Down bracketright a
     for view in p v c r b l f; do
@@ -212,10 +213,10 @@ keyboard_pass() {
     xdotool key shift+Tab Return
     sleep .2
     xdotool key Escape ctrl+alt+z ctrl+alt+shift+z
-    # From the drum editor, jump to Mixer, then past Mute and Solo to gain.
-    xdotool key bracketleft bracketright F6 F6 F6 F6 Tab Tab Tab Left Left
+    # From the drum editor, F6 reaches this track's gain in the mixer.
+    xdotool key bracketleft bracketright F6 F6 F6 F6 Left Left
     xdotool key F6
-    xdotool key --repeat 9 Tab
+    xdotool key --repeat 5 Tab
     xdotool key Return
     local setup
     setup=$(wait_for_window 'Audio setup')
@@ -250,7 +251,7 @@ root = Path(sys.argv[1])
 project = json.loads((root / 'Keyboard.fbproj').read_bytes())
 assert project['patterns'][1]['banks'][0]['lanes'][0][1][3:6] == [True, True, True]
 assert project['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True, True]
-assert project['mixer']['tracks'][0]['gainDb'] == -2
+assert project['mixer']['tracks'][2]['gainDb'] == -2
 assert project['song']['length'] == 2
 with wave.open(str(root / 'Keyboard.wav')) as audio:
     assert audio.getnchannels() == 2 and audio.getnframes() > 0
@@ -1409,9 +1410,9 @@ xdotool getwindowgeometry --shell "$win" | grep '^HEIGHT=726$' >/dev/null
 wait_app
 pid=
 
-# Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 keyboard_pass
 
+# Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null
     [[ $(aconnect -o | grep -c '^client ') == 1 ]]

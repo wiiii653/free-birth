@@ -17,7 +17,7 @@ public:
     void syncFromEngine();
     void poll();
     float peakValue(int track) const { return peaks[size_t(std::clamp(track, 0, 3))]; }
-    void focusGain(int track) { ui::focus(channelGain[size_t(std::clamp(track, 0, 3))]); }
+    juce::Component& anchor(int track) { return channelGain[size_t(std::clamp(track, 0, 3))]; }
 private:
     ui::Style style;
     Engine& engine;

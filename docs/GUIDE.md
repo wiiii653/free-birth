@@ -200,7 +200,7 @@ Dialogs fit the minimum display. On a HiDPI display the window icon and Sampler 
 
 Use **Clear** to start with rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
-The light and dark outline marks keyboard focus. **Tab** visits the controls in each section and **F6** jumps to the next section. Use **Enter** to operate the focused button and **Space** to start or stop playback in the main window. An open menu or text box handles its own keys. In a file chooser, Ctrl/Cmd+L focuses the file name.
+The light and dark outline marks keyboard focus. **Tab** visits the controls in each section and **F6** jumps to the next section, landing on the selected track, Tempo, the selected step or hit, Song, Save, the selected pattern or the track's gain. Use **Enter** to operate the focused button and **Space** to start or stop playback in the main window. An open menu or text box handles its own keys. In a file chooser, Ctrl/Cmd+L focuses the file name.
 
 Use **Left** and **Right** to move across a focused synth row. Each row has one Tab stop. The drum grid has one Tab stop. Enter toggles the hit, A accents it, and arrows move the cursor. Brackets still move steps. Arrow and bracket moves repeat when held.
 

@@ -69,8 +69,21 @@ public:
             juce::AccessibilityHandler::Interfaces{
                 std::make_unique<Readout>([this] { return cursorValue(); })});
     }
+    // Focus stays on the surface while its cursor moves, so tell a screen
+    // reader that there is something new to read.
+    void cursorChanged() {
+        const auto value = cursorValue();
+        if (value == lastValue) return;
+        lastValue = value;
+        if (!hasKeyboardFocus(false)) return;
+        if (cursorListener) cursorListener(value);
+        if (auto* handler = getAccessibilityHandler())
+            handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
+    }
+    std::function<void(const juce::String&)> cursorListener;
 private:
     virtual juce::String cursorValue() const = 0;
+    juce::String lastValue;
 };
 
 class Button : public juce::TextButton {

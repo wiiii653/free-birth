@@ -24,7 +24,6 @@ public:
     void setEffectsActive(bool active);
     void setSongOpen(bool open);
     void setSongEnabled(bool enabled);
-    void focusSong() { ui::focus(showSong); }
     ui::Button& soundOpener() { return soundButton; }
     ui::Button& songOpener() { return showSong; }
     ui::Button& effectsOpener() { return showRack; }

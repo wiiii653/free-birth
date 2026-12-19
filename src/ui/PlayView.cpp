@@ -31,7 +31,6 @@ void Panel::showPlaying(bool visible) {
         playingView->toFront(false);
         raiseSidePanel();
         playingView->sync();
-        ui::focus(*playingView);
     } else refreshEditor();
     footerPanel().setHint(visible ? "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps." : String());
     viewChanged(*playingView, visible, &transport->keysOpener());

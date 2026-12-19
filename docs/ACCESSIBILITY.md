@@ -1,6 +1,6 @@
 # Accessibility
 
-Use Tab and Shift+Tab to move between controls. F6 and Shift+F6 jump between sections. Enter presses a button, opens a choice or starts typing a number. The main window keeps Space for Play and Stop. See the [shortcut table](GUIDE.md#shortcuts-and-controls).
+Use Tab and Shift+Tab to move between controls. F6 and Shift+F6 jump between sections. F6 lands on the control in use: the selected track, Tempo, the selected step or drum hit, Song, Save, the selected pattern and the track's gain. Opening a view puts focus on one of its buttons or grids, never on a slider or list that the arrow keys would change. Enter presses a button, opens a choice or starts typing a number. The main window keeps Space for Play and Stop. See the [shortcut table](GUIDE.md#shortcuts-and-controls).
 
 The order is Header, Transport, editor or the open view, step tools and Footer, Project, Pattern bank, then Mixer. In a narrow window F6 opens the side panel to reach the last three sections. Escape closes the panel before the view. Close the panel to reach a control under it. A light and dark outline follows keyboard focus.
 

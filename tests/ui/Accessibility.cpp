@@ -224,6 +224,126 @@ TEST_CASE("Accessibility F6 covers all sections and restores focus from hidden c
     CHECK_FALSE(panel.isSidePanelOpen());
 }
 
+TEST_CASE("Accessibility F6 lands on the control in use") {
+    auto window = std::make_unique<TestWindow>();
+    auto& panel = window->panel;
+    const auto at = [] {
+        auto* current = Component::getCurrentlyFocusedComponent();
+        auto* asButton = dynamic_cast<Button*>(current);
+        return !current ? String() : asButton && current->getTitle().isEmpty() ? asButton->getButtonText()
+                                                                               : current->getTitle();
+    };
+    const auto f6 = [&] { REQUIRE(window->press(KeyPress::F6Key)); return at(); };
+    REQUIRE(window->press('2'));
+    auto* third = button(panel.patternBank(), "Acid B pattern " + String(Pattern::label(2)));
+    REQUIRE(third != nullptr);
+    click(*third);
+    for (int i = 0; i < 4; ++i) REQUIRE(window->press(']'));
+    button(panel.headerPanel(), "Acid A")->grabKeyboardFocus();
+    CHECK(f6() == "Tempo");
+    CHECK(f6() == "Acid B step 5 note");
+    CHECK(f6() == "Song view");
+    CHECK(f6() == "Save");
+    CHECK(f6() == third->getTitle());
+    CHECK(f6() == "Acid B gain");
+    CHECK(f6() == "Acid B");
+    REQUIRE(window->press('4'));
+    CHECK(f6() == "Tempo");
+    CHECK(f6() == "Drum 09 grid");
+}
+
+TEST_CASE("Accessibility opening a view never leaves the arrow keys on a setting") {
+    auto window = std::make_unique<TestWindow>();
+    auto& panel = window->panel;
+    for (const auto size : {Point{1260, 726}, Point{880, 600}}) {
+        panel.applyLayout(ui::layoutWindow(size.x, size.y));
+        for (int track = 0; track < 4; ++track)
+            for (char view : String("PBRVCLTF").toStdString()) {
+                INFO("View " << view << " track " << track << " width " << size.x);
+                window->press('1' + track);
+                REQUIRE(window->press(view));
+                auto* opened = Component::getCurrentlyFocusedComponent();
+                REQUIRE(opened != nullptr);
+                CHECK(section(panel, opened) == 2);
+                CHECK(dynamic_cast<Slider*>(opened) == nullptr);
+                CHECK(dynamic_cast<ComboBox*>(opened) == nullptr);
+                CHECK(dynamic_cast<TextEditor*>(opened) == nullptr);
+                const auto before = Project::capture(panel.engine());
+                for (int key : {KeyPress::upKey, KeyPress::downKey, KeyPress::leftKey, KeyPress::rightKey})
+                    window->press(key);
+                // The roll's grid is for editing notes, so arrows move them there.
+                if (view != 'P') CHECK(Project::capture(panel.engine()) == before);
+                // F6 all the way round comes back to the same control.
+                opened->grabKeyboardFocus();
+                for (int i = 0; i < 7; ++i) REQUIRE(window->press(KeyPress::F6Key));
+                CHECK(Component::getCurrentlyFocusedComponent() == opened);
+                REQUIRE(window->press(KeyPress::escapeKey));
+            }
+    }
+}
+
+TEST_CASE("Accessibility focus follows the selected synth step") {
+    auto window = std::make_unique<TestWindow>();
+    auto& panel = window->panel;
+    auto* on = button(panel.synthPattern(), "Acid A step 1 on");
+    REQUIRE(on != nullptr);
+    on->grabKeyboardFocus();
+    REQUIRE(window->press(']'));
+    CHECK(Component::getCurrentlyFocusedComponent()->getTitle() == "Acid A step 2 on");
+    REQUIRE(window->press(KeyPress::rightKey));
+    CHECK(Component::getCurrentlyFocusedComponent()->getTitle() == "Acid A step 3 on");
+    REQUIRE(window->press(KeyPress::tabKey));
+    CHECK(Component::getCurrentlyFocusedComponent()->getTitle() == "Acid A step 3 accent");
+    // Closing a view on another track returns to the editor now showing.
+    REQUIRE(window->press('L'));
+    REQUIRE(window->press('3'));
+    REQUIRE(window->press('L'));
+    CHECK(Component::getCurrentlyFocusedComponent()->getTitle() == "Drum 08 grid");
+}
+
+TEST_CASE("Accessibility reports cursor moves and step edits made by key") {
+    auto window = std::make_unique<TestWindow>();
+    auto& panel = window->panel;
+    StringArray heard;
+    panel.setAnnouncementListener([&](const String& text) { heard.add(text); });
+    const auto step = panel.engine().bass[0].pattern.get(0);
+    REQUIRE(window->press('G'));
+    REQUIRE(window->press('A'));
+    REQUIRE(window->press('S'));
+    const auto flag = [](bool was) { return String(was ? " off" : " on"); };
+    CHECK(heard == StringArray{"Step 1" + flag(step.enabled), "Step 1 accent" + flag(step.accent),
+                               "Step 1 slide" + flag(step.slide)});
+    panel.setAnnouncementListener({});
+    heard.clear();
+
+    REQUIRE(window->press('3'));
+    REQUIRE(window->press(']'));
+    auto* cursor = dynamic_cast<ui::CursorSurface*>(Component::getCurrentlyFocusedComponent());
+    REQUIRE(cursor != nullptr);
+    cursor->cursorListener = [&](const String& text) { heard.add(text); };
+    REQUIRE(window->press(KeyPress::rightKey));
+    REQUIRE(window->press(KeyPress::downKey));
+    REQUIRE(window->press(KeyPress::returnKey));
+    REQUIRE(heard.size() == 3);
+    CHECK(heard[0].contains("step 3"));
+    CHECK(heard[1].startsWith("Snare step 3"));
+    CHECK(heard[1] != heard[2]);
+    heard.clear();
+    panel.engine().play();
+    for (int i = 0; i < 300; ++i) panel.pollUi();
+    panel.engine().stop();
+    CHECK(heard.isEmpty());
+
+    REQUIRE(window->press('1'));
+    REQUIRE(window->press('P'));
+    auto* roll = dynamic_cast<ui::CursorSurface*>(Component::getCurrentlyFocusedComponent());
+    REQUIRE(roll != nullptr);
+    roll->cursorListener = [&](const String& text) { heard.add(text); };
+    REQUIRE(window->press(']'));
+    REQUIRE(heard.size() == 1);
+    CHECK(heard[0].contains("step 2"));
+}
+
 TEST_CASE("Accessibility reports stable mixer names, units and engine mute state") {
     auto window = std::make_unique<TestWindow>();
     auto& panel = window->panel;

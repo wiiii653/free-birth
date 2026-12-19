@@ -26,7 +26,7 @@ public:
     void triggerSave() { save.triggerClick(); }
     void triggerSaveAs() { saveAs.triggerClick(); }
     void triggerExport() { bounce.triggerClick(); }
-    void focusSave() { ui::focus(save); }
+    juce::Component& anchor() { return save; }
 private:
     ui::Style style;
     ui::Button empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};

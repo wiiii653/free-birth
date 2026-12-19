@@ -37,7 +37,6 @@ void Panel::showRoll(bool visible) {
     } else refreshEditor();
     footerPanel().setHint(visible ? "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases." : String());
     viewChanged(*roll, visible, &voiceUi->rollOpener());
-    if (visible && !sidePanelOpen) roll->focusEditor();
     repaint();
 }
 
@@ -280,6 +279,7 @@ void RollView::update() {
     const auto info = "V" + String(voice+1) + "  Step " + String(cursor+1) + "  " + noteName(pencil)
         + (any ? "   /   " + String(int(data.selected.count())) + " selected" : "   /   cursor");
     report(info);
+    grid.cursorChanged();
     grid.repaint();
 }
 

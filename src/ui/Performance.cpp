@@ -49,17 +49,23 @@ void Panel::startView(Component& view) {
 }
 
 void Panel::endView(Component& view, Component& fallback) {
-    if (view.hasKeyboardFocus(true))
-        restoreFocus(viewOpener ? viewOpener.getComponent() : &fallback);
+    viewHadFocus = view.hasKeyboardFocus(true);
+    if (!viewHadFocus) return;
+    // Move focus before the view is hidden when its opener can take it.
+    // Otherwise viewChanged picks a control once the editor is back.
+    auto* target = viewOpener ? viewOpener.getComponent() : &fallback;
+    const auto stops = focusStops();
+    if (std::find(stops.begin(), stops.end(), target) != stops.end()) ui::focus(*target);
 }
 
 void Panel::viewChanged(Component& view, bool visible, Component* opener) {
     if (visible) {
-        if (const auto stops = focusStops(&view); !stops.empty()) ui::focus(*stops.front());
+        focusSection(2, &view);
     } else if (openView == &view) {
         auto* current = Component::getCurrentlyFocusedComponent();
-        if (!current || view.isParentOf(current) || current == &view || focusGroup(current) < 0)
+        if (viewHadFocus || !current || view.isParentOf(current) || current == &view || focusGroup(current) < 0)
             restoreFocus(viewOpener ? viewOpener.getComponent() : opener);
+        viewHadFocus = false;
         openView = nullptr;
         viewOpener = nullptr;
     }

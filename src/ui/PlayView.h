@@ -9,7 +9,7 @@ class PlayView final : public ui::Group {
 public:
     explicit PlayView(Panel&);
     void paint(juce::Graphics&) override;
-    void focusEditor() { ui::focus(record); }
+    juce::Component& anchor() { return record; }
     void poll();
     void sync();
     void finish();

@@ -20,7 +20,7 @@ public:
     void reset();
     void refresh();
     void changeRange(int delta);
-    void focusEditor() { ui::focus(mode); }
+    juce::Component& anchor() { return mode; }
     void visibilityChanged() override;
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;

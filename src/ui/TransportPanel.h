@@ -25,7 +25,7 @@ public:
         if (mute.onClick) mute.onClick();
         if (mute.onStateChange) mute.onStateChange();
     }
-    void focusFirst();
+    juce::Component& anchor();
     ui::Button& keysOpener() { return keys; }
 private:
     void setCompactText(bool compact);

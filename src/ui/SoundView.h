@@ -11,7 +11,7 @@ public:
     void paint(juce::Graphics&) override;
     void sync();
     void poll();
-    void focusEditor() { ui::focus(voices[0]); }
+    juce::Component& anchor();
     static juce::StringArray presets();
 private:
     Panel& panel;

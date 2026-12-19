@@ -11,7 +11,7 @@ public:
     void paint(juce::Graphics&) override;
     void sync();
     void poll();
-    void focusEditor() { ui::focus(levelSteps[0]); }
+    juce::Component& anchor();
 private:
     Panel& panel;
     Engine& engine;

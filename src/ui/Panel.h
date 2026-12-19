@@ -112,6 +112,8 @@ private:
     void startView(juce::Component&);
     void endView(juce::Component&, juce::Component& fallback);
     void restoreFocus(juce::Component*);
+    juce::Component* sectionAnchor(int group);
+    bool focusSection(int group, juce::Component* subtree = nullptr);
     int focusGroup(const juce::Component*) const;
     std::vector<juce::Component*> focusStops(juce::Component* subtree = nullptr) const;
     class Traverser;
@@ -139,6 +141,7 @@ private:
     bool sidePanelOpen = false;
     bool spaceHeld = false;
     bool f6OpenedPanel = false;
+    bool viewHadFocus = false;
     void syncProjectPanel();
     void syncPages();
     void syncPatternPage();
@@ -173,7 +176,6 @@ private:
     void globalFocusChanged(juce::Component*) override;
     void paintOverChildren(juce::Graphics&) override;
     void jump(bool backwards);
-
     void togglePlayback();
     void editStep(Step);
     void setupPattern();

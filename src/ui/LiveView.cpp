@@ -167,6 +167,8 @@ void LiveView::change(bool pin) {
     sync();
 }
 
+Component& LiveView::anchor() { return names[size_t(panel.trackIndex())]; }
+
 void LiveView::sync() {
     const auto row = panel.editor().copy();
     const int pos = selected();

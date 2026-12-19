@@ -14,9 +14,10 @@ public:
     void setTrack(int track, bool kit);
     void setSelected(int index);
     void poll();
-    void focusStep(int index);
+    juce::Component& anchor() { return columns[size_t(selected % Clock::steps)].pitch; }
     bool keyPressed(const juce::KeyPress&) override;
 private:
+    int focusedRow() const;
     struct Column { ui::Button pitch, on, accent, slide; };
     ui::Style style;
     Engine& engine;

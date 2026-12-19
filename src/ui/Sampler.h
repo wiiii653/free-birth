@@ -24,7 +24,7 @@ public:
     void leave();
     void reset();
     void history(bool forward);
-    void focusEditor() { ui::focus(search); }
+    juce::Component& anchor() { return pads[size_t(row)]; }
     void drop(const juce::File&, int index);
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;

@@ -23,6 +23,7 @@ public:
     void setMode(bool compact, bool narrow, bool shortMode);
     void setSidePanelState(bool open, bool dirty, bool exporting, int progress);
     bool sidePanelVisible() const { return sidePanel.isVisible(); }
+    juce::Component& anchor(int track) { return tabs[size_t(std::clamp(track, 0, 3))]; }
     void focusSidePanel() { ui::focus(sidePanel); }
     ui::Button& liveOpener() { return live; }
 private:

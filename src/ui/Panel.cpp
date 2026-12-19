@@ -492,12 +492,16 @@ bool Panel::keyPressed(const KeyPress& key) {
         auto step = bass().pattern.get(selected);
         step.note = jlimit(Pattern::minNote, Pattern::maxNote, step.note + (letter == 'X' ? 1 : -1));
         editStep(step);
+        announce("Step " + String(selected + 1) + " " + ui::noteName(step.note));
     } else if (letter == 'A' || letter == 'S' || letter == 'G') {
         auto step = bass().pattern.get(selected);
         if (letter == 'A') step.accent = !step.accent;
         if (letter == 'S') step.slide = !step.slide;
         if (letter == 'G') step.enabled = !step.enabled;
         editStep(step);
+        const bool on = letter == 'A' ? step.accent : letter == 'S' ? step.slide : step.enabled;
+        announce("Step " + String(selected + 1) + (letter == 'A' ? " accent" : letter == 'S' ? " slide" : "")
+                 + (on ? " on" : " off"));
     } else if (key.isKeyCode('[') || key.isKeyCode(']'))
         selectStep((selected + (key.isKeyCode('[') ? Pattern::capacity - 1 : 1)) % Pattern::capacity);
     else
@@ -596,13 +600,7 @@ void Panel::pollUi() {
     drumUi->poll();
     patternUi->poll();
     if (hadFocus && Component::getCurrentlyFocusedComponent() == nullptr) {
-        const int previous = focusGroup(before.getComponent());
-        for (auto* stop : focusStops())
-            if (focusGroup(stop) == previous) {
-                ui::focus(*stop);
-                return;
-            }
-        restoreFocus(nullptr);
+        restoreFocus(before);
     }
 }
 

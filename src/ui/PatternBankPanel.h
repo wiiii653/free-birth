@@ -23,7 +23,7 @@ public:
     void setPasteEnabled(bool enabled) { paste.setEnabled(enabled); }
     void poll();
     const juce::String& statusText() const { return status; }
-    void focusSlot(int slot) { ui::focus(bankButtons[size_t(std::max(slot, 0) % 4)]); }
+    juce::Component& anchor(int slot) { return bankButtons[size_t(std::max(slot, 0) % 4)]; }
 private:
     ui::Style style;
     Engine& engine;

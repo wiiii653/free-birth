@@ -169,8 +169,8 @@ void TransportPanel::setKeysActive(bool active) {
     keys.setButtonText(active ? "Back" : "Keys   R");
 }
 
-void TransportPanel::focusFirst() {
-    if (tempo.isEnabled()) ui::focus(tempo);
-    else ui::focus(stop);
+Component& TransportPanel::anchor() {
+    if (tempo.isEnabled()) return tempo;
+    return stop;
 }
 }

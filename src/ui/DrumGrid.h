@@ -21,6 +21,7 @@ public:
     void setPosition(int position, int length);
     void moveStep(int offset);
     void moveRow(int delta) { select((row + delta + kit.size()) % kit.size(), step); }
+    juce::Component& anchor() { return hitCursor; }
     void focusHit() { ui::focus(hitCursor); }
     int page() const { return step / Clock::steps; }
     void setPage(int p) { select(row, p * Clock::steps + step % Clock::steps); }

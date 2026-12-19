@@ -115,7 +115,7 @@ void Panel::globalFocusChanged(Component* current) {
         if (!current->isShowing() || !current->isEnabled()
             || (focusGroup(current) < 4 && sideBackdrop.isVisible()
                 && sideBackdrop.getBounds().intersects(area)))
-            restoreFocus(nullptr);
+            restoreFocus(current);
     }
     repaint();
 }
@@ -218,7 +218,48 @@ void Panel::restoreFocus(Component* preferred) {
     if (!isShowing() || getPeer() == nullptr) return;
     const auto stops = focusStops();
     if (std::find(stops.begin(), stops.end(), preferred) != stops.end()) ui::focus(*preferred);
+    else if (preferred && focusSection(focusGroup(preferred))) return;
     else if (!stops.empty()) ui::focus(*stops.front());
+}
+
+// The most useful control of each section. Arrow keys must not change a
+// setting right after a view opens, so a view never names a slider or a list.
+Component* Panel::sectionAnchor(int group) {
+    switch (group) {
+        case 0: return &header->anchor(track);
+        case 1: return &transport->anchor();
+        case 2:
+            if (roll->isVisible()) return &roll->anchor();
+            if (sampler->isVisible()) return &sampler->anchor();
+            if (playingView->isVisible()) return &playingView->anchor();
+            if (live->isVisible()) return &live->anchor();
+            if (sound->isVisible()) return &sound->anchor();
+            if (chip->isVisible()) return &chip->anchor();
+            if (timelineView->isVisible()) return &timelineView->anchor();
+            if (performance->isVisible()) return &performance->anchor();
+            if (isKit()) return &grid().anchor();
+            return &patternUi->anchor();
+        case 3: return &footerUi->songOpener();
+        case 4: return &projectUi->anchor();
+        case 5: return &patternBankUi->anchor(device.engine.tracks[track].selected());
+        case 6: return &mixerUi->anchor(track);
+        default: return nullptr;
+    }
+}
+
+// Focus a section's anchor, or its first control while the anchor is
+// disabled or covered by the side panel.
+bool Panel::focusSection(int group, Component* subtree) {
+    const auto stops = focusStops(subtree);
+    auto* target = sectionAnchor(group);
+    if (std::find(stops.begin(), stops.end(), target) == stops.end()) {
+        const auto first = std::find_if(stops.begin(), stops.end(),
+            [&](const Component* stop) { return focusGroup(stop) == group; });
+        if (first == stops.end()) return false;
+        target = *first;
+    }
+    ui::focus(*target);
+    return true;
 }
 
 void Panel::jump(bool backwards) {
@@ -235,15 +276,7 @@ void Panel::jump(bool backwards) {
         } else if (!inPanel && sidePanelOpen && f6OpenedPanel) {
             toggleSidePanel();
         }
-        if (group == 1) {
-            transport->focusFirst();
-            return;
-        }
-        for (auto* stop : focusStops())
-            if (focusGroup(stop) == group) {
-                ui::focus(*stop);
-                return;
-            }
+        if (focusSection(group)) return;
     }
 }
 }

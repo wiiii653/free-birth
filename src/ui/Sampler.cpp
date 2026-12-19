@@ -36,7 +36,6 @@ void Panel::showSampler(bool visible) {
         sampler->toFront(false);
         raiseSidePanel();
         sampler->sync(grid().selectedRow());
-        ui::focus(*sampler);
     } else refreshEditor();
     footerPanel().setHint(visible ? "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps." : String());
     viewChanged(*sampler, visible, &trackControlsUi->sampleOpener());
@@ -580,6 +579,7 @@ void Sampler::Waveform::magnify(int direction) {
 bool Sampler::Waveform::keyPressed(const KeyPress& key) {
     if (key != KeyPress::leftKey && key != KeyPress::rightKey) return false;
     left = jlimit(0, 10000 - 10000 / zoom, left + (key == KeyPress::leftKey ? -2000 : 2000) / zoom);
+    cursorChanged();
     repaint();
     return true;
 }
