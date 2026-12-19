@@ -115,11 +115,11 @@ The owner started this phase on 2026-12-19. Each slice is its own pull request i
 
 | ID | Change | Acceptance |
 | --- | --- | --- |
-| D1 **done** | **Components**: split `Panel` and `Workspace` into parts that lay out, paint and update themselves through narrow interfaces, with a `ui_tests` program that needs no audio device or screen. No visible change. Implemented on `improve/d1-ui-components`; see [ADR 036](ADR/036-ui-components.md). | Stopped views match the code before the split, apart from edge smoothing. Component tests run in `ctest` on Linux, Windows and macOS. The app test passes with unchanged click positions. |
+| D1 **done** | **Components**: split `Panel` and `Workspace` into parts that lay out, paint and update themselves through narrow interfaces, with a `ui_tests` program that needs no audio device or screen. No visible change. Merged in [PR #28](https://github.com/wiiii653/free-birth/pull/28); see [ADR 036](ADR/036-ui-components.md). | Stopped views match the code before the split, apart from edge smoothing. Component tests run in `ctest` on Linux, Windows and macOS. The app test passes with unchanged click positions. |
 | D2 | **Responsive layout**: parts rearrange instead of shrinking, text stays readable at the smallest window, and drawing stays sharp on HiDPI displays. | Screenshots at three sizes. Tests find no overlapping, clipped or unreachable control and no text below the stated minimum size. |
 | D3 | **Accessibility and keyboard**: names, values and states for screen readers, announcements for status changes, a sensible focus order and full use without a mouse. | Component tests check names, roles and focus order. The main workflow passes with the keyboard only. Accessibility notes say which screen readers were really used. |
 
-Status: D1 is implemented on `improve/d1-ui-components`. The review compared 60 stopped states at three window sizes, every change from one view to another and the F6 order with the app before the split: only edge smoothing differs. It fixed six faults that the first component tests missed. Tab now finishes one panel before the next; D3 will set the final order.
+Status: D1 is merged in [PR #28](https://github.com/wiiii653/free-birth/pull/28), verified by all eight jobs of [run 50525132284](https://github.com/wiiii653/free-birth/actions/runs/50525132284). The review compared 60 stopped states at three window sizes, every change from one view to another and the F6 order with the app before the split: only edge smoothing differs. It fixed six faults that the first component tests missed. Tab now finishes one panel before the next; D3 will set the final order.
 
 ### Phase E: M24 chip sound (1.2)
 
@@ -139,4 +139,4 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-D2 of Phase D (M23 UI and accessibility): responsive layout, then D3 accessibility and keyboard. D1 is implemented on `improve/d1-ui-components`. Phase E (M24 chip sound) is complete and merged into `develop/1.2`; `main` does not have it yet. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
+D2 of Phase D (M23 UI and accessibility): responsive layout, then D3 accessibility and keyboard. D1 is merged into `develop/1.2`. Phase E (M24 chip sound) is complete and merged into `develop/1.2`; `main` does not have it yet. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
