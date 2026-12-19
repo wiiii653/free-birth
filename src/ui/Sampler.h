@@ -23,7 +23,7 @@ public:
     void leave();
     void reset();
     void history(bool forward);
-    void focusEditor() { search.grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(search); }
     void drop(const juce::File&, int index);
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;

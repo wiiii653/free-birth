@@ -15,18 +15,18 @@ void Panel::showLive(bool visible) {
         showChip(false);
     }
     coverEditor(visible);
-    liveButton.setToggleState(visible, dontSendNotification);
-    liveButton.setButtonText(visible ? "Back" : "Live");
+    headerPanel().setLiveActive(visible);
     live->setVisible(visible);
     if (visible) live->toFront(false);
     else refreshEditor();
+    footerPanel().setHint(visible ? "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor" : String());
     repaint();
 }
 
-LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.engine()) {
     setOpaque(true);
     auto button = [&](TextButton& b, Rectangle<int> rect, Colour c, String text, String hint) {
-        panel.addButton(b, rect, c);
+        ui::addButton(panel.style(), *this, b, rect, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setTitle(hint);
@@ -53,7 +53,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         song.enabled = !song.enabled;
         engine.timeline.apply(song);
         status.clear();
-        panel.timelineView->refresh();
+        panel.timelinePanel().refresh();
         poll();
     };
     button(record, {744, 12, 158, 36}, red, "Record song",
@@ -69,7 +69,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
             const auto initial = String(Pattern::label(j));
             button(pad, {126 + j * 153, y, 146, 46}, color, initial,
                    String(tracks[i]) + " launch pattern " + initial);
-            pad.onClick = [this, i, j] { launch(i, panel.patternPage * Pattern::pageSize + j); };
+            pad.onClick = [this, i, j] { launch(i, panel.patternPageNumber() * Pattern::pageSize + j); };
         }
         combo(rates[i], {746, y + 4, 154, 38}, String(tracks[i]) + " step resolution",
               {"1/16", "1/8", "1/16 triplet", "1/32"}, 1);
@@ -89,7 +89,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         };
     }
     auto slider = [&](Slider& control, int x, String title, int lo, int hi, int value) {
-        panel.addSlider(control, {x, 367, 142, 35}, title, lo, hi, value, "%");
+        ui::addSlider(panel.style(), *this, control, {x, 367, 142, 35}, title, lo, hi, value, "%");
         addAndMakeVisible(control);
     };
     slider(nudge, 260, "Timing offset, negative plays early", -12, 12, 0);
@@ -101,7 +101,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
     slider(amount, 565, "Mutation probability", 1, 100, 25);
     button(mutate, {712, 366, 105, 37}, violet, "Mutate", "Vary this bassline or drum row. Protected steps stay unchanged.");
     mutate.onClick = [this] {
-        panel.editor().mutate(engine.tracks[panel.track].steps(), unsigned(engine.seed.load()) + variation++,
+        panel.editor().mutate(engine.tracks[panel.trackIndex()].steps(), unsigned(engine.seed.load()) + variation++,
                               roundToInt(amount.getValue()), panel.isKit());
         panel.refreshEditor();
         sync();
@@ -126,7 +126,7 @@ LiveView::LiveView(Panel& parent) : panel(parent), engine(parent.device.engine) 
 }
 
 int LiveView::selected() const {
-    return panel.isKit() ? panel.grid().selectedStep() : panel.selected;
+    return panel.isKit() ? panel.grid().selectedStep() : panel.selectedStep();
 }
 
 void LiveView::move(int delta) {
@@ -153,7 +153,7 @@ void LiveView::sync() {
     undo.setEnabled(panel.editor().canUndo());
     for (int i = 0; i < 4; ++i) {
         rates[i].setSelectedId(engine.tracks[i].resolution.load() + 1, dontSendNotification);
-        names[i].setToggleState(i == panel.track, dontSendNotification);
+        names[i].setToggleState(i == panel.trackIndex(), dontSendNotification);
     }
     for (int i = 0; i < 16; ++i) {
         const int col = i + pos / 16 * 16;
@@ -165,7 +165,7 @@ void LiveView::sync() {
         b.setTooltip(b.getTitle() + ". Plus marks a hit, star protects it from mutation.");
         b.setToggleState(pos == col, dontSendNotification);
         b.setColour(TextButton::buttonColourId, hit.enabled ? Colour(0xff31605b) : ink);
-        b.setAlpha(col < engine.tracks[panel.track].steps() ? 1.f : 0.45f);
+        b.setAlpha(col < engine.tracks[panel.trackIndex()].steps() ? 1.f : 0.45f);
     }
     repaint();
 }
@@ -190,7 +190,7 @@ bool LiveView::shortcut(const KeyPress& key) {
     const auto code = CharacterFunctions::toUpperCase(juce_wchar(key.getKeyCode()));
     if (code >= '1' && code <= '4') panel.selectTrack(code - '1', true);
     else if (code >= 'A' && code <= 'D')
-        launch(panel.track, panel.patternPage * Pattern::pageSize + int(code - 'A'));
+        launch(panel.trackIndex(), panel.patternPageNumber() * Pattern::pageSize + int(code - 'A'));
     else if (code == '[' || code == ']') move(code == '[' ? -1 : 1);
     else if (panel.isKit() && (code == KeyPress::upKey || code == KeyPress::downKey))
         panel.grid().moveRow(code == KeyPress::upKey ? -1 : 1);
@@ -201,7 +201,7 @@ bool LiveView::shortcut(const KeyPress& key) {
 
 void LiveView::recordTake() {
     if (recording) { finish(); return; }
-    if (!panel.device.ready() || engine.midiIn.external() || engine.timeline.read().enabled) return;
+    if (!panel.audioDevice().ready() || engine.midiIn.external() || engine.timeline.read().enabled) return;
     recording = engine.record();
     if (!recording) status = "Transport changed. Try again.";
     poll();
@@ -213,9 +213,9 @@ void LiveView::finish() {
     engine.take.end();
     auto song = engine.take.read();
     if (song.length) {
-        panel.timelineView->refresh();
+        panel.timelinePanel().refresh();
         engine.timeline.apply(song);
-        panel.timelineView->refresh();
+        panel.timelinePanel().refresh();
         status = engine.take.complete() ? "Full   /   Kept " + String(Song::capacity) + " scenes" : "Saved to Song   /   " + String(song.length) + " scenes";
     } else status = "Cancelled before first bar";
     poll();
@@ -228,21 +228,21 @@ void LiveView::visibilityChanged() {
 
 void LiveView::poll() {
     if (!isVisible()) return;
-    const bool running = engine.playing() && panel.device.ready();
+    const bool running = engine.playing() && panel.audioDevice().ready();
     if (recording && (!running || engine.take.complete())) { finish(); return; }
     const bool song = engine.timeline.read().enabled;
     mode.setEnabled(!recording);
     for (auto& b : holds) b.setEnabled(running);
     mode.setButtonText(song ? "Song on" : "Pattern");
     mode.setToggleState(song, dontSendNotification);
-    record.setEnabled(recording || (panel.device.ready() && !engine.midiIn.external() && !song));
+    record.setEnabled(recording || (panel.audioDevice().ready() && !engine.midiIn.external() && !song));
     record.setButtonText(recording ? "Finish take" : "Record song");
     record.setToggleState(recording, dontSendNotification);
     if (recording) {
         const auto take = engine.take.read();
         status = take.length ? "REC    " + String(take.length) + " / " + String(Song::capacity) + " scenes    " + String(take.steps()) + " steps" : "Armed   /   Waiting for bar";
     }
-    const int base = panel.patternPage * Pattern::pageSize;
+    const int base = panel.patternPageNumber() * Pattern::pageSize;
     String offPage;
     for (int i = 0; i < 4; ++i) {
         const auto& track = engine.tracks[i];
@@ -266,10 +266,10 @@ void LiveView::poll() {
             pad.setEnabled(!song);
         }
         String state;
-        if (playing != Scene::rest && playing / Pattern::pageSize != panel.patternPage)
+        if (playing != Scene::rest && playing / Pattern::pageSize != panel.patternPageNumber())
             state = String(running ? "live " : "selected ") + String(Pattern::label(playing));
         if (!song && running && queuedSlot != playing && queuedSlot != Scene::rest
-            && queuedSlot / Pattern::pageSize != panel.patternPage) {
+            && queuedSlot / Pattern::pageSize != panel.patternPageNumber()) {
             if (state.isNotEmpty()) state += ", ";
             state += "next " + String(Pattern::label(queuedSlot));
         }
@@ -279,7 +279,7 @@ void LiveView::poll() {
         }
         rates[i].setEnabled(!recording);
     }
-    String pageText = "Pattern page " + String(panel.patternPage + 1) + " of " + String(Pattern::pages);
+    String pageText = "Pattern page " + String(panel.patternPageNumber() + 1) + " of " + String(Pattern::pages);
     if (offPage.isNotEmpty()) pageText += "   /   Other pattern pages: " + offPage;
     else pageText += "   /   Comma and full stop change pattern page";
     if (otherPages.getText() != pageText) {
@@ -314,7 +314,7 @@ void LiveView::paint(Graphics& g) {
     g.setColour(rim);
     g.drawHorizontalLine(350, 18, 901);
     label("HOLD", 21, 299, 95, amber);
-    label(panel.isKit() ? String(panel.grid().rowName()) : String(tracks[panel.track]), 20, 367, 102, mint, 16);
+    label(panel.isKit() ? String(panel.grid().rowName()) : String(tracks[panel.trackIndex()]), 20, 367, 102, mint, 16);
     label("Step " + String(selected() + 1), 121, 367, 74, bright);
     label("Shift", 204, 367, 55, dim);
     label("Odds", 519, 367, 45, dim);

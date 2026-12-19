@@ -128,8 +128,7 @@ void Panel::jump(bool backwards) {
     group = (group + count + (backwards ? -1 : 1)) % count;
     switch (group) {
         case 0:
-            if (tempo.isEnabled()) tempo.grabKeyboardFocus();
-            else stop.grabKeyboardFocus();
+            transportPanel().focusFirst();
             break;
         case 1:
             if (roll->isVisible()) roll->focusEditor();
@@ -141,12 +140,12 @@ void Panel::jump(bool backwards) {
             else if (timelineView->isVisible()) timelineView->focusEditor();
             else if (performance->isVisible()) performance->focusEditor();
             else if (isKit()) grid().focusHit();
-            else columns[selected % Clock::steps].pitch.grabKeyboardFocus();
+            else synthPattern().focusStep(selected % Clock::steps);
             break;
-        case 2: showSong.grabKeyboardFocus(); break;
-        case 3: save.grabKeyboardFocus(); break;
-        case 4: bankButtons[device.engine.tracks[track].selected()].grabKeyboardFocus(); break;
-        case 5: channelGain[track].grabKeyboardFocus(); break;
+        case 2: footerPanel().focusSong(); break;
+        case 3: projectPanel().focusSave(); break;
+        case 4: patternBank().focusSlot(device.engine.tracks[track].selected()); break;
+        case 5: mixerPanel().focusGain(track); break;
     }
 }
 }

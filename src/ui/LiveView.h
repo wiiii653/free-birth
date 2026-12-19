@@ -13,7 +13,7 @@ public:
     void finish();
     bool inTake() const { return recording; }
     void visibilityChanged() override;
-    void focusEditor() { pads[0][0].grabKeyboardFocus(); }
+    void focusEditor() { ui::focus(pads[0][0]); }
     bool shortcut(const juce::KeyPress&);
     void sync();
 private:

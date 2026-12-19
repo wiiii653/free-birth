@@ -20,11 +20,11 @@ constexpr int chipRowY(int synth) { return synth == 0 ? 324 : 376; }
 constexpr int chipBandY(int synth) { return synth == 0 ? 318 : 370; }
 }
 
-ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.engine()) {
     setOpaque(true);
     auto button = [&](TextButton& b, Rectangle<int> bounds, Colour c, String text,
                       String name, String hint) {
-        panel.addButton(b, bounds, c);
+        ui::addButton(panel.style(), *this, b, bounds, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(name);
@@ -43,7 +43,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
     };
     auto slider = [&](Slider& s, Rectangle<int> bounds, String name, int lo, int hi, int initial,
                       String unit, String hint) {
-        panel.addSlider(s, bounds, name, lo, hi, initial, unit, false, hint);
+        ui::addSlider(panel.style(), *this, s, bounds, name, lo, hi, initial, unit, false, hint);
         addAndMakeVisible(s);
         s.setColour(Slider::thumbColourId, violet);
         s.setColour(Slider::trackColourId, violet.darker(0.25f));
@@ -106,7 +106,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         chipOn[synth].setClickingTogglesState(true);
         chipOn[synth].onClick = [this, synth] {
             engine.bass[synth].chip.set(chip::on, chipOn[synth].getToggleState() ? 1 : 0);
-            panel.repaint();
+            panel.synthVoice().refreshChipNotice();
         };
         combo(chipWave[synth], {chipWaveX, y, chipWaveW, 30}, prefix + "wave",
               prefix + "wave: square, 25% or 12.5% pulse, 15- or 31-step grit, 17-bit noise, buzz saw or buzz triangle.",
@@ -155,7 +155,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         chipFilter[synth].setClickingTogglesState(true);
         chipFilter[synth].onClick = [this, synth] {
             engine.bass[synth].chip.set(chip::filter, chipFilter[synth].getToggleState() ? 1 : 0);
-            panel.repaint();
+            panel.synthVoice().refreshChipNotice();
         };
     }
     button(back, {836, 8, 68, 28}, amber, "Back", "Chip Back",
@@ -234,6 +234,7 @@ void ChipView::sync() {
     for (int t = 0; t < 4; ++t) readTrack(t, true);
     for (int s = 0; s < 2; ++s) readChip(s, true);
     panel.repaint();
+    if (isVisible()) panel.synthVoice().refreshChipNotice();
     repaint();
 }
 
@@ -301,15 +302,20 @@ void Panel::showChip(bool visible) {
         showTimeline(false);
         showEffects(false);
     }
+    if (visible) trackControlsUi->floatChipAbove(*this, 612, 168);
     chip->setVisible(visible);
     coverEditor(visible);
-    chipButton.setToggleState(visible, dontSendNotification);
+    trackControlsUi->setChipActive(visible);
     if (visible) {
         chip->toFront(false);
-        chipButton.toFront(false);
+        trackControlsUi->chip().toFront(false);
         chip->sync();
         chip->focusEditor();
-    } else refreshEditor();
+    } else {
+        trackControlsUi->dockChip();
+        refreshEditor();
+    }
+    footerPanel().setHint(visible ? "Crunch shapes each track before its fader. Stems include it. C or Esc returns to steps." : String());
     repaint();
 }
 }

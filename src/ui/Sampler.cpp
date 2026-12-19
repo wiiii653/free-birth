@@ -25,21 +25,21 @@ void Panel::showSampler(bool visible) {
         showEffects(false);
         showChip(false);
         if (!isKit()) selectTrack(2, true);
-        device.engine.monitor(false);
-        monitor.setToggleState(false, dontSendNotification);
+        transportPanel().setMonitor(false);
     } else sampler->leave();
-    monitor.setEnabled(!visible);
+    transportPanel().setMonitorEnabled(!visible);
     coverEditor(visible);
     sampler->setVisible(visible);
     if (visible) {
         sampler->toFront(false);
         sampler->sync(grid().selectedRow());
-        sampler->grabKeyboardFocus();
+        ui::focus(*sampler);
     } else refreshEditor();
+    footerPanel().setHint(visible ? "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps." : String());
     repaint();
 }
 
-Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
+Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     setOpaque(true);
     setWantsKeyboardFocus(true);
     favoriteFile = File::getSpecialLocation(File::userApplicationDataDirectory)
@@ -49,7 +49,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     banks[1] = drums::factory(1);
     banks[2] = drums::factory(2);
     auto button = [&](Button& b, int x, int y, int w, String text, String hint, Colour c = mint) {
-        panel.addButton(b, {x,y,w,32}, c);
+        ui::addButton(panel.style(), *this, b, {x, y,w,32}, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(hint);
@@ -70,8 +70,8 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     search.setColour(TextEditor::backgroundColourId, ink);
     search.setColour(TextEditor::focusedOutlineColourId, mint);
     search.onTextChange = [this] { filter(); };
-    search.onEscapeKey = [this] { search.clear(); grabKeyboardFocus(); };
-    search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); list.grabKeyboardFocus(); } };
+    search.onEscapeKey = [this] { search.clear(); ui::focus(*this); };
+    search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); ui::focus(list); } };
     addAndMakeVisible(list);
     list.setBounds(15, 126, 230, 252);
     list.setColour(ListBox::backgroundColourId, ink);
@@ -147,7 +147,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
         const int lo[]{0, 1, 1, 1, -12, 20, -36, 0}, hi[]{9999,10000,500,1000,12,200,12,100};
         const int initial[]{0,10000,1,5,0,100,0,80};
         const char* units[]{"",""," ms"," ms"," st","%"," dB","%"};
-        panel.addSlider(control, {origin + (i % 4) * 161, 324 + 59 * (i / 4), 153, 30},
+        ui::addSlider(panel.style(), *this, control, {origin + (i % 4) * 161, 324 + 59 * (i / 4), 153, 30},
                         labels[i], lo[i], hi[i], initial[i], units[i]);
         addAndMakeVisible(control);
         if (i < 2) {
@@ -192,7 +192,7 @@ void Sampler::report(String text) {
 
 void Sampler::sync(int index) {
     cancelPreview();
-    kit = panel.track - 2;
+    kit = panel.trackIndex() - 2;
     row = index;
     waveform.magnify(0);
     update();

@@ -81,3 +81,16 @@ Project replacement removes the application callback under JUCE's audio callback
 [ADR 022](ADR/022-midi-loopback.md) adds two temporary MIDI inputs for a clock comparison. Each writes one fixed array of arrival times. After both captures finish, the UI stops the transport, computes the median difference and reports the 95th percentile of absolute deviations. The engine and the sender use the normal playback path.
 
 [ADR 031](ADR/031-midi-workers.md) replaces the shared worker and dual cursors of ADRs 020 and 021 with one single-producer queue and one worker thread per output. Both queues share one transport generation; events are stamped with the id `Engine::render` captured before reading the transport command, so a concurrent Stop leaves the block stale. The audio callback writes each message into its destination port queues with that port's deadline and uses no locks, waits, allocation or system calls. Overflow sets only the affected port's fault and leaves the generation, session, clock phase and held notes alone; the faulted worker flushes its own ledger and drops events until a route advances the generation and clears the fault. Each worker owns its immutable map, sent-note ledger, queue reference and device handle and uses the same JUCE high-resolution clock as the engine block timestamps (required explicitly in `Ports` and `WorkerBank`). Stop, route changes, device replacement, project opening and shutdown wait at most 500 ms total for all workers; a worker still inside a driver call is detached with that self-contained state and closes its device and releases its own notes when the call returns. A newer worker uses a fresh queue sharing the transport generation, a held device identifier cannot be reopened while abandoned, and at most four active plus abandoned workers are allowed. The message thread reports the output number and device name for stall, overflow and refusal errors in the existing error style; a new overflow is reported once, and with two outputs only the failed output stops while the other keeps playing until the user applies the route again or reconnects. The timing check still uses the normal clock path; its median measures the return-path difference and does not subtract worker scheduling.
+
+## User interface
+
+The standalone window is coordinated by `Panel` (`src/ui/Panel.cpp`) and
+built from components in `src/ui`: header, transport, project and export
+settings, pattern bank, mixer, footer/tools and the track editor
+(`SynthVoicePanel`, `SynthPatternPanel`, `DrumPanel` and `TrackControls`).
+Each component owns its controls and layout, paints its own labels and
+background, and receives engine references plus callbacks from `Panel`; the
+shared palette and look-and-feel live in `UiStyle.h`. Overlay views use
+public `Panel` accessors rather than friendship. `RecoveryStore` and
+`ExportWorker` in `ProjectFiles.h` own recovery checkpoints and background
+rendering. See [ADR 036](ADR/036-ui-components.md).

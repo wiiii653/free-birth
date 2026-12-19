@@ -11,10 +11,10 @@ int xOf(int i) { return 101 + i * 49 + (i / 4) * 6; }
 const char* tracks[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
 }
 
-TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.engine()) {
     setOpaque(true);
     auto button = [&](TextButton& b, int x, int y, int width, Colour c, String help) {
-        panel.addButton(b, {x, y, width, 33}, c);
+        ui::addButton(panel.style(), *this, b, {x, y, width, 33}, c);
         addAndMakeVisible(b);
         b.setTooltip(help);
         b.setTitle(help);
@@ -48,7 +48,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     undo.onClick = [this] { history(false); };
     redo.onClick = [this] { history(true); };
     button(stems, 741, 14, 159, violet, "Save four dry stereo float WAVs to a new folder, before master processing and sends. Tail never changes stems.");
-    stems.onClick = [this] { if (!panel.worker.joinable()) panel.choose(Panel::Action::stems); };
+    stems.onClick = [this] { if (!panel.exportRunning()) panel.chooseFile(Panel::Action::stems); };
     button(sceneRange, 17, 65, 82, mint, "Scene range: scenes 1-16. Page Up and Page Down change the visible range.");
     sceneRange.setName("Scene range");
     sceneRange.onClick = [this] { showRangeMenu(); };
@@ -73,7 +73,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
     button(later, 392, 302, 62, mint, "Move the selected scene one place later");
     button(remove, 459, 302, 78, amber, "Remove this scene and close the gap");
     button(carry, 549, 302, 79, violet, "Keep unchanged tracks running on entry. The first scene always restarts.");
-    panel.addSlider(duration, {703, 303, 198, 31}, "Scene length in sixteenth notes", 1, 128, 16, "");
+    ui::addSlider(panel.style(), *this, duration, {703, 303, 198, 31}, "Scene length in sixteenth notes", 1, 128, 16, "");
     addAndMakeVisible(duration);
     duration.setChangeNotificationOnlyOnRelease(true);
     duration.onValueChange = [this] {
@@ -174,7 +174,7 @@ TimelineView::TimelineView(Panel& parent) : panel(parent), engine(parent.device.
             updateRouting();
         };
     }
-    panel.addSlider(offset,{101,457,237,27},"MIDI output offset",
+    ui::addSlider(panel.style(), *this, offset,{101,457,237,27},"MIDI output offset",
                     midi::Routing::earliest,midi::Routing::latest,0," ms");
     addAndMakeVisible(offset);
     offset.setTooltip("Shift output 1 and any linked output. Negative sends earlier. Minimum lead 1 ms.");
@@ -313,8 +313,8 @@ void TimelineView::edit(int column, int row) {
         } else scene.bars = (scene.bars - 1 + delta + 8) % 8 + 1;
     } else {
         const int current = scene.clips[row - 1];
-        const int base = panel.patternPage * Pattern::pageSize;
-        if (current != Scene::rest && current / Pattern::pageSize != panel.patternPage)
+        const int base = panel.patternPageNumber() * Pattern::pageSize;
+        if (current != Scene::rest && current / Pattern::pageSize != panel.patternPageNumber())
             scene.clips[row - 1] = base;
         else {
             const int letter = current == Scene::rest ? Pattern::pageSize : current - base;
@@ -369,17 +369,10 @@ void TimelineView::refresh() {
     remove.setEnabled(song.length > 1);
     carry.setEnabled(selected > 0);
     carry.setToggleState(selected > 0 && active.carry, dontSendNotification);
-    if (panel.bars.isEnabled()) patternBars = panel.bars.getSelectedId();
-    if (song.enabled) {
-        const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
-            : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
-        panel.bars.setText("Song " + text, dontSendNotification);
-    } else panel.bars.setSelectedId(patternBars, dontSendNotification);
-    panel.bars.setLookAndFeel(nullptr);
-    panel.bars.setLookAndFeel(&panel.style);
-    panel.bars.setEnabled(!song.enabled);
-    panel.bars.setTooltip(song.enabled ? "Export one complete song" : "Export duration in bars");
-    panel.showSong.setToggleState(song.enabled, dontSendNotification);
+    const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
+        : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
+    panel.projectPanel().updateSongBars(song.enabled, text, patternBars);
+    panel.footerPanel().setSongEnabled(song.enabled);
     const int playingNow = engine.playing() ? engine.timeline.position.load() : -1;
     for (int slot = 0; slot < visibleColumns; ++slot) {
         const int sceneIndex = rangeStart + slot;
@@ -419,19 +412,7 @@ void TimelineView::refresh() {
 }
 
 void TimelineView::applyControls() {
-    for (int i = 0; i < 4; ++i) {
-        auto& t = engine.tracks[i];
-        panel.channelGain[i].setValue(t.gain.load(), dontSendNotification);
-        panel.pan[i].setValue(t.pan.load(), dontSendNotification);
-        panel.sendDelay[i].setValue(t.delaySend.load(), dontSendNotification);
-        panel.sendReverb[i].setValue(t.reverbSend.load(), dontSendNotification);
-        panel.trackMutes[i].setToggleState(t.muted.load(), dontSendNotification);
-        panel.solo[i].setToggleState(t.solo.load(), dontSendNotification);
-    }
-    panel.refreshMixerButton();
-    panel.gain.setValue(engine.gainDb(), dontSendNotification);
-    panel.tempo.setValue(engine.bpm(), dontSendNotification);
-    panel.performance->syncKnobs();
+    panel.syncControlsFromEngine();
 }
 
 void TimelineView::history(bool forward) {
@@ -439,7 +420,7 @@ void TimelineView::history(bool forward) {
     idle = 0;
     applyControls();
     panel.syncVoice();
-    panel.sound->sync();
+    panel.soundPanel().sync();
     const auto song = engine.timeline.read();
     selected = jlimit(0, song.length - 1, selected);
     rangeStart = (selected / visibleColumns) * visibleColumns;
@@ -454,7 +435,7 @@ void TimelineView::visibilityChanged() {
 }
 
 bool TimelineView::canRoute() const {
-    return !engine.playing() && !engine.midiIn.external() && panel.device.ready();
+    return !engine.playing() && !engine.midiIn.external() && panel.audioDevice().ready();
 }
 
 void TimelineView::showRouting() {
@@ -494,7 +475,7 @@ void TimelineView::outputControls() {
         routes[i].setToggleState(selection & (1u << i),dontSendNotification);
     }
     panic.setEnabled(output.connected());
-    sync.setEnabled(input != nullptr && panel.device.ready() && !output.connected());
+    sync.setEnabled(input != nullptr && panel.audioDevice().ready() && !output.connected());
 }
 
 void TimelineView::updateRouting() {
@@ -649,7 +630,7 @@ void TimelineView::poll() {
     sync.setToggleState(engine.midiIn.external(), dontSendNotification);
     undo.setEnabled(changes.canUndo() || idle);
     redo.setEnabled(changes.canRedo());
-    stems.setEnabled(!panel.worker.joinable());
+    stems.setEnabled(!panel.exportRunning());
     const int now = engine.playing() ? engine.timeline.position.load() : -1;
     if (now != position) {
         position = now;
@@ -661,8 +642,8 @@ void TimelineView::poll() {
     repaint(350, 8, 226, 44);
     repaint(565, 345, 338, 40);
     baseLead = 0;
-    if (panel.device.ready()) {
-        if (auto* device = panel.device.manager.getCurrentAudioDevice()) {
+    if (panel.audioDevice().ready()) {
+        if (auto* device = panel.audioDevice().manager.getCurrentAudioDevice()) {
             const int rate = roundToInt(device->getCurrentSampleRate());
             if (rate > 0) baseLead = midi::Routing::baseLead(device->getCurrentBufferSizeSamples(),rate);
         }

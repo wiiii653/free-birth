@@ -223,8 +223,8 @@ private:
 }
 
 void TimelineView::showTiming() {
-    if (!canRoute() || panel.dialog || !output.dual()) return;
-    auto* audio=panel.device.manager.getCurrentAudioDevice();
+    if (!canRoute() || panel.hasDialog() || !output.dual()) return;
+    auto* audio=panel.audioDevice().manager.getCurrentAudioDevice();
     if (!audio) return;
     const auto split=output.split();
     const int first=routing.offsetMs();
@@ -236,12 +236,12 @@ void TimelineView::showTiming() {
     options.content.setOwned(new TimingCheck(engine,input ? input->getIdentifier() : String{},setup,
         split.clock==3 && (selection & midi::Output::clockBit),
         [safe=SafePointer<TimelineView>(this),first,split,rate,frames](bool checkDevices) {
-            if (!safe || !safe->panel.device.ready() || !safe->output.dual() || safe->engine.midiIn.external() ||
+            if (!safe || !safe->panel.audioDevice().ready() || !safe->output.dual() || safe->engine.midiIn.external() ||
                 !(safe->selection & midi::Output::clockBit) || safe->output.split().clock!=3 ||
                 safe->output.split().offsetMs!=split.offsetMs || safe->routing.offsetMs()!=first) return false;
             if (!checkDevices) return true;
             if (safe->output.overloaded() != 0) return false;
-            auto* device=safe->panel.device.manager.getCurrentAudioDevice();
+            auto* device=safe->panel.audioDevice().manager.getCurrentAudioDevice();
             return device && roundToInt(device->getCurrentSampleRate())==rate &&
                    device->getCurrentBufferSizeSamples()==frames && safe->output.available();
         }));
@@ -249,6 +249,6 @@ void TimelineView::showTiming() {
     options.dialogBackgroundColour=surface;
     options.componentToCentreAround=this;
     options.resizable=false;
-    panel.dialog=options.launchAsync();
+    panel.setDialog(options.launchAsync());
 }
 }

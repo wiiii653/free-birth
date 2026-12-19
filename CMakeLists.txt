@@ -150,13 +150,23 @@ if(BUILD_APP)
         URL_HASH SHA256=95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11)
     FetchContent_MakeAvailable(JUCE)
     juce_add_gui_app(FreeBirth ICON_BIG packaging/FreeBirth.svg PRODUCT_NAME "FreeBirth" BUNDLE_ID "local.freebirth.standalone")
-    set(FREEBIRTH_APP_SOURCES src/ui/TimingCheck.cpp src/ui/OutputSplit.cpp src/ui/RouteLibrary.cpp src/ui/RollView.cpp src/ui/Sampler.cpp src/app/Main.cpp src/ui/Panel.cpp src/ui/LiveView.cpp src/ui/SoundView.cpp src/ui/PlayView.cpp src/ui/Guide.cpp src/ui/Workspace.cpp src/ui/Performance.cpp src/ui/TimelineView.cpp src/ui/DrumGrid.cpp src/ui/ChipView.cpp src/audio/Device.cpp)
-    target_sources(FreeBirth PRIVATE ${FREEBIRTH_APP_SOURCES})
-    target_compile_definitions(FreeBirth PRIVATE
+    set(FREEBIRTH_UI_SOURCES src/ui/HeaderPanel.cpp src/ui/TransportPanel.cpp src/ui/ProjectPanel.cpp src/ui/PatternBankPanel.cpp src/ui/MixerPanel.cpp src/ui/FooterPanel.cpp src/ui/SynthVoicePanel.cpp src/ui/SynthPatternPanel.cpp src/ui/TrackControls.cpp src/ui/DrumPanel.cpp src/ui/ProjectFiles.cpp src/ui/TimingCheck.cpp src/ui/OutputSplit.cpp src/ui/RouteLibrary.cpp src/ui/RollView.cpp src/ui/Sampler.cpp src/ui/Panel.cpp src/ui/LiveView.cpp src/ui/SoundView.cpp src/ui/PlayView.cpp src/ui/Guide.cpp src/ui/Workspace.cpp src/ui/Performance.cpp src/ui/TimelineView.cpp src/ui/DrumGrid.cpp src/ui/ChipView.cpp src/audio/Device.cpp)
+    add_library(freebirth_ui STATIC ${FREEBIRTH_UI_SOURCES})
+    target_compile_definitions(freebirth_ui PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
-        JUCE_MODAL_LOOPS_PERMITTED=0 JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0)
-    target_link_libraries(FreeBirth PRIVATE engine juce::juce_audio_utils)
-    freebirth_target_defaults(FreeBirth ${FREEBIRTH_APP_SOURCES})
+        JUCE_MODAL_LOOPS_PERMITTED=0 JUCE_USE_FLAC=0 JUCE_USE_OGGVORBIS=0
+        JUCE_STANDALONE_APPLICATION=1)
+    # JUCE modules are compiled here once. Pass on their definitions and headers,
+    # not the modules, so the app and ui_tests see the same class layouts.
+    target_link_libraries(freebirth_ui PRIVATE juce::juce_audio_utils PUBLIC engine)
+    target_compile_definitions(freebirth_ui INTERFACE
+        $<TARGET_PROPERTY:freebirth_ui,COMPILE_DEFINITIONS>)
+    target_include_directories(freebirth_ui SYSTEM INTERFACE
+        $<TARGET_PROPERTY:freebirth_ui,INCLUDE_DIRECTORIES>)
+    freebirth_target_defaults(freebirth_ui ${FREEBIRTH_UI_SOURCES})
+    target_sources(FreeBirth PRIVATE src/app/Main.cpp)
+    target_link_libraries(FreeBirth PRIVATE freebirth_ui)
+    freebirth_target_defaults(FreeBirth src/app/Main.cpp)
 endif()
 
 if(FREEBIRTH_FUZZ)
@@ -200,6 +210,21 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME engine_tests COMMAND engine_tests)
     freebirth_test_environment(engine_tests)
+    if(TARGET freebirth_ui)
+        set(FREEBIRTH_UI_TEST_SOURCES tests/ui/main.cpp tests/ui/UiStyle.cpp tests/ui/Components.cpp tests/ui/EditorComponents.cpp tests/ui/ProjectFiles.cpp tests/ui/Assembled.cpp)
+        add_executable(ui_tests ${FREEBIRTH_UI_TEST_SOURCES})
+        target_link_libraries(ui_tests PRIVATE freebirth_ui)
+        target_include_directories(ui_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(ui_tests PRIVATE "-Wno-#warnings")
+        endif()
+        freebirth_target_defaults(ui_tests ${FREEBIRTH_UI_TEST_SOURCES})
+        if(MSVC)
+            target_link_options(ui_tests PRIVATE /STACK:4194304)
+        endif()
+        add_test(NAME ui_tests COMMAND ui_tests)
+        freebirth_test_environment(ui_tests)
+    endif()
 endif()
 
 if(BUILD_TESTING)

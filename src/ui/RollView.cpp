@@ -23,10 +23,9 @@ void Panel::showRoll(bool visible) {
         showEffects(false);
         showChip(false);
         if (isKit()) selectTrack(0, true);
-        device.engine.monitor(false);
-        monitor.setToggleState(false, dontSendNotification);
+        transportPanel().setMonitor(false);
     } else roll->leave();
-    monitor.setEnabled(!visible);
+    transportPanel().setMonitorEnabled(!visible);
     coverEditor(visible);
     roll->setVisible(visible);
     if (visible) {
@@ -34,6 +33,7 @@ void Panel::showRoll(bool visible) {
         roll->sync();
         roll->focusEditor();
     } else refreshEditor();
+    footerPanel().setHint(visible ? "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases." : String());
     repaint();
 }
 
@@ -46,7 +46,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
                         "Arrows move. Shift and left or right resize. Delete erases.");
     auto button = [&](TextButton& b, int x, int y, int w, String title, String help, Colour c = mint) {
         b.setButtonText(title);
-        panel.addButton(b, {x,y,w,30}, c);
+        ui::addButton(panel.style(), *this, b, {x, y,w,30}, c);
         addAndMakeVisible(b);
         b.setName(help);
         b.setTitle(help);
@@ -72,8 +72,8 @@ RollView::RollView(Panel& parent) : panel(parent) {
     root.onChange = scale.onChange = [this] { grid.repaint(); };
     zoom.onChange = [this] { focus(cursor,pencil); update(); };
     length.onChange = [this] {
-        panel.device.engine.tracks[panel.track].setLength(length.getSelectedId());
-        panel.length.setValue(length.getSelectedId(), dontSendNotification);
+        panel.engine().tracks[panel.trackIndex()].setLength(length.getSelectedId());
+        panel.trackControls().setLengthValue(length.getSelectedId());
         sync();
     };
     button(tune,328,10,68,"Snap","Snap selected pitches to the closest scale tones");
@@ -145,7 +145,7 @@ RollView::RollView(Panel& parent) : panel(parent) {
     constexpr int mins[]{1,1,0,-12,1}, maxes[]{127,100,100,12,4};
     for (int i = 0; i < 5; ++i) {
         auto& control = controls[i];
-        panel.addSlider(control,{12+i*153,444,148,34},names[i],mins[i],maxes[i],mins[i],i>0 && i<4 ? "%" : "");
+        ui::addSlider(panel.style(), *this, control,{12+i*153,444,148,34},names[i],mins[i],maxes[i],mins[i],i>0 && i<4 ? "%" : "");
         addAndMakeVisible(control);
         control.onDragStart = [this] { drag = Drag::slider; };
         control.onValueChange = [this,i] {
@@ -209,12 +209,12 @@ void RollView::harmonize() {
 
 void RollView::sync() {
     drag = Drag::none;
-    if (track != panel.track || voice >= panel.bass().voices()) voice = 0;
-    track = panel.track;
+    if (track != panel.trackIndex() || voice >= panel.bass().voices()) voice = 0;
+    track = panel.trackIndex();
     data.steps = panel.editor().copyVoice(voice);
-    data.length = panel.device.engine.tracks[panel.track].steps();
+    data.length = panel.engine().tracks[panel.trackIndex()].steps();
     length.setSelectedId(data.length,dontSendNotification);
-    const int i = std::min(panel.selected,data.length-1);
+    const int i = std::min(panel.selectedStep(),data.length-1);
     int lowest = data.steps[i].note, highest = lowest;
     for (int r = 0; r < panel.bass().voices(); ++r) {
         auto steps = panel.editor().copyVoice(r);
@@ -238,7 +238,7 @@ void RollView::page(int i) {
 
 void RollView::leave() {
     drag = Drag::none;
-    panel.device.engine.listen.stop();
+    panel.engine().listen.stop();
 }
 
 void RollView::update() {
@@ -315,8 +315,8 @@ void RollView::crop(int delta) {
 }
 
 void RollView::poll() {
-    auto& engine = panel.device.engine;
-    auto& mixer = engine.tracks[panel.track];
+    auto& engine = panel.engine();
+    auto& mixer = engine.tracks[panel.trackIndex()];
     int step = engine.playing() && mixer.sounding.load() == mixer.selected() ? mixer.position.load() : -1;
     if (step != playing) {
         playing = step;
@@ -326,8 +326,8 @@ void RollView::poll() {
 }
 
 void RollView::preview(int note, bool chord) {
-    auto& engine = panel.device.engine;
-    if (engine.playing() || !panel.device.ready()) return report("Stop with audio ready");
+    auto& engine = panel.engine();
+    if (engine.playing() || !panel.audioDevice().ready()) return report("Stop with audio ready");
     std::vector<float> pcm(12000);
     auto render = [&](Step step, float gain) {
         acid::Voice synth;
@@ -368,8 +368,8 @@ void RollView::Grid::paint(Graphics& g) {
         g.setColour(black && !tonic ? bright : ink);
         g.drawText(noteName(n),6,y,48,height-1,Justification::centredLeft);
     }
-    const auto& engine = v.panel.device.engine;
-    const int other = 1-v.panel.track;
+    const auto& engine = v.panel.engine();
+    const int other = 1-v.panel.trackIndex();
     auto draw = [&](const Roll& source, int row) {
         const bool ghost = row < 0;
         for (int i = 0; i < source.length; ++i) {
@@ -456,7 +456,7 @@ void RollView::Grid::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& 
 }
 
 void RollView::Grid::mouseDown(const MouseEvent& e) {
-    grabKeyboardFocus();
+    ui::focus(*this);
     auto& v = view;
     auto& d = v.data;
     const int n = v.bottom+(lane-1-e.y)/height;

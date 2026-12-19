@@ -297,7 +297,7 @@ private:
             savedIndex = choices.getSelectedItemIndex();
             page = 0;
             refresh(0);
-            checks.front().grabKeyboardFocus();
+            ui::focus(checks.front());
         } catch (const std::exception& e) {
             report(String::fromUTF8(e.what()),amber);
         }
@@ -305,7 +305,7 @@ private:
     void finishPreview(int index) {
         plan = {};
         refresh(index);
-        choices.grabKeyboardFocus();
+        ui::focus(choices);
     }
     void commit(midi::Presets next) {
         std::filesystem::create_directories(file.parent_path());
@@ -384,7 +384,7 @@ private:
 }
 
 void TimelineView::showPresets() {
-    if (!canRoute() || panel.dialog) return;
+    if (!canRoute() || panel.hasDialog()) return;
     try {
         auto library = std::make_unique<RouteLibrary>(midi::RoutePreset::capture({},routing,selection),
             [safe = SafePointer<TimelineView>(this)](const midi::RoutePreset& p) {
@@ -400,7 +400,7 @@ void TimelineView::showPresets() {
         options.dialogBackgroundColour = surface;
         options.componentToCentreAround = this;
         options.resizable = false;
-        panel.dialog = options.launchAsync();
+        panel.setDialog(options.launchAsync());
     } catch (const std::exception& e) {
         panel.showError(String::fromUTF8(e.what()));
     }

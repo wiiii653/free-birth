@@ -6,92 +6,9 @@ namespace {
 const Colour mint{0xff63ebc1}, violet{0xffb7a4ff}, amber{0xffffb24f}, ink{0xff090c0e},
              bright{0xfff0f3f5}, dim{0xffa9b1bd}, surface{0xff202328}, rim{0xff373b42};
 int column(int i) { return 18 + i * 55 + i / 4 * 3; }
-struct LockInfo {
-    const char* name;
-    const char* title;
-    const char* range;
-};
-const std::array<LockInfo, 5> synthLocks{{
-    {"Cut lock", "Cutoff lock, percent", "Cutoff from 40 Hz to 10 kHz. Double-click for Off."},
-    {"Res lock", "Resonance lock, percent", "Resonance from 0% to 100%. Double-click for Off."},
-    {"Decay lock", "Decay lock, percent", "Decay from 20 ms to 1200 ms. Double-click for Off."},
-    {"Env lock", "Env mod lock, percent", "Env mod from 0% to 100%. Double-click for Off."},
-    {"Acc lock", "Accent lock, percent", "Accent from 0% to 100%, audible on accented steps. Double-click for Off."}
-}};
-const std::array<LockInfo, 3> drumLocks{{
-    {"Pitch lock", "Pitch lock, percent", "Pitch from -12 to +12 semitones. Double-click for Off."},
-    {"Decay lock", "Decay lock, percent", "Decay from 20% to 200%. Double-click for Off."},
-    {"Level lock", "Level lock, percent", "Level from 0% to 100%. Double-click for Off."}
-}};
-int* lockField(Step& step, int index) {
-    int* fields[]{&step.lockA, &step.lockB, &step.lockC, &step.lockD, &step.lockE};
-    return fields[std::clamp(index, 0, 4)];
-}
-int lockValue(const Step& step, int index) {
-    switch (index) {
-        case 0: return step.lockA;
-        case 1: return step.lockB;
-        case 2: return step.lockC;
-        case 3: return step.lockD;
-        default: return step.lockE;
-    }
-}
-const LockInfo& lockInfo(bool kit, int index) {
-    return kit ? drumLocks[size_t(std::clamp(index, 0, 2))]
-               : synthLocks[size_t(std::clamp(index, 0, 4))];
-}
 }
 
 void Panel::setupStepTools() {
-    addButton(soundButton, {712, 653, 75, 32}, mint);
-    soundButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    soundButton.setTooltip("Voice layers, distortion, chorus and compression (V)");
-    soundButton.onClick = [this] { showSound(!sound->isVisible()); };
-    addButton(showSong, {789, 653, 65, 32}, mint);
-    showSong.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    showSong.setTooltip("Song timeline, MIDI input and output, mixer undo and stems (T).");
-    showSong.onClick = [this] { showTimeline(!timelineView->isVisible()); };
-    addButton(showRack, {856, 653, 84, 32}, violet);
-    showRack.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
-    showRack.setTooltip("Open the master effects, automation, swing and probability seed (F).");
-    showRack.onClick = [this] { showEffects(!performance->isVisible()); };
-    for (int k = 0; k < 2; ++k) {
-        auto& button = lockButtons[k];
-        addButton(button, {k == 0 ? 366 : 538, 652, 69, 32}, violet);
-        button.setColour(TextButton::buttonColourId, Colour{0xff2a2e36});
-        button.setName("Lock selector");
-        button.onClick = [this, k] { showLockMenu(k); };
-    }
-    for (int i = 0; i < 4; ++i) {
-        auto& control = tools[i];
-        const char* names[]{"Probability", "Hits per step", "First lock", "Second lock"};
-        addSlider(control, {91 + 172 * i, 652, 103, 32}, names[i],
-                  i == 0 ? 0 : i == 1 ? 1 : -1, i == 1 ? 4 : 100, i == 0 ? 100 : i == 1 ? 1 : -1, "");
-        control.setColour(Slider::thumbColourId, i < 2 ? mint : violet);
-        control.textFromValueFunction = [i](double x) {
-            if (x < 0) return String("Off");
-            return String(roundToInt(x)) + (i == 1 ? "x" : "%");
-        };
-        control.valueFromTextFunction = [i](const String& s) {
-            return i > 1 && s.trim().equalsIgnoreCase("off") ? -1.0 : s.getDoubleValue();
-        };
-        control.updateText();
-        control.onDragStart = [this] { editor().beginDrag(); };
-        control.onDragEnd = [this] { editor().endDrag(); };
-        control.onValueChange = [this, i] {
-            auto step = isKit() ? grid().selectedHit() : bass().pattern.get(selected);
-            if (i < 2) {
-                int* fields[]{&step.probability, &step.ratchets};
-                *fields[i] = roundToInt(tools[i].getValue());
-            } else {
-                const auto& choices = isKit() ? drumLockChoice : synthLockChoice;
-                *lockField(step, choices[i - 2]) = roundToInt(tools[i].getValue());
-            }
-            editor().edit(isKit() ? grid().selectedStep() : selected, step);
-            updateHistory();
-            repaint();
-        };
-    }
     performance = std::make_unique<Performance>(*this);
     addChildComponent(*performance);
     performance->setBounds(20, 160, 920, 488);
@@ -104,10 +21,6 @@ void Panel::setupStepTools() {
     sound = std::make_unique<SoundView>(*this);
     addChildComponent(*sound);
     sound->setBounds(performance->getBounds());
-    addButton(chipButton, {612, 168, 63, 33}, violet);
-    chipButton.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
-    chipButton.setTooltip("Per-track Crunch insert: stepped rate, levels, push, filter and tone (C)");
-    chipButton.onClick = [this] { showChip(!chip->isVisible()); };
     chip = std::make_unique<ChipView>(*this);
     addChildComponent(*chip);
     chip->setBounds(performance->getBounds());
@@ -124,83 +37,17 @@ void Panel::setupStepTools() {
 }
 
 void Panel::syncStepTools() {
-    if (!performance) return;
-    const bool kit = isKit();
-    const auto step = kit ? grid().selectedHit() : bass().pattern.get(selected);
-    tools[0].setValue(step.probability, dontSendNotification);
-    tools[1].setValue(step.ratchets, dontSendNotification);
-    const auto& choices = kit ? drumLockChoice : synthLockChoice;
-    bool hidden = false;
-    const int count = kit ? 3 : 5;
-    for (int i = 0; i < count; ++i)
-        if (i != choices[0] && i != choices[1] && lockValue(step, i) >= 0) hidden = true;
-    for (int k = 0; k < 2; ++k) {
-        const int choice = choices[k];
-        const auto& info = lockInfo(kit, choice);
-        auto& slider = tools[2 + k];
-        slider.setValue(lockValue(step, choice), dontSendNotification);
-        slider.setTitle(info.title);
-        slider.setTooltip(info.range);
-        auto& button = lockButtons[k];
-        button.setButtonText(info.name);
-        button.setTitle(String(k == 0 ? "First lock: " : "Second lock: ") + info.name);
-        button.setTooltip(String(k == 0 ? "First lock: " : "Second lock: ") + info.name
-                          + ". Click to choose another lock. " + info.range
-                          + (hidden ? " The dot means this step has a lock that neither slider shows." : ""));
-        button.getProperties().set("hiddenLock", hidden);
-        button.repaint();
-    }
-}
-
-void Panel::showLockMenu(int selector) {
-    if (!performance || selector < 0 || selector > 1) return;
-    const bool kit = isKit();
-    const auto step = kit ? grid().selectedHit() : bass().pattern.get(selected);
-    const auto& choices = kit ? drumLockChoice : synthLockChoice;
-    const int count = kit ? 3 : 5;
-    PopupMenu menu;
-    for (int i = 0; i < count; ++i) {
-        const auto& info = lockInfo(kit, i);
-        const int value = lockValue(step, i);
-        menu.addItem(i + 1, String(info.name) + ": "
-                     + (value < 0 ? String("Off") : String(value) + "%"),
-                     true, choices[selector] == i);
-    }
-    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&lockButtons[selector]),
-                       [safe = SafePointer<Panel>(this), selector](int result) {
-                           if (!safe || result <= 0) return;
-                           safe->selectLock(selector, result - 1);
-                       });
-}
-
-void Panel::selectLock(int selector, int choice) {
-    if (selector < 0 || selector > 1) return;
-    const bool kit = isKit();
-    auto& choices = kit ? drumLockChoice : synthLockChoice;
-    const int count = kit ? 3 : 5;
-    if (choice < 0 || choice >= count || choices[selector] == choice) return;
-    const int other = 1 - selector;
-    if (choices[other] == choice) choices[other] = choices[selector];
-    choices[selector] = choice;
-    syncStepTools();
-    repaint();
+    if (footerUi) footerUi->syncTools();
 }
 
 void Panel::coverEditor(bool covered) {
     group = -1;
     editor().endDrag();
-    const bool chipOpen = chip && chip->isVisible();
-    for (auto* child : getChildren()) {
-        if (child == roll.get() || child == sampler.get() || child == playingView.get()
-            || child == performance.get() || child == live.get() || child == timelineView.get()
-            || child == sound.get())
-            continue;
-        if (chipOpen && (child == chip.get() || child == &chipButton)) continue;
-        if (child->getY() >= 160 && child->getBottom() <= 648 && child->getX() < 941)
-            child->setEnabled(!covered);
-    }
-    for (auto& s : tools) s.setVisible(!covered);
-    for (auto& b : lockButtons) b.setVisible(!covered);
+    voiceUi->setEnabled(!covered);
+    patternUi->setEnabled(!covered);
+    drumUi->setEnabled(!covered);
+    trackControlsUi->setEnabled(!covered);
+    footerUi->setToolsVisible(!covered);
     if (!covered) updateHistory();
 }
 
@@ -211,9 +58,10 @@ void Panel::showTimeline(bool visible) {
         showChip(false);
     }
     coverEditor(visible);
-    showSong.setButtonText(visible ? "Back" : "Song");
+    footerUi->setSongOpen(visible);
     timelineView->setVisible(visible);
     if (visible) timelineView->toFront(false);
+    footerUi->setHint(visible ? "Drag scenes to reorder. MIDI channels swap when occupied. Negative offsets send earlier." : String());
     repaint();
 }
 
@@ -227,27 +75,27 @@ void Panel::showEffects(bool visible) {
     if (!performance || visible == performance->isVisible()) return;
     if (visible) showChip(false);
     coverEditor(visible);
-    showRack.setButtonText(visible ? "Back" : "FX + Swing");
-    showRack.setToggleState(visible, dontSendNotification);
+    footerUi->setEffectsActive(visible);
     performance->setVisible(visible);
     if (visible) performance->toFront(false);
+    footerUi->setHint(visible ? "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane." : String());
     repaint();
 }
 
-Performance::Performance(Panel& parent) : panel(parent), effects(parent.device.engine.effects) {
+Performance::Performance(Panel& parent) : panel(parent), effects(parent.engine().effects) {
     setOpaque(true);
     auto button = [&](TextButton& b, Rectangle<int> rect, Colour c) {
-        panel.addButton(b, rect, c);
+        ui::addButton(panel.style(), *this, b, rect, c);
         addAndMakeVisible(b);
     };
     auto slider = [&](Slider& s, Rectangle<int> rect, String name, int min, int max, int value, String unit, bool rotary) {
-        panel.addSlider(s, rect, name, min, max, value, unit, rotary);
+        ui::addSlider(panel.style(), *this, s, rect, name, min, max, value, unit, rotary);
         addAndMakeVisible(s);
     };
     slider(swing, {262, 10, 142, 35}, "Swing", 50, 75, 50, "%", false);
     slider(seed, {474, 10, 146, 35}, "Seed", 1, 99999, 338, "", false);
-    swing.onValueChange = [this] { panel.device.engine.swing.store(roundToInt(swing.getValue())); };
-    seed.onValueChange = [this] { panel.device.engine.seed.store(roundToInt(seed.getValue())); };
+    swing.onValueChange = [this] { panel.engine().swing.store(roundToInt(swing.getValue())); };
+    seed.onValueChange = [this] { panel.engine().seed.store(roundToInt(seed.getValue())); };
     addAndMakeVisible(division);
     division.setBounds(674, 12, 118, 31);
     division.addItemList({"1/16", "1/8", "Dotted 1/8", "1/4"}, 1);
@@ -311,8 +159,8 @@ void Performance::reset() {
 }
 
 void Performance::syncKnobs() {
-    swing.setValue(panel.device.engine.swing.load(), dontSendNotification);
-    seed.setValue(panel.device.engine.seed.load(), dontSendNotification);
+    swing.setValue(panel.engine().swing.load(), dontSendNotification);
+    seed.setValue(panel.engine().seed.load(), dontSendNotification);
     division.setSelectedId(effects.division.load(), dontSendNotification);
     bypass.setToggleState(effects.bypass.load(), dontSendNotification);
     for (int i = 0; i < fx::count; ++i)
@@ -384,7 +232,7 @@ void Performance::history(bool forward) {
 }
 
 void Performance::poll() {
-    const int step = panel.device.engine.playing() ? panel.device.engine.step() : -1;
+    const int step = panel.engine().playing() ? panel.engine().step() : -1;
     if (position != step) {
         position = step;
         repaint(0, 273, 920, 6);
