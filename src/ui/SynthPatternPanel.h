@@ -24,7 +24,7 @@ private:
     std::function<void()> edited;
     int currentTrack = 0, selected = 0;
     bool kitMode = false;
-    int lastPlaying = -1, lastStep = -1;
+    int lastPlaying = -1, lastStep = -1, lastLength = -1, lastDivision = -1;
     std::array<Column, Clock::steps> columns;
     juce::Slider note, velocity, gate;
 };

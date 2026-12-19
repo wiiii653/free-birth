@@ -103,6 +103,9 @@ void ProjectPanel::updateSongBars(bool song, const String& text, int& patternBar
     if (bars.isEnabled()) patternBars = bars.getSelectedId();
     if (song) bars.setText("Song " + text, dontSendNotification);
     else bars.setSelectedId(patternBars, dontSendNotification);
+    // The label keeps its old font until the look-and-feel changes.
+    bars.setLookAndFeel(nullptr);
+    bars.setLookAndFeel(&style);
     bars.setEnabled(!song);
     bars.setTooltip(song ? "Export one complete song" : "Export duration in bars");
 }

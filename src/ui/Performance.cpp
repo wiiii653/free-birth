@@ -45,6 +45,7 @@ void Panel::coverEditor(bool covered) {
     editor().endDrag();
     voiceUi->setEnabled(!covered);
     patternUi->setEnabled(!covered);
+    drumUi->setEnabled(!covered);
     trackControlsUi->setEnabled(!covered);
     footerUi->setToolsVisible(!covered);
     if (!covered) updateHistory();

@@ -167,9 +167,13 @@ void SynthPatternPanel::poll() {
     const auto& current = engine.tracks[size_t(currentTrack)];
     const bool running = engine.playing();
     const int step = running ? (current.sounding.load() == current.selected() ? current.position.load() : -1) : -1;
-    if (int(running) == lastPlaying && step == lastStep) return;
+    const int steps = current.steps(), division = current.resolution.load();
+    if (int(running) == lastPlaying && step == lastStep && steps == lastLength
+        && division == lastDivision) return;
     lastPlaying = int(running);
     lastStep = step;
+    lastLength = steps;
+    lastDivision = division;
     repaint(98, 4, 818, 66);
 }
 

@@ -82,18 +82,19 @@ void PatternBankPanel::paint(Graphics& g) {
     g.fillAll(ui::base);
     ui::box(g, {0, 0, 288, 182}, ui::surface, ui::rim);
     ui::label(g, ui::trackName(currentTrack), 16, 14, 72, 26, 14, ui::mint);
+    ui::label(g, status, 16, 167, 200, 14, 13, statusInSong ? ui::amber : ui::dim);
+}
+
+String PatternBankPanel::currentStatus(bool& inSong) const {
     const auto& current = engine.tracks[size_t(currentTrack)];
     const int sounding = current.sounding.load();
-    const int selectedSlot = current.selected();
-    const bool inSong = engine.playing() && engine.timeline.position.load() >= 0;
-    const String status = inSong
-        ? (sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding)))
-        : "Selected " + String(Pattern::label(selectedSlot));
-    ui::label(g, status, 16, 167, 200, 14, 13, inSong ? ui::amber : ui::dim);
+    inSong = engine.playing() && engine.timeline.position.load() >= 0;
+    if (!inSong) return "Selected " + String(Pattern::label(current.selected()));
+    return sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding));
 }
 
 void PatternBankPanel::syncWorkspace(bool kit, const StringArray& synthPresets, bool pasteEnabled,
-                                     int page) {
+                                     int page, int stepPage) {
     patternPage = page;
     patches.clear(dontSendNotification);
     patches.setTextWhenNothingSelected("Load preset...");
@@ -101,7 +102,8 @@ void PatternBankPanel::syncWorkspace(bool kit, const StringArray& synthPresets, 
                             : synthPresets, 1);
     setPatternPage(patternPage, engine.tracks[size_t(currentTrack)].selected());
     setPasteEnabled(pasteEnabled);
-    syncPages(page, engine.tracks[size_t(currentTrack)].steps());
+    syncPages(stepPage, engine.tracks[size_t(currentTrack)].steps());
+    poll();
 }
 
 void PatternBankPanel::setPatternPage(int page, int selectedSlot) {
@@ -127,29 +129,25 @@ void PatternBankPanel::setPatternPage(int page, int selectedSlot) {
     next.setTitle("Next pattern page");
 }
 
-void PatternBankPanel::syncPages(int page, int steps) {
-    patternPage = page;
+void PatternBankPanel::syncPages(int stepPage, int steps) {
     for (int i = 0; i < 4; ++i)
-        pages[size_t(i)].setToggleState(i == page, dontSendNotification);
+        pages[size_t(i)].setToggleState(i == stepPage, dontSendNotification);
     twice.setEnabled(steps <= 32);
 }
 
 void PatternBankPanel::poll() {
-    auto& t = engine.tracks[size_t(currentTrack)];
     const bool playing = engine.playing();
-    const int sounding = t.sounding.load();
-    const int selectedSlot = t.selected();
-    bool changed = playing != lastPlaying || sounding != lastSounding || selectedSlot != lastSelected
-                   || patternPage != lastPage || currentTrack != lastTrack;
+    const int sounding = engine.tracks[size_t(currentTrack)].sounding.load();
     for (int k = 0; k < 4; ++k) {
         bankButtons[size_t(k)].setColour(TextButton::buttonOnColourId,
             playing && sounding == patternPage * Pattern::pageSize + k ? ui::amber : ui::mint);
     }
-    lastPlaying = playing;
-    lastSounding = sounding;
-    lastSelected = selectedSlot;
-    lastPage = patternPage;
-    lastTrack = currentTrack;
-    if (changed) repaint(0, 0, 288, 182);
+    // The song position starts a block after Play, so compare the text itself.
+    bool inSong = false;
+    const auto text = currentStatus(inSong);
+    if (text == status && inSong == statusInSong) return;
+    status = text;
+    statusInSong = inSong;
+    repaint(0, 160, 288, 22);
 }
 }

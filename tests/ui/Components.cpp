@@ -170,7 +170,7 @@ TEST_CASE("PatternBankPanel handles presets, slots, pages and clipboard actions"
     PatternBankPanel panel(*engine, actions);
     CHECK(layoutProblems(panel, 288, 182).empty());
     panel.setTrack(0);
-    panel.syncWorkspace(false, {"Bright wire", "Deep pulse"}, false, 0);
+    panel.syncWorkspace(false, {"Bright wire", "Deep pulse"}, false, 0, 0);
     auto* patches = combo(panel, "Apply a factory sound to this instrument");
     REQUIRE(patches != nullptr);
     CHECK(patches->getNumItems() == 2);
@@ -207,7 +207,7 @@ TEST_CASE("PatternBankPanel handles presets, slots, pages and clipboard actions"
     t.setLength(16);
     panel.setPasteEnabled(true);
     CHECK(textButton(panel, "Paste")->isEnabled() == true);
-    panel.syncWorkspace(true, {}, true, 0);
+    panel.syncWorkspace(true, {}, true, 0, 0);
     CHECK(combo(panel, "Apply a factory sound to this instrument")->getNumItems() == 4);
     panel.poll();
 }
@@ -354,4 +354,71 @@ TEST_CASE("FooterPanel edits selected steps and reflects view states") {
     CHECK(probability->isVisible() == false);
     footer.setToolsVisible(true);
     CHECK(probability->isVisible() == true);
+}
+
+TEST_CASE("PatternBankPanel keeps pattern pages and step pages apart") {
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(48000);
+    PatternBankPanel panel(*engine, {});
+    panel.setTrack(0);
+    panel.syncWorkspace(false, {}, false, 0, 2);
+    CHECK(textButton(panel, "Steps 33 to 48")->getToggleState());
+    CHECK_FALSE(textButton(panel, "Steps 1 to 16")->getToggleState());
+    engine->play();
+    float out[64]{};
+    float* outputs[] = {out};
+    engine->render(outputs, 1, 64);
+    panel.syncPages(3, 64);
+    panel.poll();
+    const auto lit = [&](const char* name) {
+        return textButton(panel, name)->findColour(juce::TextButton::buttonOnColourId) == ui::amber;
+    };
+    // Pattern A plays on pattern page 1 whatever steps are in view.
+    CHECK(lit("Edit pattern A"));
+    panel.setPatternPage(1, 0);
+    panel.syncPages(0, 64);
+    panel.poll();
+    CHECK_FALSE(textButton(panel, "Edit pattern " + juce::String(Pattern::label(4)))
+                    ->findColour(juce::TextButton::buttonOnColourId) == ui::amber);
+}
+
+TEST_CASE("PatternBankPanel shows the song as soon as it really starts") {
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(48000);
+    auto song = engine->timeline.read();
+    song.enabled = true;
+    engine->timeline.apply(song);
+    PatternBankPanel panel(*engine, {});
+    panel.setTrack(0);
+    panel.poll();
+    CHECK(panel.statusText() == "Selected A");
+    engine->play();
+    panel.poll(); // the audio thread has not rendered a block yet
+    CHECK(panel.statusText() == "Selected A");
+    float out[64]{};
+    float* outputs[] = {out};
+    engine->render(outputs, 1, 64);
+    REQUIRE(engine->timeline.position.load() >= 0);
+    panel.poll();
+    CHECK(panel.statusText() == "Live A");
+    engine->stop();
+    engine->render(outputs, 1, 64);
+    panel.poll();
+    CHECK(panel.statusText() == "Selected A");
+}
+
+TEST_CASE("ProjectPanel fits a long song length into its field") {
+    const auto fontHeight = [](ProjectPanel& project) {
+        auto* label = findType<juce::Label>(*combo(project, "Duration in 4/4 bars"));
+        REQUIRE(label != nullptr);
+        return label->getFont().getHeight();
+    };
+    ProjectPanel project({});
+    project.setSize(288, 134);
+    const float normal = fontHeight(project);
+    int patternBars = 4;
+    project.updateSongBars(true, "12345 steps", patternBars);
+    CHECK(fontHeight(project) < normal);
+    project.updateSongBars(false, "", patternBars);
+    CHECK(fontHeight(project) == normal);
 }

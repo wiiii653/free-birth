@@ -1,5 +1,5 @@
 #include "ProjectFiles.h"
-#include <juce_core/juce_core.h>
+#include <juce_audio_basics/juce_audio_basics.h>
 #include <stdexcept>
 
 namespace fb {
@@ -69,6 +69,7 @@ bool ExportWorker::start(Wave options, std::filesystem::path file, bool stems, P
     errorText.clear();
     worker = std::thread([this, options, file = std::move(file), stems, state = std::move(state)] {
         try {
+            juce::ScopedNoDenormals denormals;
             const bool ok = stems ? options.stems(state, file, &cancelFlag, &progressValue)
                                   : options.render(state, file, &cancelFlag, &progressValue);
             if (!ok) errorText = "Cancelled";

@@ -83,8 +83,7 @@ void TransportPanel::sync(const Project& project) {
     mute.setToggleState(project.mute, dontSendNotification);
     gain.setValue(project.master, dontSendNotification);
     tempo.setValue(project.tempo, dontSendNotification);
-    monitor.setToggleState(false, dontSendNotification);
-    engine.monitor(false);
+    setMonitor(false);
 }
 
 void TransportPanel::syncFromEngine() {

@@ -202,3 +202,81 @@ TEST_CASE("Assembled window closes and destroys in every view state") {
     dispatchPending();
     CHECK(true);
 }
+
+TEST_CASE("Assembled new project clears the reference tone everywhere") {
+    Window w;
+    auto& panel = *w.panel;
+    const auto picture = [&] {
+        return panel.synthVoice().createComponentSnapshot({590, 8, 70, 36}, true, 1.f);
+    };
+    const auto same = [](const juce::Image& a, const juce::Image& b) {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false;
+        return true;
+    };
+    const auto file = w.folder.path / "tone.fbproj";
+    panel.saveProject(juce::File(juce::String(file.string())));
+    const auto quiet = picture();
+    click(*textButton(panel.transportPanel(), "440 Hz"));
+    CHECK_FALSE(same(quiet, picture()));
+    panel.openProject(juce::File(juce::String(file.string())));
+    CHECK_FALSE(panel.transportPanel().monitorOn());
+    CHECK(same(quiet, picture()));
+}
+
+TEST_CASE("Assembled views cover the editor so the keyboard cannot reach it") {
+    for (int track = 0; track < 4; ++track) {
+        Window w;
+        auto& panel = *w.panel;
+        press(panel, '1' + track);
+        auto& editor = track < 2 ? static_cast<juce::Component&>(panel.synthPattern())
+                                 : static_cast<juce::Component&>(panel.drumEditor());
+        for (int key : {'R', 'C', 'L', 'T', 'F'}) {
+            CHECK(editor.isEnabled());
+            press(panel, key);
+            CAPTURE(char(key));
+            CAPTURE(track);
+            CHECK_FALSE(editor.isEnabled());
+            escape(panel);
+        }
+        CHECK(editor.isEnabled());
+    }
+}
+
+TEST_CASE("Assembled hint and step tools follow every change of view") {
+    const std::array<int, 8> keys{'R', 'B', 'V', 'C', 'P', 'L', 'T', 'F'};
+    const auto picture = [](Panel& panel) {
+        return panel.footerPanel().createComponentSnapshot({0, 0, 700, 36}, true, 1.f);
+    };
+    const auto same = [](const juce::Image& a, const juce::Image& b) {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false;
+        return true;
+    };
+    // A view opened over another one shows the same footer as when opened alone.
+    std::array<juce::Image, 8> alone;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        Window w;
+        press(*w.panel, keys[i]);
+        alone[i] = picture(*w.panel);
+    }
+    Window w;
+    const auto steps = picture(*w.panel);
+    for (size_t from = 0; from < keys.size(); ++from)
+        for (size_t to = 0; to < keys.size(); ++to) {
+            // T, F and B play notes in the keys view. B does nothing in the live view.
+            const bool note = keys[from] == 'R' && (keys[to] == 'T' || keys[to] == 'F' || keys[to] == 'B');
+            if (from == to || note || (keys[from] == 'L' && keys[to] == 'B')) continue;
+            CAPTURE(char(keys[from]));
+            CAPTURE(char(keys[to]));
+            w.panel->selectTrack(0);
+            press(*w.panel, keys[from]);
+            press(*w.panel, keys[to]);
+            CHECK(same(alone[to], picture(*w.panel)));
+            escape(*w.panel);
+            w.panel->selectTrack(0); // the sampler moves to a drum track
+            CHECK(same(steps, picture(*w.panel)));
+        }
+}

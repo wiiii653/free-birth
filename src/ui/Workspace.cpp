@@ -43,7 +43,7 @@ void Panel::syncWorkspace() {
     const bool pasteOk = clipboard.lanes.size()
         == size_t(isKit() ? device.engine.kits[track - 2].size() : bass().voices());
     patternBankUi->setTrack(track);
-    patternBankUi->syncWorkspace(isKit(), SoundView::presets(), pasteOk, patternPage);
+    patternBankUi->syncWorkspace(isKit(), SoundView::presets(), pasteOk, patternPage, page());
 }
 
 void Panel::syncPatternPage() {
