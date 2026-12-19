@@ -38,13 +38,13 @@ Do not regenerate fixtures or edit `.expected` files merely because `appVersion`
 
 ## Adding version 9
 
-1. Add `migrateV8toV9` (and its header declaration only if it is exposed) beside the other steps; it validates schema 8's own rules and returns the schema 9 document. Move, do not copy, large arrays.
+1. Add `migrateV8toV9` (and its header declaration only if it is exposed) beside the other steps. It returns the schema 9 document and validates only what the version actually changes; rules that schema 9 keeps unchanged stay in the single decoder (schema 9 repeats all schema 8 rules except the new fields). Move, do not copy, large arrays.
 2. Raise the supported range in `migrateProject` from 8 to 9 and add the `case 8` fallthrough to the new step. Keep earlier steps unchanged.
 3. Put the new optional and required fields in the single schema 9 decoder, with missing-field defaults only where schema 9 allows them.
 4. Add a real fixture from the release that writes schema 9 plus its `.expected` file, extend the golden fixture test table, and update the schema documentation, this ADR and `CHANGELOG.md`.
 5. Run a differential check against the previous decoder and measure load time for the largest schema 5, 7, 8 and 9 projects. Do not edit older fixtures or `.expected` files for the new version.
 
-Version 9 now exists: E1 added `migrateV8toV9`, keeps schema 8's published rules frozen, removes stray later `crunch` keys, raises the supported range to 1–9 and puts the optional per-track `crunch` field in the single schema 9 decoder. Schema 9 stays open for changes until a 1.2 build is published; see [ADR 033](033-track-crunch.md).
+Version 9 now exists: E1 added `migrateV8toV9`, keeps schema 8's published rules frozen by leaving unchanged validation to the schema 9 decoder, removes stray later `crunch` keys (tolerating wrong mixer-track container types for the decoder to reject), raises the supported range to 1–9 and puts the optional per-track `crunch` field in the single schema 9 decoder. Schema 9 stays open for changes until a 1.2 build is published; see [ADR 033](033-track-crunch.md).
 
 ## Alternatives considered
 

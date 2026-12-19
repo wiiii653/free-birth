@@ -125,10 +125,12 @@ gain/tanh relationship), as the track inserts are independent.
 ## Schema 9
 
 Schema 8 was published in 1.1.0-beta.1 and is frozen. Schema 9 stays open until
-a 1.2 build is published. `migrateV8toV9` validates schema 8's own rules,
-removes stray `crunch` keys that schema 8 ignored like other later fields, and
-bumps the version; the single schema 9 decoder reads all fields, with optional
-per-track `crunch` arrays of seven integers in the table order.
+a 1.2 build is published. Schema 9 has the same rules as schema 8 for every
+field except `crunch`, so `migrateV8toV9` only removes stray `crunch` keys that
+schema 8 ignored like other later fields (tolerating wrong mixer-track
+container types) and bumps the version; the single schema 9 decoder then
+validates every unchanged field with the existing messages and reads the
+optional per-track `crunch` arrays of seven integers in the table order.
 
 A track's `crunch` field is written only when that track differs from the
 defaults; a missing field loads as the defaults. Wrong array sizes, types or
