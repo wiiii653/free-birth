@@ -252,14 +252,188 @@ Json migrateV7toV8(Json document) {
     document["schemaVersion"] = 8;
     return document;
 }
+
+void checkReferencesSchema8(const Json& refs) {
+    check(refs.is_array() && refs.size() <= size_t(2 * drums::rows), "Invalid sample list.");
+    bool assigned[2][drums::rows]{};
+    for (const auto& entry : refs) {
+        const int kit = number(entry.at("kit"), 0, 1);
+        const int row = number(entry.at("row"), 0, laneCounts[kit + 2] - 1);
+        check(!assigned[kit][row] &&
+              (entry.at("id").is_number_unsigned() ||
+               (entry.at("id").is_number_integer() && entry.at("id") > 0)),
+              "Invalid or duplicate sample.");
+        assigned[kit][row] = true;
+        const auto id = entry.at("id").get<std::uint64_t>();
+        const auto name = entry.at("name").get<std::string>();
+        check(id && !name.empty() && name.size() <= 255
+              && name.find_first_of("\r\n\0", 0, 3) == name.npos,
+              "Invalid sample name or key.");
+        const int start = number(entry.at("start"), 0, 9999);
+        number(entry.at("end"), start + 1, 10000);
+        number(entry.at("attack"), 1, 500);
+        number(entry.at("fade"), 1, 1000);
+        number(entry.at("gain"), -36, 12);
+        (void)entry.at("normalize").get<bool>();
+    }
+}
+
+// Version 8 adds optional per-track Crunch settings. Validate schema 8's own
+// rules and remove later crunch keys that schema 8 ignored.
+Json migrateV8toV9(Json document) {
+    checkReferencesSchema8(document.at("assetReferences"));
+    const auto& bus = document.at("sound").at("bus");
+    arraySize(bus, fx::bus::count);
+    for (int i = 0; i < fx::bus::count; ++i) {
+        const auto& spec = fx::bus::specs[size_t(i)];
+        number(bus[size_t(i)], spec.low, spec.high);
+    }
+    const auto& voices = document.at("sound").at("voices");
+    arraySize(voices, 2);
+    for (int i = 0; i < 2; ++i) {
+        arraySize(voices[size_t(i)], acid::count - acid::sub);
+        for (int k = acid::sub; k < acid::count; ++k) {
+            const auto& spec = acid::ranges[size_t(k)];
+            number(voices[size_t(i)][size_t(k - acid::sub)], spec.low, spec.high);
+        }
+    }
+    const auto& song = document.at("song");
+    (void)song.at("enabled").get<bool>();
+    const int songLength = number(song.at("length"), 1, Song::capacity);
+    const auto& scenes = song.at("scenes");
+    check(scenes.is_array() && scenes.size() >= 16 && scenes.size() <= size_t(Song::capacity),
+          "Wrong number of tracks, patterns, rows or steps.");
+    check(songLength <= int(scenes.size()), "Invalid song length.");
+    for (const auto& data : scenes) {
+        number(data.at("bars"), 1, 8);
+        number(data.at("steps"), 0, 128);
+        (void)data.at("carry").get<bool>();
+        arraySize(data.at("clips"), 4);
+        for (int k = 0; k < 4; ++k)
+            number(data.at("clips")[size_t(k)], -1, Pattern::slots - 1);
+    }
+    const auto& cc = document.at("midiCC");
+    arraySize(cc, midi::Mapping::targets);
+    bool usedKeys[2049]{};
+    for (int i = 0; i < midi::Mapping::targets; ++i) {
+        const int key = number(cc[size_t(i)], -1, 2047);
+        check(key == -1 || !usedKeys[key + 1], "Duplicate MIDI assignment.");
+        if (key != -1) usedKeys[key + 1] = true;
+    }
+    const auto& transport = document.at("transport");
+    number(transport.at("swing"), 50, 75);
+    number(transport.at("seed"), 1, 99999);
+    const auto& settings = document.at("effects");
+    const auto& lanes = document.at("automation");
+    number(settings.at("division"), 1, 4);
+    (void)settings.at("bypass").get<bool>();
+    arraySize(settings.at("values"), fx::count);
+    arraySize(lanes, fx::count);
+    for (int i = 0; i < fx::count; ++i) {
+        const auto& range = fx::ranges[size_t(i)];
+        number(settings.at("values")[size_t(i)], range.low, range.high);
+        arraySize(lanes[size_t(i)], Clock::steps);
+        for (int s = 0; s < Clock::steps; ++s) {
+            const int value = number(lanes[size_t(i)][size_t(s)], fx::manual, range.high);
+            check(value == fx::manual || value >= range.low, "Invalid automation point.");
+        }
+    }
+    const auto& mixer = document.at("mixer");
+    number(transport.at("bpm"), Clock::minBpm, Clock::maxBpm);
+    number(mixer.at("masterDb"), Engine::minGain, Engine::maxGain);
+    (void)mixer.at("mute").get<bool>();
+    const auto& instruments = document.at("instruments");
+    const auto& synths = instruments.at("acid");
+    const auto& kits = instruments.at("kits");
+    arraySize(synths, 2);
+    arraySize(kits, 2);
+    for (int i = 0; i < 2; ++i) {
+        arraySize(synths[size_t(i)], acid::sub);
+        for (int a = 0; a < acid::sub; ++a) {
+            const auto& range = acid::ranges[size_t(a)];
+            number(synths[size_t(i)][size_t(a)], range.low, range.high);
+        }
+        arraySize(kits[size_t(i)], laneCounts[i + 2]);
+        for (const auto& tone : kits[size_t(i)]) {
+            arraySize(tone, 5);
+            number(tone[0], -12, 12);
+            number(tone[1], 20, 200);
+            number(tone[2], 0, 100);
+            number(tone[3], 0, 90);
+            (void)tone[4].get<bool>();
+        }
+    }
+    arraySize(mixer.at("tracks"), 4);
+    arraySize(document.at("patterns"), 4);
+    for (int i = 0; i < 4; ++i) {
+        const auto& m = mixer.at("tracks")[size_t(i)];
+        number(m.at("gainDb"), -60, 6);
+        number(m.at("pan"), -100, 100);
+        (void)m.at("mute").get<bool>();
+        (void)m.at("solo").get<bool>();
+        if (m.contains("delaySend")) number(m.at("delaySend"), 0, 100);
+        if (m.contains("reverbSend")) number(m.at("reverbSend"), 0, 100);
+        const auto& pat = document.at("patterns")[size_t(i)];
+        const int voicing = number(pat.at("voicing"), 0, i < 2 ? Poly::solo : Poly::mono);
+        number(pat.at("resolution"), 0, 3);
+        number(pat.at("selected"), 0, Pattern::slots - 1);
+        const auto& banks = pat.at("banks");
+        arraySize(banks, Pattern::slots);
+        const int rows = voicing ? Poly::count : laneCounts[i];
+        for (int b = 0; b < Pattern::slots; ++b) {
+            const auto& bank = banks[size_t(b)];
+            if (bank.is_null()) continue;
+            check(bank.is_object(), "Invalid pattern entry.");
+            number(bank.at("length"), 1, Pattern::capacity);
+            const auto& laneRows = bank.at("lanes");
+            arraySize(laneRows, rows);
+            for (const auto& lane : laneRows) {
+                arraySize(lane, Pattern::capacity);
+                for (const auto& s : lane) {
+                    const size_t full = i < 2 ? 15 : 13;
+                    check(s.is_array() && (s.size() == 12 || s.size() == full),
+                          "Wrong number of tracks, patterns, rows or steps.");
+                    const bool longStep = s.size() == full;
+                    number(s[0], Pattern::minNote, Pattern::maxNote);
+                    number(s[1], 1, 127);
+                    number(s[2], 1, 100);
+                    (void)s[3].get<bool>();
+                    (void)s[4].get<bool>();
+                    (void)s[5].get<bool>();
+                    number(s[6], 0, 100);
+                    number(s[7], 1, 4);
+                    number(s[8], -1, 100);
+                    number(s[9], -1, 100);
+                    number(s[10], -12, 12);
+                    (void)s[11].get<bool>();
+                    if (longStep) {
+                        number(s[12], -1, 100);
+                        if (i < 2) {
+                            number(s[13], -1, 100);
+                            number(s[14], -1, 100);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (document.contains("mixer") && document["mixer"].is_object()) {
+        auto& mix = document["mixer"];
+        if (mix.contains("tracks") && mix["tracks"].is_array())
+            for (auto& track : mix["tracks"])
+                if (track.is_object()) track.erase("crunch");
+    }
+    document["schemaVersion"] = 9;
+    return document;
+}
 }
 
 Json migrateProject(Json document) {
     const auto& numberVersion = document.at("schemaVersion");
     const bool supported = numberVersion.is_number_unsigned()
-        ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 8
+        ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 9
         : numberVersion.is_number_integer() && numberVersion.get<int64_t>() >= 1
-            && numberVersion.get<int64_t>() <= 8;
+            && numberVersion.get<int64_t>() <= 9;
     check(supported, "Unsupported project version. Open this file with its original version of FreeBirth.");
     const int schema = numberVersion.get<int>();
     const auto& version = document.at("appVersion");
@@ -293,6 +467,9 @@ Json migrateProject(Json document) {
             document = migrateV7toV8(std::move(document));
             [[fallthrough]];
         case 8:
+            document = migrateV8toV9(std::move(document));
+            [[fallthrough]];
+        case 9:
             break;
     }
     return document;

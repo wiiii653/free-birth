@@ -30,7 +30,7 @@ int inputSchema(const std::uint8_t* data, size_t count) {
     unsigned value = 0;
     while (p < end && *p >= '0' && *p <= '9') {
         value = value * 10u + unsigned(*p - '0');
-        if (value > 8) return 0;
+        if (value > 9) return 0;
         ++p;
     }
     return int(value);
@@ -39,7 +39,7 @@ int inputSchema(const std::uint8_t* data, size_t count) {
 struct ProjectStats {
     bool enabled = std::getenv("FB_FUZZ_STATS") != nullptr;
     int origin = 0;
-    std::array<std::array<std::uint64_t, 2>, 9> counts{};
+    std::array<std::array<std::uint64_t, 2>, 10> counts{};
     std::uint64_t unknown = 0;
     ProjectStats() {
         // run.sh starts one project process per original schema and records
@@ -47,13 +47,13 @@ struct ProjectStats {
         // input document's schemaVersion field.
         if (const char* value = std::getenv("FB_FUZZ_SCHEMA")) {
             const int parsed = std::atoi(value);
-            if (parsed >= 1 && parsed <= 8) origin = parsed;
+            if (parsed >= 1 && parsed <= 9) origin = parsed;
         }
     }
     ~ProjectStats() {
         if (!enabled) return;
         std::fprintf(stderr, "FB_FUZZ_STATS schema accepted rejected\n");
-        for (int schema = 1; schema <= 8; ++schema)
+        for (int schema = 1; schema <= 9; ++schema)
             std::fprintf(stderr, "FB_FUZZ_STATS %d %llu %llu\n", schema,
                          static_cast<unsigned long long>(counts[size_t(schema)][0]),
                          static_cast<unsigned long long>(counts[size_t(schema)][1]));
@@ -63,7 +63,7 @@ struct ProjectStats {
     void record(int schema, bool accepted) {
         if (!enabled) return;
         if (origin) schema = origin;
-        if (schema < 1 || schema > 8) {
+        if (schema < 1 || schema > 9) {
             ++unknown;
             return;
         }

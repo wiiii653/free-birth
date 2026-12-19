@@ -31,6 +31,8 @@ inline constexpr LimitRange limitRanges[]{
     {0, 100},     // many percentage and level controls
     {-12, 12},    // tone steps, step shift, hi/mid/low tone
     {0, 85},      // delay feedback
+    {0, 5},       // Crunch rate (6 entries)
+    {0, 24},      // Crunch push (dB)
     {-99, -99},   // automation manual sentinel
     {0, 30},      // bus dirt gain
     {1, 50},      // bus chorus rate
@@ -78,7 +80,7 @@ inline constexpr LimitRange limitRanges[]{
 // Standard array sizes in project, kit and routing files. Mutations target one
 // below and one above these counts.
 inline constexpr int expectedArrayCounts[]{
-    0, 1, 2, 4, 5, 6, 8, 10, 11, 12, 13, 15, 16, 26, 32, 64,
+    0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 26, 32, 64,
 };
 
 inline int pickIndex(std::mt19937& rng, size_t count) {

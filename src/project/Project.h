@@ -16,6 +16,7 @@ struct Bank {
 struct Channel {
     int voicing = Poly::mono;
     int selected = 0, gain = 0, pan = 0, resolution = 0, delaySend = 0, reverbSend = 0;
+    fx::Crunch::Settings crunch;
     bool mute = false, solo = false;
     std::array<Bank, Pattern::slots> banks;
     bool operator==(const Channel&) const = default;

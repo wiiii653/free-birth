@@ -164,6 +164,7 @@ void Engine::resetTracks() noexcept {
     active = {};
     seq = {};
     edge = origin = 0;
+    for (auto& crunch : crunches) crunch.reset();
 }
 
 void Engine::updatePatch(size_t index, int row) noexcept {
@@ -548,6 +549,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     clock.setSwing(swing.load());
     const int held = offlineTail ? 0 : gestures.load();
     rack.block(effects, bpm, held & echo, held & space);
+    for (size_t i = 0; i < tracks.size(); ++i)
+        crunches[i].block(tracks[i].crunch.read());
     if (stem < 0) {
         std::array<int, fx::Sends::tracks> delayLevels{}, reverbLevels{};
         for (size_t i = 0; i < tracks.size(); ++i) {
@@ -630,7 +633,8 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
             Stereo mix{};
             std::array<fx::Stereo, fx::Sends::tracks> post{};
             for (size_t j = 0; j < gains.size(); ++j) {
-                const float source = j < 2 ? synthSample(j) : kits[j - 2].next() * 0.85f;
+                const float raw = j < 2 ? synthSample(j) : kits[j - 2].next() * 0.85f;
+                const float source = crunches[j].process(raw);
                 for (int side = 0; side < 2; ++side) {
                     auto& gain = gains[j][side];
                     gain += std::clamp(targets[j][side] - gain, -stepSize, stepSize);
