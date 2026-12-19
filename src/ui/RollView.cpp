@@ -33,6 +33,7 @@ void Panel::showRoll(bool visible) {
         roll->sync();
         roll->focusEditor();
     } else refreshEditor();
+    footerPanel().setHint(visible ? "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases." : String());
     repaint();
 }
 

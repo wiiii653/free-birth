@@ -35,6 +35,7 @@ void Panel::showSampler(bool visible) {
         sampler->sync(grid().selectedRow());
         sampler->grabKeyboardFocus();
     } else refreshEditor();
+    footerPanel().setHint(visible ? "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps." : String());
     repaint();
 }
 

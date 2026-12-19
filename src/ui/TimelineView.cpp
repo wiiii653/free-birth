@@ -372,7 +372,7 @@ void TimelineView::refresh() {
     const auto text = song.steps() % 16 ? String(song.steps()) + " steps"
         : String(song.bars()) + (song.bars() == 1 ? " bar" : " bars");
     panel.projectPanel().updateSongBars(song.enabled, text, patternBars);
-    panel.showSong.setToggleState(song.enabled, dontSendNotification);
+    panel.footerPanel().setSongEnabled(song.enabled);
     const int playingNow = engine.playing() ? engine.timeline.position.load() : -1;
     for (int slot = 0; slot < visibleColumns; ++slot) {
         const int sceneIndex = rangeStart + slot;

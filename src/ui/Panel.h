@@ -6,6 +6,7 @@
 #include "ProjectPanel.h"
 #include "PatternBankPanel.h"
 #include "MixerPanel.h"
+#include "FooterPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -35,6 +36,7 @@ public:
     ProjectPanel& projectPanel() { return *projectUi; }
     PatternBankPanel& patternBank() { return *patternBankUi; }
     MixerPanel& mixerPanel() { return *mixerUi; }
+    FooterPanel& footerPanel() { return *footerUi; }
     void syncControlsFromEngine();
 
 private:
@@ -76,8 +78,6 @@ private:
     std::optional<Project> previousCopy;
     void setupStepTools();
     void syncStepTools();
-    void showLockMenu(int);
-    void selectLock(int, int);
     void showEffects(bool);
     void setupWorkspace();
     void pollWorkspace();
@@ -103,6 +103,7 @@ private:
     std::unique_ptr<ProjectPanel> projectUi;
     std::unique_ptr<PatternBankPanel> patternBankUi;
     std::unique_ptr<MixerPanel> mixerUi;
+    std::unique_ptr<FooterPanel> footerUi;
     Bank clipboard;
     Project saved, blank;
     juce::File currentFile;
@@ -119,7 +120,6 @@ private:
     void paintOverChildren(juce::Graphics&) override;
     void jump(bool backwards);
     int group = -1;
-    juce::TextButton help{"Help  F1"};
     void togglePlayback();
     void selectStep(int);
     void editStep(Step);
@@ -145,20 +145,14 @@ private:
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     Engine::Bass& bass() { return device.engine.bass[track]; }
     juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
-    juce::TextButton license{"License"};
     juce::TextButton saw{"Saw"}, square{"Square"};
     juce::Slider note, velocity, gate;
     std::array<juce::Slider, acid::square> knobs;
     struct Column { juce::TextButton pitch, on, accent, slide; };
     std::array<Column, Clock::steps> columns;
     int selected = 0;
-    juce::TextButton showRack{"FX + Swing"}, showSong{"Song"};
     std::unique_ptr<TimelineView> timelineView;
-    std::array<juce::Slider, 4> tools;
-    std::array<juce::TextButton, 2> lockButtons;
-    std::array<int, 2> synthLockChoice{0, 1}, drumLockChoice{0, 1};
     std::unique_ptr<Performance> performance;
-    juce::TextButton soundButton{"Sound"};
     std::unique_ptr<SoundView> sound;
     std::unique_ptr<ChipView> chip;
     juce::TextButton chipButton{"Chip"};

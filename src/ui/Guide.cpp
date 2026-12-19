@@ -142,7 +142,7 @@ void Panel::jump(bool backwards) {
             else if (isKit()) grid().focusHit();
             else columns[selected % Clock::steps].pitch.grabKeyboardFocus();
             break;
-        case 2: showSong.grabKeyboardFocus(); break;
+        case 2: footerPanel().focusSong(); break;
         case 3: projectPanel().focusSave(); break;
         case 4: patternBank().focusSlot(device.engine.tracks[track].selected()); break;
         case 5: mixerPanel().focusGain(track); break;

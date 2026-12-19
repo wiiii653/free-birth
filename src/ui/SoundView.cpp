@@ -36,13 +36,13 @@ void Panel::showSound(bool visible) {
         if (isKit()) selectTrack(0, true);
     }
     coverEditor(visible);
-    soundButton.setButtonText(visible ? "Back" : "Sound");
-    soundButton.setToggleState(visible, dontSendNotification);
     sound->setVisible(visible);
     if (visible) {
         sound->toFront(false);
         sound->sync();
     } else refreshEditor();
+    footerPanel().setSoundActive(visible);
+    footerPanel().setHint(visible ? "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps." : String());
     repaint();
 }
 

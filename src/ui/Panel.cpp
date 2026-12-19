@@ -72,18 +72,23 @@ Panel::Panel(Device& d) : device(d),
         [this](int i, bool muted) { header->setMuted(i, muted); });
     addAndMakeVisible(*mixerUi);
     mixerUi->setBounds(950, 352, 292, 362);
-    addButton(help, {767, 685, 83, 27}, mint);
-    help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
-    help.onClick = [this] { showGuide(); };
-    addButton(license, {852, 685, 85, 27}, mint);
-    license.onClick = [] {
-        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "FreeBirth " FREEBIRTH_VERSION,
-            "Copyright (c) 2026 Ognjen. Original FreeBirth source is MIT licensed.\n\n"
-            "This application includes JUCE and is distributed under GNU AGPL version 3, "
-            "without warranty. You may redistribute and modify it under those terms. "
-            "See AGPL-3.0.txt, NOTICE.md and the source directory in the download.\n\n"
-            "https://github.com/wiiii653/free-birth");
+    FooterPanel::Actions footerActions;
+    footerActions.isKit = [this] { return isKit(); };
+    footerActions.getStep = [this] { return isKit() ? grid().selectedHit() : bass().pattern.get(selected); };
+    footerActions.editStep = [this](Step step) {
+        editor().edit(isKit() ? grid().selectedStep() : selected, step);
+        updateHistory();
+        repaint();
     };
+    footerActions.beginDrag = [this] { editor().beginDrag(); };
+    footerActions.endDrag = [this] { editor().endDrag(); };
+    footerActions.onSound = [this] { showSound(!sound->isVisible()); };
+    footerActions.onSong = [this] { showTimeline(!timelineView->isVisible()); };
+    footerActions.onEffects = [this] { showEffects(!performance->isVisible()); };
+    footerActions.onHelp = [this] { showGuide(); };
+    footerUi = std::make_unique<FooterPanel>(std::move(footerActions));
+    addAndMakeVisible(*footerUi);
+    footerUi->setBounds(0, 648, 952, 78);
     setupVoice();
     setupPattern();
     addButton(sampleButton, {163, 168, 139, 33}, mint);
@@ -561,7 +566,7 @@ void Panel::timerCallback() {
     transport->poll(ready);
     if (device.updateStatus(status)) {
         header->setStatus(status);
-        repaint(20, 681, 500, 35);
+        footerUi->setStatus(status, ready);
     }
     if (isKit()) {
         const auto& t = device.engine.tracks[track];

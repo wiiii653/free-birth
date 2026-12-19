@@ -19,6 +19,7 @@ void Panel::showLive(bool visible) {
     live->setVisible(visible);
     if (visible) live->toFront(false);
     else refreshEditor();
+    footerPanel().setHint(visible ? "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor" : String());
     repaint();
 }
 

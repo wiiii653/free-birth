@@ -310,6 +310,7 @@ void Panel::showChip(bool visible) {
         chip->sync();
         chip->focusEditor();
     } else refreshEditor();
+    footerPanel().setHint(visible ? "Crunch shapes each track before its fader. Stems include it. C or Esc returns to steps." : String());
     repaint();
 }
 }
