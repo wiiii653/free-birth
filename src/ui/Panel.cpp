@@ -29,7 +29,7 @@ Panel::Panel(Device& d) : device(d),
         [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); },
         [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); },
         [this] { showPlaying(!playingView->isVisible()); },
-        [this](bool) { repaint(); });
+        [this](bool on) { voiceUi->setMonitor(on); });
     addAndMakeVisible(*transport);
     transport->setBounds(18, 64, 924, 86);
     ProjectPanel::Actions projectActions;
@@ -89,19 +89,15 @@ Panel::Panel(Device& d) : device(d),
     footerUi = std::make_unique<FooterPanel>(std::move(footerActions));
     addAndMakeVisible(*footerUi);
     footerUi->setBounds(0, 648, 952, 78);
-    setupVoice();
+    voiceUi = std::make_unique<SynthVoicePanel>(device.engine,
+        [this] { showRoll(true); }, [this] { togglePoly(); });
+    addAndMakeVisible(*voiceUi);
+    voiceUi->setBounds(18, 158, 924, 186);
     setupPattern();
     addButton(sampleButton, {163, 168, 139, 33}, mint);
     sampleButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
     sampleButton.setTooltip("Browse, edit and save one-shot samples (B)");
     sampleButton.onClick = [this] { showSampler(true); };
-    addButton(rollButton, {332, 168, 139, 33}, mint);
-    rollButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    rollButton.setTooltip("Edit notes in the piano roll (P)");
-    rollButton.onClick = [this] { showRoll(true); };
-    addButton(polyButton,{478,168,127,33},lilac);
-    polyButton.setTooltip("Enable four independent voices. Mono keeps the other voices stored.");
-    polyButton.onClick = [this] { togglePoly(); };
     setupTracks();
     setupWorkspace();
     setupStepTools();
@@ -140,11 +136,7 @@ void Panel::togglePoly() {
 }
 
 void Panel::syncPoly() {
-    polyButton.setVisible(!isKit());
-    if (isKit()) return;
-    const bool expanded = bass().voices() > 1;
-    polyButton.setToggleState(expanded,dontSendNotification);
-    polyButton.setButtonText(expanded ? "Poly   /   4" : "Mono");
+    voiceUi->syncPoly();
 }
 
 void Panel::selectTrack(int i, bool stay) {
@@ -165,18 +157,14 @@ void Panel::selectTrack(int i, bool stay) {
     mixerUi->setTrack(track);
     for (int j = 0; j < 2; ++j)
         grids[j]->setVisible(track == j + 2);
-    for (auto& knob : knobs)
-        knob.setVisible(!isKit());
+    voiceUi->setTrack(track, isKit());
     for (auto& c : columns)
         for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
             b->setVisible(!isKit());
     for (auto* s : {&note, &gate, &velocity})
         s->setVisible(!isKit());
     syncPoly();
-    rollButton.setVisible(!isKit());
     sampleButton.setVisible(isKit());
-    saw.setVisible(!isKit());
-    square.setVisible(!isKit());
     if (isKit()) {
         undo.setBounds(314, 169, 68, 30);
         redo.setBounds(385, 169, 68, 30);
@@ -215,54 +203,7 @@ void Panel::refreshEditor() {
 
 void Panel::syncVoice() {
     if (isKit()) return;
-    const auto patch = bass().synth.read();
-    const auto chips = bass().chip.read().values;
-    const bool chipIgnored = chips[chip::on] != 0 && chips[chip::filter] == 0;
-    for (int j = 0; j < acid::square; ++j) {
-        const auto& spec = acid::ranges[j];
-        const bool matters = j == acid::cutoff || j == acid::resonance || j == acid::depth
-                             || j == acid::drive;
-        knobs[j].setTooltip(matters && chipIgnored
-            ? String(spec.name) + " has no effect while the chip source is on with Filter off. "
-              + String(spec.low) + " to " + String(spec.high) + spec.unit
-              + ". Type a value or double-click to reset."
-            : String(spec.name) + "   " + String(spec.low) + " to " + String(spec.high) + spec.unit
-              + ". Type a value or double-click the control to reset.");
-    }
-    repaint(20, 320, 900, 20);
-    for (int j = 0; j < acid::square; ++j)
-        knobs[j].setValue(patch[j], dontSendNotification);
-    saw.setToggleState(!patch[acid::square], dontSendNotification);
-    square.setToggleState(patch[acid::square] != 0, dontSendNotification);
-    square.setButtonText(patch[acid::width] == 50 ? "Square" : "Pulse");
-}
-
-void Panel::setupVoice() {
-    addButton(saw, {156, 169, 74, 32}, mint);
-    addButton(square, {233, 169, 84, 32}, mint);
-    saw.setToggleState(true, dontSendNotification);
-    for (auto* b : {&saw, &square}) {
-        b->setTooltip("Select the oscillator waveform.");
-        b->onClick = [this, b] {
-            if (isKit()) return;
-            const bool pulse = b == &square;
-            saw.setToggleState(!pulse, dontSendNotification);
-            square.setToggleState(pulse, dontSendNotification);
-            bass().synth.set(acid::square, pulse);
-        };
-    }
-    for (int i = 0; i < acid::square; ++i) {
-        const auto& spec = acid::ranges[i];
-        auto& knob = knobs[i];
-        addSlider(knob, {34 + i * 100, 228, 92, 102}, spec.name,
-                  spec.low, spec.high, spec.initial, spec.unit, true);
-        if (i == acid::cutoff || i == acid::decay || i == acid::slideTime)
-            knob.setSkewFactorFromMidPoint(spec.initial * 2);
-        knob.onValueChange = [this, i] {
-            if (isKit()) return;
-            bass().synth.set(acid::Param(i), roundToInt(knobs[i].getValue()));
-        };
-    }
+    voiceUi->sync();
 }
 
 void Panel::updateHistory() {
@@ -581,47 +522,11 @@ void Panel::paint(Graphics& g) {
     const auto& current = device.engine.tracks[track];
     const int step = !running ? 0 : current.sounding.load() == current.selected() ? current.position.load() : -1;
     g.fillAll(base);
-    label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
-    label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
-    label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
-    if (roll->isVisible()) {
-        label(g, "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases.", 24, 653, 676, 32, 15, dim);
-    } else if (sampler->isVisible()) {
-        label(g, "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (playingView->isVisible()) {
-        label(g, "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (sound->isVisible()) {
-        label(g, "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (chip->isVisible()) {
-        label(g, "Crunch shapes each track before its fader. Stems include it. C or Esc returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (live->isVisible()) {
-        label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 676, 32, 15, dim);
-    } else if (timelineView->isVisible()) {
-        label(g, "Drag scenes to reorder. MIDI channels swap when occupied. Negative offsets send earlier.", 24, 653, 676, 32, 15, dim);
-    } else if (performance->isVisible()) {
-        label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 676, 32, 15, dim);
-    } else {
-        const char* names[]{"Chance", "Ratchet"};
-        for (int i = 0; i < 2; ++i)
-            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, dim);
-    }
-    box(g, {20, 160, 920, isKit() ? 488.f : 182.f}, surface, rim);
-    label(g, "Length", 683, 169, 70, 32, 15, dim);
     if (isKit()) {
+        box(g, {20, 160, 920, 488.f}, surface, rim);
+        label(g, "Length", 683, 169, 70, 32, 15, dim);
         label(g, track == 2 ? "DRUM / 08" : "DRUM / 09", 40, 169, 120, 32, 18, mint);
         return;
-    }
-    label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);
-    if (transport->monitorOn())
-        label(g, "440 Hz", 610, 170, 64, 30, 15, amber, Justification::centred);
-    for (int i = 0; i < acid::square; ++i)
-        label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);
-    const auto chipVoice = bass().chip.read().values;
-    if (chipVoice[chip::on] != 0 && chipVoice[chip::filter] == 0) {
-        g.setColour(amber);
-        g.setFont(FontOptions(12.f, Font::bold));
-        g.drawText("Chip on, Filter off: Cutoff, Resonance, Env mod and Drive have no effect.",
-                   34, 322, 880, 16, Justification::centredLeft);
     }
 
     box(g, {20, 354, 920, 294}, surface, rim);

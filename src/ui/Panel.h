@@ -7,6 +7,7 @@
 #include "PatternBankPanel.h"
 #include "MixerPanel.h"
 #include "FooterPanel.h"
+#include "SynthVoicePanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -37,6 +38,7 @@ public:
     PatternBankPanel& patternBank() { return *patternBankUi; }
     MixerPanel& mixerPanel() { return *mixerUi; }
     FooterPanel& footerPanel() { return *footerUi; }
+    SynthVoicePanel& synthVoice() { return *voiceUi; }
     void syncControlsFromEngine();
 
 private:
@@ -51,8 +53,6 @@ private:
     void showRoll(bool);
     void togglePoly();
     void syncPoly();
-    juce::TextButton polyButton{"Mono"};
-    juce::TextButton rollButton{"Piano roll   P"};
     std::unique_ptr<RollView> roll;
     friend class Sampler;
     void showSampler(bool);
@@ -104,6 +104,7 @@ private:
     std::unique_ptr<PatternBankPanel> patternBankUi;
     std::unique_ptr<MixerPanel> mixerUi;
     std::unique_ptr<FooterPanel> footerUi;
+    std::unique_ptr<SynthVoicePanel> voiceUi;
     Bank clipboard;
     Project saved, blank;
     juce::File currentFile;
@@ -125,7 +126,6 @@ private:
     void editStep(Step);
     void setupPattern();
     void updateHistory();
-    void setupVoice();
     void addButton(juce::TextButton&, juce::Rectangle<int>, juce::Colour on);
     void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
                    int low, int high, int initial, const juce::String& unit, bool rotary = false,
@@ -145,9 +145,7 @@ private:
     PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
     Engine::Bass& bass() { return device.engine.bass[track]; }
     juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
-    juce::TextButton saw{"Saw"}, square{"Square"};
     juce::Slider note, velocity, gate;
-    std::array<juce::Slider, acid::square> knobs;
     struct Column { juce::TextButton pitch, on, accent, slide; };
     std::array<Column, Clock::steps> columns;
     int selected = 0;

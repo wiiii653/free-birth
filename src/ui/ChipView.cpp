@@ -106,7 +106,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         chipOn[synth].setClickingTogglesState(true);
         chipOn[synth].onClick = [this, synth] {
             engine.bass[synth].chip.set(chip::on, chipOn[synth].getToggleState() ? 1 : 0);
-            panel.repaint();
+            panel.synthVoice().refreshChipNotice();
         };
         combo(chipWave[synth], {chipWaveX, y, chipWaveW, 30}, prefix + "wave",
               prefix + "wave: square, 25% or 12.5% pulse, 15- or 31-step grit, 17-bit noise, buzz saw or buzz triangle.",
@@ -155,7 +155,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
         chipFilter[synth].setClickingTogglesState(true);
         chipFilter[synth].onClick = [this, synth] {
             engine.bass[synth].chip.set(chip::filter, chipFilter[synth].getToggleState() ? 1 : 0);
-            panel.repaint();
+            panel.synthVoice().refreshChipNotice();
         };
     }
     button(back, {836, 8, 68, 28}, amber, "Back", "Chip Back",
@@ -234,6 +234,7 @@ void ChipView::sync() {
     for (int t = 0; t < 4; ++t) readTrack(t, true);
     for (int s = 0; s < 2; ++s) readChip(s, true);
     panel.repaint();
+    if (isVisible()) panel.synthVoice().refreshChipNotice();
     repaint();
 }
 
