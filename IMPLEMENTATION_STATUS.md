@@ -161,4 +161,4 @@ No new C1 or C2 blocker. Schema 8 is intentionally unsupported by versions befor
 
 ## Not started
 
-Phase B slices B1–B4 make up 1.1.0-beta.1. Phase C slices C1–C4 are merged into `develop/1.2` and `main`; Phase E1 is implemented on `improve/e1-crunch` and E2/E3 (chip voice, chip drums, presets, guide and screenshots) remain. No 1.2 release has been made; schema 9 stays open until a 1.2 build is published. Next validation work includes physical loopback comparison across offsets and buffer sizes with the two cable paths swapped. Streaming long samples remains future work.
+Phase B slices B1–B4 make up 1.1.0-beta.1. Phase C slices C1–C4 are merged into `develop/1.2` and `main`; Phase E1 is merged into `develop/1.2` and E2/E3 (chip voice, chip drums, presets, guide and screenshots) remain. No 1.2 release has been made; schema 9 stays open until a 1.2 build is published. Next validation work includes physical loopback comparison across offsets and buffer sizes with the two cable paths swapped. Streaming long samples remains future work.
