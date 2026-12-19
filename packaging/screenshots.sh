@@ -4,7 +4,7 @@
 # The project must be the converted Glass Harbor demo with FreeBirth Samples beside it.
 # Runs under a private Xvfb display, a private HOME and XDG directories, and a
 # temporary PulseAudio-compatible null sink. Never touches the real audio device.
-# Exit status: 0 when all 17 images were captured; 3 when the 12 non-MIDI images
+# Exit status: 0 when all 19 images were captured; 3 when the 14 non-MIDI images
 # were captured and the five MIDI images were skipped because ALSA sequencer
 # virtual receivers are unavailable; 1 on error.
 set -euo pipefail
@@ -268,6 +268,24 @@ import -window "$win" "$work/shots/live.png"
 xdotool mouseup 1
 stop_app
 
+# Compact layouts at the minimum window: side panel closed and open.
+start_app compact
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$project"
+sleep .8
+xdotool windowsize "$win" 880 600
+sleep .5
+xdotool windowfocus "$win" key 1
+sleep .3
+defocus
+capture_win compact
+xdotool windowfocus "$win" key i
+sleep .5
+xdotool mousemove 1279 1023
+sleep .4
+capture_win compact-side
+stop_app
+
 # Mixer sends with a delay on Acid A and reverb on Drum 09, while playing.
 start_app sends
 xdotool windowfocus "$win" key ctrl+o
@@ -479,7 +497,7 @@ fi
 expected=(
     freebirth:1260x726 kit:1260x726 keys:1260x726 pads:1260x726 sampler:1260x726
     sound:1260x726 live:1260x726 roll:1260x726 effects:1260x726 sends:1260x726 chip:1260x726
-    help:672x544
+    compact:880x600 compact-side:880x600 help:672x544
 )
 if [[ $midi_available == 1 ]]; then
     expected+=(song:1260x726 split:602x528 timing:602x502 routing:682x442 import:682x442)
@@ -500,10 +518,10 @@ for item in "${expected[@]}"; do
     install -m 0644 "$file" "$out/$name.png"
 done
 if [[ $midi_available == 1 ]]; then
-    echo "Captured all 17 screenshots in $out"
+    echo "Captured all 19 screenshots in $out"
 else
     echo "Waiting on ALSA sequencer virtual MIDI receivers: skipped song.png, split.png, timing.png, routing.png and import.png." >&2
     echo "The MIDI screenshots need aconnect, a C compiler, ALSA headers and only the default Midi Through output at startup." >&2
-    echo "Captured the 12 other screenshots in $out." >&2
+    echo "Captured the 14 other screenshots in $out." >&2
     exit 3
 fi
