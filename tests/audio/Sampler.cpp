@@ -312,7 +312,7 @@ TEST_CASE("Pixel factory kit is deterministic, distinct and balanced like Ember 
         0xe6375b1bd98cb21dull
     };
     [[maybe_unused]] constexpr std::uint64_t pixelHash[]{
-        0xcabe225c928cd008ull, 0x7ec60e5801f15f31ull, 0xb44fc8a436bb2deeull,
+        0xcabe225c928cd008ull, 0x935f1c7ed32a57bdull, 0x6485efaf4a9585e9ull,
         0xa7a887f6f912ed98ull, 0xe3e3a7693d700dc3ull, 0xa0233b2e0143f44aull,
         0x0400514152871a09ull, 0xab78f18bc39007cfull, 0x513cc871c96bd243ull,
         0x701fa0b861db7b94ull, 0xeb86edf2b0c90f2eull, 0x4cc030d046b22568ull,
@@ -369,7 +369,7 @@ TEST_CASE("Pixel factory kit is deterministic, distinct and balanced like Ember 
         CHECK(std::abs(rms - emberRms[r]) < 0.08);
         CHECK(std::abs(rms - prismRms[r]) < 0.08);
         CHECK(std::abs(rms - 0.5 * (emberRms[r] + prismRms[r])) < 0.045);
-        CHECK(std::abs(sampleMean(pixel[r])) <= 0.02);
+        CHECK(std::abs(sampleMean(pixel[r])) <= 0.006);
         CHECK(std::abs(pcm.front()) > 0.2f);
         double firstFramePeak = 0;
         for (int i = 0; i < 96; ++i) firstFramePeak = std::max(firstFramePeak, double(std::abs(pcm[size_t(i)])));
@@ -409,6 +409,34 @@ TEST_CASE("Pixel factory kit is deterministic, distinct and balanced like Ember 
     CHECK(midTomEdges < highTomEdges);
     CHECK(pixel[drums::closed].audio->pcm.size() < pixel[drums::open].audio->pcm.size());
     CHECK(pixel[drums::open].audio->pcm.size() < pixel[drums::cymbal].audio->pcm.size());
+}
+
+TEST_CASE("Pixel noise rows are noise, not a short repeating loop") {
+    // A short register loop repeats exactly, so it whistles at its loop rate.
+    // Compare each row with itself over every lag from 8 kHz down to 60 Hz.
+    const auto pixel = drums::factory(2);
+    auto repetition = [&](int row) {
+        const auto& pcm = pixel[row].audio->pcm;
+        const int window = 1440;
+        double strongest = 0;
+        for (int lag = 4; lag <= 800; ++lag) {
+            double cross = 0, first = 0, second = 0;
+            for (int i = 0; i < window; ++i) {
+                const double a = pcm[size_t(i)], b = pcm[size_t(i + lag)];
+                cross += a * b;
+                first += a * a;
+                second += b * b;
+            }
+            strongest = std::max(strongest, cross / std::sqrt(first * second + 1e-30));
+        }
+        return strongest;
+    };
+    for (int row : {drums::clap, drums::closed, drums::open, drums::cymbal, drums::maracas}) {
+        CAPTURE(row);
+        CHECK(repetition(row) < 0.4);
+    }
+    CHECK(repetition(drums::snare) < 0.6); // a short tone under the noise
+    CHECK(repetition(drums::metal) > 0.8); // two steady squares, for contrast
 }
 
 TEST_CASE("Pixel volume moves in 3 dB steps on short frames") {

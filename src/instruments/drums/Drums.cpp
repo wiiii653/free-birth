@@ -275,7 +275,7 @@ std::vector<float> makePixel(int row) {
         const double seconds = 0.34;
         const int count = framesFor(seconds);
         std::vector<float> pcm(std::size_t(count), 0.f);
-        chip::Oscillator tone, grit;
+        chip::Oscillator tone, grit, noise;
         float toneGain = 0, noiseGain = 0;
         for (int i = 0; i < count; ++i) {
             const int f = i / frame;
@@ -287,8 +287,10 @@ std::vector<float> makePixel(int row) {
             }
             const double hz = steppedPitch(t, 200.0, 160.0, 0.08);
             const double tp = squareAt(tone, hz);
-            const double nz = grit.next(4, 32000.0 / pcmRate);
-            pcm[size_t(i)] = float((0.45 * tp * toneGain + 0.55 * nz * noiseGain) * 0.90);
+            // Mostly 17-bit noise. The 31-step loop alone is a 1 kHz buzz.
+            const double nz = 0.45 * noise.next(5, 40000.0 / pcmRate)
+                            + 0.15 * grit.next(4, 32000.0 / pcmRate);
+            pcm[size_t(i)] = float((0.40 * tp * toneGain + nz * noiseGain) * 0.90);
         }
         return pcm;
     }
@@ -304,13 +306,13 @@ std::vector<float> makePixel(int row) {
                 const double ft = double(f) * frame / pcmRate;
                 double target = 0;
                 if (ft < 0.030)
-                    target = std::fmod(ft, 0.010) < 0.004 ? 1.0 : 0.25;
+                    target = std::fmod(ft, 0.010) < 0.004 ? 1.0 : 0.125;
                 else
-                    target = decay(ft - 0.030, seconds - 0.030);
+                    target = decay(ft - 0.030, 0.10);
                 gain = f == count / frame - 1 ? 0.f : snap(target);
             }
-            const double nz = grit.next(3, 130000.0 / pcmRate);
-            pcm[size_t(i)] = float(0.90 * nz * gain);
+            const double nz = grit.next(5, 72000.0 / pcmRate);
+            pcm[size_t(i)] = float(0.86 * nz * gain);
         }
         return pcm;
     }

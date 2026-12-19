@@ -196,7 +196,7 @@ double energyRms(const std::vector<float>& samples, int begin, int count) {
         sum += double(samples[size_t(i)]) * double(samples[size_t(i)]);
     return std::sqrt(sum / count);
 }
-struct PresetLevel { double rms; double peak; };
+struct PresetLevel { double rms; double peak; double mean; };
 PresetLevel measurePresetLevel(int index) {
     auto storage = std::make_unique<Engine>();
     Engine& engine = *storage;
@@ -217,13 +217,15 @@ PresetLevel measurePresetLevel(int index) {
         engine.render(planes, 2, count);
         done += count;
     }
-    double sum = 0;
+    // Loudness without any constant offset, which nobody hears.
+    double sum = 0, mean = 0;
     double peak = 0;
+    for (float x : left) mean += double(x) / frames;
     for (float x : left) {
-        sum += double(x) * double(x);
+        sum += (double(x) - mean) * (double(x) - mean);
         peak = std::max(peak, double(std::abs(x)));
     }
-    return {std::sqrt(sum / frames), peak};
+    return {std::sqrt(sum / frames), peak, mean};
 }
 }
 
@@ -329,6 +331,7 @@ TEST_CASE("chip presets are close in loudness to the old eight") {
         CHECK(level.rms > 0.02);
         CHECK(level.peak > 0.04);
         CHECK(level.peak < 0.2);
+        CHECK(std::abs(level.mean) / level.rms < 0.65);
     }
     double oldMin = rms[0], oldMax = rms[0];
     for (int index = 1; index < 8; ++index) {
