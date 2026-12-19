@@ -14,6 +14,10 @@ The round kit has 13 parts, the punch kit 11. Both trigger a single finite voice
 
 Sine sweeps generate kick and tom bodies. Snare combines a tuned body and first-differenced noise. A short cluster of noise bursts makes the clap. Rim, bell, cymbal and hats use inharmonic partials. The punch kit adds a saturated kick with a faster sweep. Its hats, ride and crash use two-second mono 48 kHz buffers synthesized on construction from noise and detuned, modulated partials. Trim skips 0–90% from the chosen playback direction. Linear interpolation and a final 1 ms fade prevent abrupt truncation. No third-party recordings or external samples are used.
 
+### Pixel factory kit
+
+Pixel is the third factory kit: 13 mono 48 kHz one-shots baked by `drums::factory(2)` on the constructing thread; Drum 08 uses all 13 and Drum 09 uses the first 11. It uses only the chip source's band-limited `chip::Oscillator`: polyBLEP squares with pitch updated in 10 ms steps (kick, snare tone, toms, rim blip and two-square cowbell) and the 4-, 5- and 17-bit shift registers (snare, clap bursts, hats, cymbal and the short maracas tick). Volume is snapped with `chip::snapVolume` to zero or the 15 magnitudes 3 dB apart (`10^(−3k/20)`, `k = 0…14`) on 2 ms frames, keeping every change within the 20 ms frame limit. Every row starts on its first sample and ends with a silent frame; peaks are 0.82–0.90, RMS 0.126–0.248 and absolute mean at most 0.0112. Ember and Prism are unchanged. See [ADR 035](ADR/035-chip-drums.md).
+
 
 ## Chip voice
 

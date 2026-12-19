@@ -163,8 +163,10 @@ previous schema and exact bytes. Wrong sizes, types and ranges are rejected
 in schema 9; schemas 1–8 ignore a stray `instruments.chip` and
 `migrateV8toV9` removes it while still only removing later keys and setting the
 version. Session undo/redo, dirty state, New, recovery, validation and
-equality include the settings. Loading a factory voice preset resets that
-synth's chip settings to defaults.
+equality include the settings. Loading one of the original eight factory voice
+presets resets that synth's chip settings to defaults; the six chip presets
+added in 1.2 set the acid values and chip settings together, see
+[ADR 035](035-chip-drums.md).
 
 The Chip view's lower half has one row each for Acid A and Acid B with On,
 Wave, Clock, Volume, Fade, Arp, Speed and Filter controls. Accessible names

@@ -1,6 +1,6 @@
 # Hands-on test checklist
 
-Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Test the published 1.1.0-beta.1; builds from `main` carry the same version number but contain later changes. Both include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1. The parts are independent, so do them in any order.
+Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Test the published 1.1.0-beta.1 for parts 1–5; builds from `main` also carry the later 1.2 chip work, including part 6. Both include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1 and part 6 covers the 1.2 chip sound. The parts are independent, so do them in any order.
 
 Mark each line **pass**, **fail** or **skipped**. For a failure, note what you did, what you saw and the exact message. A screenshot helps.
 
@@ -85,6 +85,16 @@ Work on a copy of a project. 1.0 cannot open a project saved with these features
 - [ ] Export a WAV with **Tail** on and export stems. The WAV has the echoes; the stems do not.
 - [ ] **Save as**, close and reopen the project. Patterns, scenes, locks and sends are all there.
 
+## 6. New chip sounds (1.2)
+
+Use speakers or headphones at low volume. Work on a copy of a project; 1.1.0-beta.1 cannot open a project that uses Crunch or the chip voice.
+
+- [ ] Press **B** for Sampler, choose **Factory kits** and load **Pixel** on Drum 08 and then Drum 09. Listen to each row on its own and preview the factory sounds. The kick falls in steps, snare has a tone plus grit, clap has repeated bursts, hats are short and long bright noise, the three toms fall at different pitches, rim and claves are short high blips, cowbell is two squares, cymbal is long noise and maracas is a short tick. Nothing clips or thumps at the start or end.
+- [ ] Press **C** for the Chip view. Set **Crunch** Mix on Acid A and Drum 08, play, and change **Level steps**, **Rate**, **Push**, **Low**, **High** and **Filter**. The track sounds stepped and filtered. Check **Export stems**: both stems include their Crunch sound, while changing a send does not change the stems. **Bypass FX** in FX + Swing leaves Crunch audible.
+- [ ] In Chip view switch **Chip voice** On for Acid A and try each **Wave**, **Clock**, **Volume**, **Fade**, **Arp**, **Speed** and **Filter**. A new note picks up On/Off, a held note keeps its source, stepped volume is audible from the first frame, and **Filter Off** skips Drive, the low-pass, Sub, Saw II and the filter LFO.
+- [ ] In the **Sound** view and the sidebar preset list try the six new presets: **Square lead**, **Thin pulse**, **Chord ladder** (switch to **Poly** for the chord arpeggio), **Grit bass**, **Buzz bass** and **Noise sweep**. Their loudness is close to the old eight presets. Loading an old preset resets the chip controls, a preset leaves Mono/Poly and Crunch alone, and **Undo** restores the synth and chip together in one step.
+- [ ] Save a project with Pixel on a drum track, a chip preset and Crunch, close and reopen it, and export WAV, stems and MIDI. The sounds and settings return. Move or save the kit as `.fbkit`, load it on the matching drum track, and confirm it still plays.
+
 ## Results
 
 Copy this for each computer and send it back, or add it to the Tested section of [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). Remove device names you prefer to keep private.
@@ -101,6 +111,7 @@ MIDI interface:
   Both systems:    pass / fail / skipped
 4 MIDI timing:     pass / fail / skipped
 5 New in 1.1:      pass / fail / skipped
+6 New chip sounds: pass / fail / skipped
 Security message at first launch:
 CPU load and xruns after 30 minutes:
 Timing reports:

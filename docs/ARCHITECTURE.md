@@ -52,7 +52,7 @@ Project replacement removes the application callback under JUCE's audio callback
 
 ## Drum samples
 
-[ADR 012](ADR/012-sampler.md) covers the WAV decoder, sample readers, three-slot handoff, preview bus and collected files. Browser operations decode off the audio and message threads. Each drum hit uses the same sequencer and voice slot as the built-in source. A project snapshot keeps its immutable samples alive for offline renders, including when a new kit is loaded during export.
+[ADR 012](ADR/012-sampler.md) covers the WAV decoder, sample readers, three-slot handoff, preview bus and collected files. Browser operations decode off the audio and message threads. Each drum hit uses the same sequencer and voice slot as the built-in source. A project snapshot keeps its immutable samples alive for offline renders, including when a new kit is loaded during export. Three factory kits (Ember, Prism and Pixel) are baked once on the message thread at startup; Pixel uses the chip source's band-limited squares, shift registers and 3 dB stepped volume, and all three travel as ordinary collected samples. See [ADR 035](ADR/035-chip-drums.md).
 
 ## Piano roll and arrangement
 
