@@ -95,6 +95,18 @@ Use speakers or headphones at low volume. Work on a copy of a project; 1.1.0-bet
 - [ ] In the **Sound** view and the sidebar preset list try the six new presets: **Square lead**, **Thin pulse**, **Chord ladder** (switch to **Poly** for the chord arpeggio), **Grit bass**, **Buzz bass** and **Noise sweep**. Their loudness is close to the old eight presets. Loading an old preset resets the chip controls, a preset leaves Mono/Poly and Crunch alone, and **Undo** restores the synth and chip together in one step.
 - [ ] Save a project with Pixel on a drum track, a chip preset and Crunch, close and reopen it, and export WAV, stems and MIDI. The sounds and settings return. Move or save the kit as `.fbkit`, load it on the matching drum track, and confirm it still plays.
 
+## 7. New responsive layout and display scaling (1.2)
+
+Work on a copy of a project. Keep playback stopped until you have checked the output device.
+
+- [ ] Resize the window freely in width and height. At 1260 × 726 and larger the whole design scales uniformly and stays centred; leftover space is a dark margin.
+- [ ] Shrink the width below about 1155 pixels. The right column folds away and the header shows **Panels**. Click **Panels** and press **I** to open and close the side panel. With it open, change a mixer value, switch tracks and views, and confirm the controls left of the panel still work. Press **Esc** with a view open and the panel open: the panel closes first, the view stays, and a second Esc closes the view. Press **F6** until it reaches Save, the pattern bank and the mixer: the panel opens, stays open between those parts, and closes when F6 moves back out.
+- [ ] Make the window short (below about 666 pixels high). The transport is one slimmer row, Help and License are in the header, and the footer shows one line. Hover **Audio** to read the device status. If audio is not available, confirm the Audio button and header show the error.
+- [ ] Try the minimum window size, **880 × 600**. All text stays readable, nothing overlaps or is clipped, and the side panel, footer and views still work. Press **Ctrl/Cmd + 0** to return to 1260 × 726, then **Ctrl/Cmd + −** and **+** to step through the compact sizes.
+- [ ] On a display smaller than 1260 × 726, start the app: it opens at the largest size that fits and picks standard, narrow, short or narrow+short by itself. Test a 1024 × 600 work area if available and note any missing pixels.
+- [ ] On a HiDPI display at 150% or 200% scaling, inspect the window icon, transport and mixer meters, one-pixel separators, focus outline and Sampler waveform. They should stay sharp and visible. On Linux, test a private display with Xft.dpi 192 (desktop scale 2).
+- [ ] Open **Help** (F1) and confirm the new **I** row is readable and the dialog fits the smallest window. Open **License**, **Audio** setup, MIDI routing, Split MIDI and Timing check at the minimum window size and check their text and controls fit.
+
 ## Results
 
 Copy this for each computer and send it back, or add it to the Tested section of [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). Remove device names you prefer to keep private.

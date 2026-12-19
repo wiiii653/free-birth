@@ -63,7 +63,7 @@ void SynthVoicePanel::paint(Graphics& g) {
     if (chipVoice[chip::on] != 0 && chipVoice[chip::filter] == 0) {
         g.setColour(ui::amber);
         g.setFont(FontOptions(12.f, Font::bold));
-        g.drawText("Chip on, Filter off: Cutoff, Resonance, Env mod and Drive have no effect.",
+        ui::drawText(g, "Chip on, Filter off: Cutoff, Resonance, Env mod and Drive have no effect.",
                    16, 164, 880, 16, Justification::centredLeft);
     }
 }

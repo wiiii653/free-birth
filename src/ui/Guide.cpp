@@ -15,22 +15,23 @@ public:
         label(version, "FreeBirth " FREEBIRTH_VERSION, 420, 18, 225, 30, 16, mint);
         const char* keys[]{"F6 / Shift + F6", "Tab / Shift + Tab", "Enter", "Arrows / Backspace",
                            "1 through 4", "[  ]    /    G", "A / S       Z / X", "L/T/F/V/R/B/P/C", "Space / M",
-                           "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E", "Ctrl + plus / minus / 0",
-                           "C  (Chip view)"};
+                           "I  (narrow window)", "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E",
+                           "Ctrl + plus / minus / 0", "C  (Chip view)"};
         const char* actions[]{"Jump between sections, forward or back", "Move through individual controls",
                               "Press a button or type a slider value", "Adjust a slider or reset it to default",
                               "Select a track. Up and Down change drum rows", "Select a step or toggle its note or hit",
                               "Accent / synth slide, lower or raise synth note", "Live, Song, FX, Sound, Keys, Sampler, Piano roll, Chip",
-                              "Play or stop  /  mute or unmute", "Undo in this view. Add Shift to redo",
+                              "Play or stop  /  mute or unmute", "Open or close the project, pattern and mixer side panel",
+                              "Undo in this view. Add Shift to redo",
                               "Undo song, sound and mix edits from any view", "New, open, save or export a WAV",
-                              "Enlarge, shrink or restore the window",
+                              "Enlarge, shrink or restore the window. Compact sizes reflow the panels.",
                               "Crunch each track plus Acid A/B chip voice. Esc or C returns"};
-        for (int i = 0; i < 14; ++i) {
+        for (int i = 0; i < 15; ++i) {
             String key = keys[i];
 #if JUCE_MAC
             key = key.replace("Ctrl", "Cmd").replace("Alt", "Option");
 #endif
-            const int y = 60 + i * 22;
+            const int y = 60 + i * 21;
             label(shortcuts[i], key, 25, y, 195, 22, 15, mint);
             label(details[i], actions[i], 220, y, 427, 22, 15, bright);
         }
@@ -86,7 +87,7 @@ private:
     }
     Device& device;
     Label title, version, audio, route, load;
-    std::array<Label, 14> shortcuts, details;
+    std::array<Label, 15> shortcuts, details;
     TextButton copy{"Copy diagnostics"};
     int copied = 0;
 };
@@ -126,6 +127,18 @@ void Panel::jump(bool backwards) {
     const int count = 6;
     if (group < 0 && backwards) group = 0;
     group = (group + count + (backwards ? -1 : 1)) % count;
+    const bool inPanel = layout.narrow && (group == 3 || group == 4 || group == 5);
+    if (inPanel && !sidePanelOpen) {
+        sidePanelOpen = true;
+        f6OpenedPanel = true;
+        applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, true));
+    } else if (!inPanel && sidePanelOpen && f6OpenedPanel) {
+        sidePanelOpen = false;
+        f6OpenedPanel = false;
+        applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, false));
+    } else if (!inPanel) {
+        f6OpenedPanel = false;
+    }
     switch (group) {
         case 0:
             transportPanel().focusFirst();

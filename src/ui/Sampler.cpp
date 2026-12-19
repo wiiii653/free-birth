@@ -32,6 +32,7 @@ void Panel::showSampler(bool visible) {
     sampler->setVisible(visible);
     if (visible) {
         sampler->toFront(false);
+        raiseSidePanel();
         sampler->sync(grid().selectedRow());
         ui::focus(*sampler);
     } else refreshEditor();
@@ -98,6 +99,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     addAndMakeVisible(status);
     status.setTitle("Sampler status");
     status.setBounds(10, 419, 240, 60);
+    status.setMinimumHorizontalScale(0.8f);
     status.setColour(Label::textColourId, dim);
     status.setFont(FontOptions(14.f));
     addAndMakeVisible(packs);
@@ -321,10 +323,10 @@ void Sampler::paintListBoxItem(int i, Graphics& g, int w, int h, bool selected) 
     const auto& item = items[i];
     g.setColour(stars.contains(item.key) ? amber : selected ? mint : dim);
     g.setFont(FontOptions(14.f, Font::bold));
-    if (stars.contains(item.key)) g.drawText("*", 4, 0, 18, h, Justification::centred);
+    if (stars.contains(item.key)) ui::drawText(g, "*", 4, 0, 18, h, Justification::centred);
     else g.fillEllipse(10, float(h / 2 - 2), 4, 4);
     g.setColour(selected ? mint : bright);
-    g.drawText(item.name, 24, 0, w - 29, h, Justification::centredLeft);
+    ui::drawText(g, item.name, 24, 0, w - 29, h, Justification::centredLeft);
 }
 void Sampler::filter() {
     items.clear();
@@ -529,23 +531,23 @@ void Sampler::paint(Graphics& g) {
     g.drawVerticalLine(256, 12, 476);
     g.setFont(FontOptions(20.f, Font::bold));
     g.setColour(mint);
-    g.drawText("SAMPLER", 16, 13, 135, 32, Justification::centredLeft);
+    ui::drawText(g, "SAMPLER", 16, 13, 135, 32, Justification::centredLeft);
     g.setFont(FontOptions(15.f, Font::bold));
     g.setColour(dim);
-    g.drawText(kit ? "DRUM 09" : "DRUM 08", 141, 13, 103, 32, Justification::centredRight);
+    ui::drawText(g, kit ? "DRUM 09" : "DRUM 08", 141, 13, 103, 32, Justification::centredRight);
     const auto& s = current();
     g.setColour(s.missing() ? red : bright);
-    g.drawText(s.missing() ? "Missing  /  " + title(s) : s.assigned() ? title(s) :
+    ui::drawText(g, s.missing() ? "Missing  /  " + title(s) : s.assigned() ? title(s) :
                String(machine().sound(row).name) + "  /  Built-in", origin, 139, 310, 32, Justification::centredLeft);
     if (s.audio) {
         g.setColour(dim);
         const auto& a = *s.audio;
-        g.drawText(String(1000. * a.pcm.size() / a.rate, 1) + " ms    " + String(a.rate) + " Hz    " +
+        ui::drawText(g, String(1000. * a.pcm.size() / a.rate, 1) + " ms    " + String(a.rate) + " Hz    " +
                    String(waveform.zoom) + "x", 578, 139, 232, 32, Justification::centredRight);
     }
     for (int i = 0; i < 8; ++i) {
         g.setColour(i < 4 ? mint : violet);
-        g.drawText(labels[i], controls[i].getX() + 4, controls[i].getY() - 20, 140, 21, Justification::centredLeft);
+        ui::drawText(g, labels[i], controls[i].getX() + 4, controls[i].getY() - 20, 140, 21, Justification::centredLeft);
     }
 }
 
@@ -582,7 +584,7 @@ void Sampler::Waveform::paint(Graphics& g) {
     if (!s.audio) {
         g.setColour(s.missing() ? red : mint);
         g.setFont(FontOptions(18.f, Font::bold));
-        g.drawText(s.missing() ? "Relink the original WAV or assign another sound" :
+        ui::drawText(g, s.missing() ? "Relink the original WAV or assign another sound" :
                    "Drop a WAV here or double-click a browser sound", getLocalBounds(), Justification::centred);
         return;
     }
@@ -594,13 +596,24 @@ void Sampler::Waveform::paint(Graphics& g) {
     for (int i = 1; i < 8; ++i) g.drawVerticalLine(i * width / 8, 0, 121);
     g.drawHorizontalLine(60, 0, width);
     const auto& pcm = s.audio->pcm;
-    auto frame = [&](int x) { return int((left + x * 10000. / (width * zoom)) * pcm.size() / 10000.); };
-    for (int x = 0; x < width; ++x) {
+    auto* display = Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
+    const float desktopScale = display ? display->scale : 1.f;
+    const float pixelScale = desktopScale > 1.01f ? jmax(1.f, float(g.getInternalContext().getPhysicalPixelScaleFactor())) : 1.f;
+    const bool physical = pixelScale > 1.01f;
+    const int columns = physical ? jmax(1, roundToInt(width * pixelScale)) : width;
+    auto frame = [&](double localX) { return int((left + localX * 10000. / (width * zoom)) * pcm.size() / 10000.); };
+    for (int p = 0; p < columns; ++p) {
+        const double x = p / double(pixelScale);
         const int from = jlimit(0, int(pcm.size()) - 1, frame(x));
-        const int to = jlimit(from + 1, int(pcm.size()), frame(x + 1));
+        const int to = jlimit(from + 1, int(pcm.size()), frame(x + 1.0 / pixelScale));
         const auto [low, high] = std::minmax_element(pcm.begin() + from, pcm.begin() + to);
-        g.setColour(x >= x0 && x < x1 ? mint : dim.withAlpha(0.5f));
-        g.drawVerticalLine(x, 59 - 54 * *high, 61 - 54 * *low);
+        const bool inTrim = x >= x0 && x < x1;
+        g.setColour(inTrim ? mint : dim.withAlpha(0.5f));
+        if (physical) {
+            g.fillRect(float(x), 60 - 54 * *high, 1.f / pixelScale, 54 * (*high - *low) + 1.f);
+        } else {
+            g.drawVerticalLine(p, 59 - 54 * *high, 61 - 54 * *low);
+        }
     }
     g.setColour(amber);
     for (const int x : {x0, x1}) g.fillRect(x-1, 0, 2, getHeight());

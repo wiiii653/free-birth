@@ -1,6 +1,7 @@
 #pragma once
 #include "audio/Device.h"
 #include "UiStyle.h"
+#include "Layout.h"
 #include "HeaderPanel.h"
 #include "TransportPanel.h"
 #include "ProjectPanel.h"
@@ -56,6 +57,14 @@ public:
     void showLive(bool);
     void showTimeline(bool);
     void showEffects(bool);
+    void applyLayout(const ui::Layout&);
+    const ui::Layout& currentLayout() const { return layout; }
+    bool isSidePanelOpen() const { return sidePanelOpen; }
+    bool sidePanelAvailable() const { return layout.narrow; }
+    void toggleSidePanel();
+    void placeChipButton();
+    void raiseSidePanel();
+    void pollWorkspace();
     Engine& engine() { return device.engine; }
     Device& audioDevice() { return device; }
     int trackIndex() const { return track; }
@@ -104,8 +113,15 @@ private:
     void setupStepTools();
     void syncStepTools();
     void setupWorkspace();
-    void pollWorkspace();
+    void syncSidePanelHeader();
     void syncWorkspace();
+    struct SideBackdrop final : juce::Component {
+        void paint(juce::Graphics&) override;
+    };
+    SideBackdrop sideBackdrop;
+    ui::Layout layout;
+    bool sidePanelOpen = false;
+    bool f6OpenedPanel = false;
     void syncProjectPanel();
     void syncPages();
     void syncPatternPage();

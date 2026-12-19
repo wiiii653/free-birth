@@ -97,7 +97,7 @@ public:
         auto label = [&](String s,int x,int y,int width,Colour colour,int size = 16) {
             g.setColour(colour);
             g.setFont(FontOptions(float(size),Font::bold));
-            g.drawText(s,x,y,width,30,Justification::centredLeft);
+            ui::drawText(g, s,x,y,width,30,Justification::centredLeft);
         };
         label("Split MIDI",22,11,220,bright,23);
         label("This session only",438,13,142,dim);

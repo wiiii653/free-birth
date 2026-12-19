@@ -42,10 +42,10 @@ void TrackControls::resized() {
         clear.setBounds(436, 9, 70, 30);
         restore.setBounds(509, 9, 79, 30);
     } else {
-        undo.setBounds(294, 203, 74, 30);
-        redo.setBounds(371, 203, 74, 30);
-        clear.setBounds(460, 203, 76, 30);
-        restore.setBounds(539, 203, 84, 30);
+        undo.setBounds(294, patternTop + 11, 74, 30);
+        redo.setBounds(371, patternTop + 11, 74, 30);
+        clear.setBounds(460, patternTop + 11, 76, 30);
+        restore.setBounds(539, patternTop + 11, 84, 30);
     }
 }
 
@@ -76,6 +76,12 @@ void TrackControls::setLengthValue(int value) {
 
 void TrackControls::setChipActive(bool active) {
     chipButton.setToggleState(active, dontSendNotification);
+}
+
+void TrackControls::setPatternTop(int top) {
+    if (top == patternTop) return;
+    patternTop = top;
+    resized();
 }
 
 void TrackControls::floatChipAbove(Component& parent, int x, int y) {

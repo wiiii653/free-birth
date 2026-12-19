@@ -28,6 +28,8 @@ public:
 private:
     void showLockMenu(int selector);
     void selectLock(int selector, int choice);
+    void setCompactText(bool compact);
+    void setToolTextBoxWidth(int width);
     ui::Style style;
     Actions actions;
     std::array<juce::Slider, 4> tools;
@@ -37,5 +39,8 @@ private:
     juce::TextButton help{"Help  F1"}, license{"License"};
     juce::String statusText, hintText;
     bool readyState = false;
+    bool narrowLayout = false, shortLayout = false;
+    int row1Y = 4, row2Y = 37;
+    int compactSliderWidth = 52;
 };
 }

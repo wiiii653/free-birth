@@ -43,6 +43,9 @@ DOCS = {
                                "docs/RELEASE.md", "examples/Stage.fbroutes")},
     **{"docs/images/" + p.name: "docs/images/" + p.name for p in sorted((ROOT / "docs/images").glob("*.png"))},
     "packaging/FreeBirth.svg": "FreeBirth.svg",
+    "packaging/FreeBirth.icns": "FreeBirth.icns",
+    **{"packaging/icons/" + p.name: "icons/" + p.name
+       for p in sorted((ROOT / "packaging/icons").glob("*.png"))},
     "LICENSE-AGPL": "AGPL-3.0.txt",
     "packaging/ADDITIONAL-NOTICES.txt": "notices/Additional.txt",
 }

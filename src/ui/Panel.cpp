@@ -12,8 +12,12 @@ Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     setSize(1260, 726);
     setOpaque(true);
     setWantsKeyboardFocus(true);
+    addChildComponent(sideBackdrop);
+    sideBackdrop.setOpaque(true);
+    sideBackdrop.setInterceptsMouseClicks(false, false);
     header = std::make_unique<HeaderPanel>(device.engine, [this](int i) { selectTrack(i); },
-        [this] { showLive(!live->isVisible()); }, [this] { showSettings(); });
+        [this] { showLive(!live->isVisible()); }, [this] { showSettings(); },
+        [this] { toggleSidePanel(); }, [this] { showGuide(); }, [] { ui::showLicense(); });
     addAndMakeVisible(*header);
     header->setBounds(0, 0, 952, 66);
     transport = std::make_unique<TransportPanel>(device.engine,
@@ -109,10 +113,98 @@ Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     setupTracks();
     setupWorkspace();
     setupStepTools();
+    applyLayout(ui::layoutWindow(1260, 726, false));
     setupRecovery();
     timerCallback();
     Desktop::getInstance().addFocusChangeListener(this);
     startTimerHz(30);
+}
+
+void Panel::SideBackdrop::paint(Graphics& g) {
+    g.fillAll(base);
+}
+
+void Panel::raiseSidePanel() {
+    if (!projectUi || !patternBankUi || !mixerUi) return;
+    if (!layout.narrow || !sidePanelOpen) return;
+    sideBackdrop.toFront(false);
+    projectUi->toFront(false);
+    patternBankUi->toFront(false);
+    mixerUi->toFront(false);
+}
+
+void Panel::syncSidePanelHeader() {
+    if (!header || !projectUi) return;
+    header->setSidePanelState(sidePanelOpen && layout.narrow,
+                              projectUi->dirty(), projectUi->exporting(),
+                              projectUi->exportProgress());
+}
+
+void Panel::applyLayout(const ui::Layout& next) {
+    layout = next;
+    const bool sidebarVisible = layout.sidebarDocked || sidePanelOpen;
+    if (layout.narrow && !sidePanelOpen) {
+        auto* focused = Component::getCurrentlyFocusedComponent();
+        const bool inSidebar = focused != nullptr
+            && ((projectUi && projectUi->isParentOf(focused))
+                || (patternBankUi && patternBankUi->isParentOf(focused))
+                || (mixerUi && mixerUi->isParentOf(focused)));
+        if (inSidebar) {
+            sidePanelOpen = true;
+            applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, true));
+            return;
+        }
+    }
+    setSize(layout.designWidth, layout.designHeight);
+    auto place = [](Component& c, const ui::Rect& r) { c.setBounds(r.x, r.y, r.w, r.h); };
+    place(*header, layout.header);
+    header->setMode(layout.narrow || layout.shortMode, layout.narrow, layout.shortMode);
+    place(*transport, layout.transport);
+    place(*footerUi, layout.footer);
+    place(*voiceUi, layout.synthVoice);
+    place(*patternUi, layout.synthPattern);
+    place(*drumUi, layout.drumPanel);
+    place(*trackControlsUi, layout.trackControls);
+    trackControlsUi->setPatternTop(layout.synthPattern.y - layout.trackControls.y);
+    place(sideBackdrop, layout.sidePanel);
+    sideBackdrop.setVisible(layout.narrow && sidePanelOpen);
+    place(*projectUi, layout.project);
+    place(*patternBankUi, layout.patternBank);
+    place(*mixerUi, layout.mixer);
+    projectUi->setVisible(sidebarVisible);
+    patternBankUi->setVisible(sidebarVisible);
+    mixerUi->setVisible(sidebarVisible);
+    if (roll) place(*roll, layout.roll);
+    if (sampler) place(*sampler, layout.sampler);
+    if (playingView) place(*playingView, layout.playing);
+    if (sound) place(*sound, layout.sound);
+    if (chip) {
+        place(*chip, layout.chip);
+        if (chip->isVisible()) placeChipButton();
+    }
+    if (live) place(*live, layout.live);
+    if (timelineView) place(*timelineView, layout.timeline);
+    if (performance) place(*performance, layout.performance);
+    if (layout.narrow && sidePanelOpen) raiseSidePanel();
+    syncSidePanelHeader();
+}
+
+void Panel::placeChipButton() {
+    trackControlsUi->floatChipAbove(*this, 612, layout.chip.y + 8);
+}
+
+void Panel::toggleSidePanel() {
+    if (!layout.narrow) return;
+    auto* focused = Component::getCurrentlyFocusedComponent();
+    const bool focusInside = focused != nullptr
+        && ((projectUi && projectUi->isParentOf(focused))
+            || (patternBankUi && patternBankUi->isParentOf(focused))
+            || (mixerUi && mixerUi->isParentOf(focused)));
+    const bool closing = sidePanelOpen;
+    sidePanelOpen = !sidePanelOpen;
+    f6OpenedPanel = false;
+    applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, sidePanelOpen));
+    if (closing && focusInside) header->focusSidePanel();
 }
 
 void Panel::setupTracks() {
@@ -247,6 +339,10 @@ bool Panel::keyPressed(const KeyPress& key) {
     }
     if (dynamic_cast<TextEditor*>(Component::getCurrentlyFocusedComponent()) != nullptr)
         return false;
+    if (key == KeyPress::escapeKey && layout.narrow && sidePanelOpen) {
+        toggleSidePanel();
+        return true;
+    }
     if (key.isKeyCode(KeyPress::F6Key)) { jump(key.getModifiers().isShiftDown()); return true; }
     if (auto* slider = dynamic_cast<Slider*>(Component::getCurrentlyFocusedComponent())) {
         if (key == KeyPress::returnKey && slider->isTextBoxEditable()) {
@@ -299,6 +395,13 @@ bool Panel::keyPressed(const KeyPress& key) {
     }
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
+    if (letter == 'I') {
+        if (layout.narrow) {
+            toggleSidePanel();
+            return true;
+        }
+        return false;
+    }
     if (playingView->isVisible() && playingView->shortcut(int(letter))) return true;
     if (key == KeyPress::spaceKey)
         togglePlayback();
@@ -398,7 +501,7 @@ void Panel::timerCallback() {
     const bool ready = device.ready();
     transport->poll(ready);
     if (device.updateStatus(status)) {
-        header->setStatus(status);
+        header->setStatus(status, ready);
         footerUi->setStatus(status, ready);
     }
     drumUi->poll();

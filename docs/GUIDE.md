@@ -146,16 +146,29 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. Each stem contains its track Crunch sound but no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains Crunch and the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
 
+## Window sizes and display
+
+The main window resizes freely. At 1260 × 726 and larger it shows the full design scaled uniformly and centred. When the window is narrower, the right column folds away; click **Panels** in the header or press **I** to open it as a side panel. The panel shows the same Project, Pattern bank and Mixer controls. **Esc** closes an open side panel before it closes a view. **F6** opens the panel when it moves to one of its parts and closes it again when it moves out if F6 opened it. The closed button shows an amber dot for unsaved changes and a render percentage during export.
+
+When the window is short, the transport uses one slimmer row and the footer drops its status line. **Help** and **License** move to the header. The audio device status remains in the **Audio** tooltip, and an audio error is shown on the **Audio** button and in the header or footer. The smallest window is 880 × 600; text stays at least 11 logical pixels high and is never squeezed below 80% of its normal width. **Ctrl/Cmd +** and **−** step through scales, including the compact sizes, and **Ctrl/Cmd + 0** returns to 1260 × 726 when the display fits it. On a smaller display the app opens at the largest size that fits and picks the compact mode itself.
+
+![Compact layout at the minimum 880 x 600 window with the side panel closed](images/compact.png)
+
+![The side panel open at the minimum window size](images/compact-side.png)
+
+Dialogs fit the minimum display. On a HiDPI display the window icon and Sampler waveform are drawn at the physical resolution.
+
 ## Shortcuts and controls
 
 | Key | Action |
 | --- | --- |
 | F1 | Keyboard reference, device load, reported xruns and Copy diagnostics |
 | F6 / Shift + F6 | Jump forward or back between sections |
+| I | Open or close the side panel in a narrow window |
 | Tab / Shift + Tab | Move between controls |
 | Enter / Backspace | Activate or type a value / reset the focused slider |
 | Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
-| Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
+| Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the standard window |
 | 1 through 4 | Choose Acid A, Acid B, Drum 08 or Drum 09 |
 | , / . | Previous or next pattern page in the step editor and Live |
 | B | Sampler, browser and kits from the step editor |

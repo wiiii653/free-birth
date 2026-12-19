@@ -1262,6 +1262,58 @@ PY
 wait_app
 pid=
 
+launch
+# Shrink to the minimum window, use the side panel by mouse and key, change a
+# mixer value, save, visit tracks and views, play and return to standard size.
+xdotool windowsize "$win" 880 600
+sleep .5
+xdotool windowfocus "$win"
+xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=880$' >/dev/null
+xdotool getwindowgeometry --shell "$win" | grep '^HEIGHT=600$' >/dev/null
+click 31 30 # Panels button in the header opens the side panel.
+sleep .45
+xdotool windowfocus "$win" key Escape # Esc closes the panel without closing anything else.
+sleep .45
+xdotool windowfocus "$win" key i
+sleep .45
+click 656 394 # Acid A gain slider inside the open side panel.
+sleep .45
+xdotool windowfocus "$win" key i
+sleep .45
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/minimum.fbproj"
+python3 - "$tmp/minimum.fbproj" <<'PY'
+import json,sys
+d=json.loads(open(sys.argv[1],'rb').read())
+gain=d['mixer']['tracks'][0]['gainDb']
+assert gain != 0, gain
+print('Minimum window side panel and mixer gain saved', gain)
+PY
+xdotool windowfocus "$win" key 2 p
+sleep .25
+xdotool key Escape
+xdotool key 3 b
+sleep .35
+xdotool key Escape
+xdotool key 4 t
+sleep .3
+xdotool key Escape
+xdotool key 1 c
+sleep .3
+xdotool key Escape
+sleep .25
+xdotool key space
+sleep .6
+xdotool key space
+sleep .35
+xdotool windowfocus "$win" key ctrl+0
+sleep .6
+xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1260$' >/dev/null
+xdotool getwindowgeometry --shell "$win" | grep '^HEIGHT=726$' >/dev/null
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

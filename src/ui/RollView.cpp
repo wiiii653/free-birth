@@ -30,6 +30,7 @@ void Panel::showRoll(bool visible) {
     roll->setVisible(visible);
     if (visible) {
         roll->toFront(false);
+        raiseSidePanel();
         roll->sync();
         roll->focusEditor();
     } else refreshEditor();
@@ -161,11 +162,11 @@ void RollView::paint(Graphics& g) {
     g.fillAll(graphite);
     g.setColour(mint);
     g.setFont(FontOptions(17.0f, Font::bold));
-    g.drawText("PIANO ROLL",16,10,119,30,Justification::centredLeft);
+    ui::drawText(g, "PIANO ROLL",16,10,119,30,Justification::centredLeft);
     g.setColour(dim);
     g.setFont(14.f);
     for (int i = 0; i < 6; ++i)
-        g.drawText(i < 5 ? names[i] : "Loop length",17+153*i,420,145,22,Justification::centredLeft);
+        ui::drawText(g, i < 5 ? names[i] : "Loop length",17+153*i,420,145,22,Justification::centredLeft);
 }
 
 void RollView::report(String text) {
@@ -366,7 +367,7 @@ void RollView::Grid::paint(Graphics& g) {
         g.setColour(tonic ? mint : black ? rim : dim);
         g.fillRect(1,y,black ? 58 : left-3,height-1);
         g.setColour(black && !tonic ? bright : ink);
-        g.drawText(noteName(n),6,y,48,height-1,Justification::centredLeft);
+        ui::drawText(g, noteName(n),6,y,48,height-1,Justification::centredLeft);
     }
     const auto& engine = v.panel.engine();
     const int other = 1-v.panel.trackIndex();
@@ -389,7 +390,7 @@ void RollView::Grid::paint(Graphics& g) {
                     g.setColour(colour.withAlpha(row == v.voice ? 0.58f+s.velocity/310.f : 0.68f));
                     g.fillRoundedRectangle(rect.toFloat(),2.f);
                     g.setColour(ink);
-                    if (w >= 27) g.drawText(noteName(s.note),x+3,y,w-3,height,Justification::centredLeft);
+                    if (w >= 27) ui::drawText(g, noteName(s.note),x+3,y,w-3,height,Justification::centredLeft);
                     if (source.steps[end].slide)
                         g.drawLine(float(x+w-6),float(y+10),float(x+w-1),float(y+3),2.f);
                     if (s.accent) {
@@ -409,7 +410,7 @@ void RollView::Grid::paint(Graphics& g) {
         }
     };
     g.setColour(dim);
-    g.drawText("VELOCITY",7,lane,71,44,Justification::centredLeft);
+    ui::drawText(g, "VELOCITY",7,lane,71,44,Justification::centredLeft);
     g.reduceClipRegion(left,0,width,getHeight());
     for (int i = v.offset; i < v.offset+v.columns(); ++i) {
         const int x = xOf(i), w = xOf(i+1)-x;
@@ -427,7 +428,7 @@ void RollView::Grid::paint(Graphics& g) {
         }
         g.setColour(i == v.playing ? amber : i == v.cursor ? violet : i >= roll.length ? rim : dim);
         if (v.columns() < 64 || i%4 == 0)
-            g.drawText(String(i+1),x,1,std::max(19,w),22,Justification::centred);
+            ui::drawText(g, String(i+1),x,1,std::max(19,w),22,Justification::centred);
     }
     if (v.ghost.getToggleState()) {
         Roll guide;

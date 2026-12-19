@@ -94,3 +94,15 @@ shared palette and look-and-feel live in `UiStyle.h`. Overlay views use
 public `Panel` accessors rather than friendship. `RecoveryStore` and
 `ExportWorker` in `ProjectFiles.h` own recovery checkpoints and background
 rendering. See [ADR 036](ADR/036-ui-components.md).
+
+The responsive window layout is decided by the pure function in
+`src/ui/Layout.h`: window size and side-panel state in, mode, uniform scale,
+centring offset and design rectangles out. Standard windows scale the
+1260 × 726 canvas uniformly; narrower windows fold the right column into a
+side panel over the editor; shorter windows use a slimmer transport and
+footer. The minimum window is 880 × 600 and design text is at least 12 px, so
+the uniform scale never drops below 11/12. `Frame` and `Panel` only apply the
+result, so resizing keeps views, focus, values and playback. The Sampler
+waveform draws at physical resolution on HiDPI desktops and the window icon
+comes from the project's own SVG artwork. See
+[ADR 037](ADR/037-responsive-layout.md).
