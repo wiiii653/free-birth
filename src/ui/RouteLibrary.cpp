@@ -384,7 +384,7 @@ private:
 }
 
 void TimelineView::showPresets() {
-    if (!canRoute() || panel.dialog) return;
+    if (!canRoute() || panel.hasDialog()) return;
     try {
         auto library = std::make_unique<RouteLibrary>(midi::RoutePreset::capture({},routing,selection),
             [safe = SafePointer<TimelineView>(this)](const midi::RoutePreset& p) {
@@ -400,7 +400,7 @@ void TimelineView::showPresets() {
         options.dialogBackgroundColour = surface;
         options.componentToCentreAround = this;
         options.resizable = false;
-        panel.dialog = options.launchAsync();
+        panel.setDialog(options.launchAsync());
     } catch (const std::exception& e) {
         panel.showError(String::fromUTF8(e.what()));
     }

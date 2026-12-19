@@ -173,7 +173,7 @@ private:
 
 void TimelineView::showSplit() {
     const int index = outPorts.getSelectedId()-2;
-    if (!canRoute() || panel.dialog || !output.connected() || index < 0 || index >= outputs.size()) return;
+    if (!canRoute() || panel.hasDialog() || !output.connected() || index < 0 || index >= outputs.size()) return;
     auto content = std::make_unique<OutputSplit>(outputs[index],output.secondId(),output.split(),routing.offsetMs(),baseLead,
         [safe = SafePointer<TimelineView>(this)](const MidiDeviceInfo* port,midi::Split layout,int primary) {
             if (!safe || !safe->canRoute() || !safe->output.connected()) return false;
@@ -199,6 +199,6 @@ void TimelineView::showSplit() {
     options.dialogBackgroundColour = surface;
     options.componentToCentreAround = this;
     options.resizable = false;
-    panel.dialog = options.launchAsync();
+    panel.setDialog(options.launchAsync());
 }
 }

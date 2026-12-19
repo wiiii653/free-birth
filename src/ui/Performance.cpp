@@ -81,20 +81,20 @@ void Panel::showEffects(bool visible) {
     repaint();
 }
 
-Performance::Performance(Panel& parent) : panel(parent), effects(parent.device.engine.effects) {
+Performance::Performance(Panel& parent) : panel(parent), effects(parent.engine().effects) {
     setOpaque(true);
     auto button = [&](TextButton& b, Rectangle<int> rect, Colour c) {
-        panel.addButton(b, rect, c);
+        ui::addButton(panel.style(), *this, b, rect, c);
         addAndMakeVisible(b);
     };
     auto slider = [&](Slider& s, Rectangle<int> rect, String name, int min, int max, int value, String unit, bool rotary) {
-        panel.addSlider(s, rect, name, min, max, value, unit, rotary);
+        ui::addSlider(panel.style(), *this, s, rect, name, min, max, value, unit, rotary);
         addAndMakeVisible(s);
     };
     slider(swing, {262, 10, 142, 35}, "Swing", 50, 75, 50, "%", false);
     slider(seed, {474, 10, 146, 35}, "Seed", 1, 99999, 338, "", false);
-    swing.onValueChange = [this] { panel.device.engine.swing.store(roundToInt(swing.getValue())); };
-    seed.onValueChange = [this] { panel.device.engine.seed.store(roundToInt(seed.getValue())); };
+    swing.onValueChange = [this] { panel.engine().swing.store(roundToInt(swing.getValue())); };
+    seed.onValueChange = [this] { panel.engine().seed.store(roundToInt(seed.getValue())); };
     addAndMakeVisible(division);
     division.setBounds(674, 12, 118, 31);
     division.addItemList({"1/16", "1/8", "Dotted 1/8", "1/4"}, 1);
@@ -158,8 +158,8 @@ void Performance::reset() {
 }
 
 void Performance::syncKnobs() {
-    swing.setValue(panel.device.engine.swing.load(), dontSendNotification);
-    seed.setValue(panel.device.engine.seed.load(), dontSendNotification);
+    swing.setValue(panel.engine().swing.load(), dontSendNotification);
+    seed.setValue(panel.engine().seed.load(), dontSendNotification);
     division.setSelectedId(effects.division.load(), dontSendNotification);
     bypass.setToggleState(effects.bypass.load(), dontSendNotification);
     for (int i = 0; i < fx::count; ++i)
@@ -231,7 +231,7 @@ void Performance::history(bool forward) {
 }
 
 void Performance::poll() {
-    const int step = panel.device.engine.playing() ? panel.device.engine.step() : -1;
+    const int step = panel.engine().playing() ? panel.engine().step() : -1;
     if (position != step) {
         position = step;
         repaint(0, 273, 920, 6);

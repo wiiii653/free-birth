@@ -33,24 +33,24 @@ TrackControls::TrackControls(Engine& e, Actions a) : engine(e), actions(std::mov
 }
 
 void TrackControls::resized() {
-    sampleButton.setBounds(13, 10, 139, 33);
-    chipButton.setBounds(462, 10, 63, 33);
-    length.setBounds(603, 10, 169, 32);
+    sampleButton.setBounds(143, 8, 139, 33);
+    chipButton.setBounds(592, 8, 63, 33);
+    length.setBounds(733, 8, 169, 32);
     if (kitMode) {
-        undo.setBounds(164, 11, 68, 30);
-        redo.setBounds(235, 11, 68, 30);
-        clear.setBounds(306, 11, 70, 30);
-        restore.setBounds(379, 11, 79, 30);
+        undo.setBounds(294, 9, 68, 30);
+        redo.setBounds(365, 9, 68, 30);
+        clear.setBounds(436, 9, 70, 30);
+        restore.setBounds(509, 9, 79, 30);
     } else {
-        undo.setBounds(164, 205, 74, 30);
-        redo.setBounds(241, 205, 74, 30);
-        clear.setBounds(330, 205, 76, 30);
-        restore.setBounds(409, 205, 84, 30);
+        undo.setBounds(294, 203, 74, 30);
+        redo.setBounds(371, 203, 74, 30);
+        clear.setBounds(460, 203, 76, 30);
+        restore.setBounds(539, 203, 84, 30);
     }
 }
 
 void TrackControls::paint(Graphics& g) {
-    ui::label(g, "Length", 533, 11, 70, 32, 15, ui::dim);
+    ui::label(g, "Length", 663, 9, 70, 32, 15, ui::dim);
 }
 
 void TrackControls::setTrack(int track, bool kit) {
@@ -87,6 +87,6 @@ void TrackControls::floatChipAbove(Component& parent, int x, int y) {
 void TrackControls::dockChip() {
     if (chipButton.getParentComponent() == this) return;
     addAndMakeVisible(chipButton);
-    chipButton.setBounds(462, 10, 63, 33);
+    chipButton.setBounds(592, 8, 63, 33);
 }
 }

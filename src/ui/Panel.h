@@ -11,6 +11,7 @@
 #include "SynthPatternPanel.h"
 #include "TrackControls.h"
 #include "DrumPanel.h"
+#include "ProjectFiles.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -30,11 +31,45 @@
 namespace fb {
 class Panel final : public juce::Component, private juce::Timer, private juce::FocusChangeListener {
 public:
-    explicit Panel(Device&);
+    enum class Action { open, save, wave, stems, readMidi, writeMidi };
+    explicit Panel(Device&, juce::File recoveryFolder = {});
     ~Panel() override;
     void requestClose();
     void paint(juce::Graphics&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool exportRunning() const { return exporter && exporter->running(); }
+    void openProject(const juce::File&);
+    void saveProject(const juce::File&);
+    void selectTrack(int, bool stay = false);
+    void selectStep(int);
+    void selectPage(int);
+    void changePatternPage(int);
+    void togglePoly();
+    void refreshEditor();
+    void syncVoice();
+    void syncControlsFromEngine();
+    void showRoll(bool);
+    void showSampler(bool);
+    void showPlaying(bool);
+    void showSound(bool);
+    void showChip(bool);
+    void showLive(bool);
+    void showTimeline(bool);
+    void showEffects(bool);
+    Engine& engine() { return device.engine; }
+    Device& audioDevice() { return device; }
+    int trackIndex() const { return track; }
+    int selectedStep() const { return selected; }
+    int patternPageNumber() const { return patternPage; }
+    bool isKit() const { return track >= 2; }
+    Engine::Bass& bass() { return device.engine.bass[track]; }
+    PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
+    DrumGrid& grid() { return drumUi->activeGrid(); }
+    bool hasDialog() const { return dialog != nullptr; }
+    void setDialog(juce::DialogWindow* window) { dialog = window; }
+    void chooseFile(Action action);
+    ui::Style& style() { return look; }
+    void showError(const juce::String&);
     HeaderPanel& headerPanel() { return *header; }
     TransportPanel& transportPanel() { return *transport; }
     ProjectPanel& projectPanel() { return *projectUi; }
@@ -45,64 +80,43 @@ public:
     SynthPatternPanel& synthPattern() { return *patternUi; }
     TrackControls& trackControls() { return *trackControlsUi; }
     DrumPanel& drumEditor() { return *drumUi; }
-    void syncControlsFromEngine();
+    TimelineView& timelinePanel() { return *timelineView; }
+    Sampler& samplerPanel() { return *sampler; }
+    SoundView& soundPanel() { return *sound; }
+    Performance& performancePanel() { return *performance; }
 
 private:
     void timerCallback() override;
-    friend class Performance;
-    friend class TimelineView;
-    friend class LiveView;
-    friend class SoundView;
-    friend class ChipView;
-    friend class PlayView;
-    friend class RollView;
-    void showRoll(bool);
-    void togglePoly();
     void syncPoly();
     std::unique_ptr<RollView> roll;
-    friend class Sampler;
-    void showSampler(bool);
     std::unique_ptr<Sampler> sampler;
-    void showPlaying(bool);
     bool keyStateChanged(bool) override;
     std::unique_ptr<PlayView> playingView;
     void coverEditor(bool);
-    void showSound(bool);
-    void showChip(bool);
-    void syncVoice();
-    void showLive(bool);
     std::unique_ptr<LiveView> live;
-    void showTimeline(bool);
     void setupRecovery();
     void checkpoint(const Project&);
     void discardRecovery();
-    juce::InterProcessLock recoveryLock{"FreeBirth-Recovery-0.5"};
-    juce::File recovery;
-    bool recovered = false, recoveryWarning = false;
+    juce::File recoveryRoot;
+    std::unique_ptr<RecoveryStore> recoveryStore;
+    bool recovered = false;
     int checkpointTick = 0;
-    std::optional<Project> previousCopy;
     void setupStepTools();
     void syncStepTools();
-    void showEffects(bool);
     void setupWorkspace();
     void pollWorkspace();
     void syncWorkspace();
     void syncProjectPanel();
     void syncPages();
     void syncPatternPage();
-    void changePatternPage(int);
-    void selectPage(int);
     int page() { return isKit() ? grid().page() : selected / Clock::steps; }
     int patternPage = 0;
     void copyBank();
     void pasteBank(bool duplicate);
     void confirmDiscard(std::function<void()>);
-    enum class Action { open, save, wave, stems, readMidi, writeMidi };
-    void choose(Action);
-    void processFile(Action, const juce::File&);
     void install(Project, juce::File);
+    void processFile(Action, const juce::File&);
     void startExport(juce::File, bool);
-    void showError(const juce::String&);
     std::unique_ptr<HeaderPanel> header;
     std::unique_ptr<TransportPanel> transport;
     std::unique_ptr<ProjectPanel> projectUi;
@@ -117,12 +131,10 @@ private:
     Project saved, blank;
     juce::File currentFile;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::String message, exportError;
+    juce::String message;
     bool dirty = false;
     int tick = 0;
-    std::atomic<int> progress{0};
-    std::atomic<bool> complete{false}, cancel{false};
-    std::thread worker;
+    std::unique_ptr<ExportWorker> exporter;
     void showSettings();
     void showGuide();
     void globalFocusChanged(juce::Component*) override;
@@ -130,7 +142,6 @@ private:
     void jump(bool backwards);
     int group = -1;
     void togglePlayback();
-    void selectStep(int);
     void editStep(Step);
     void setupPattern();
     void updateHistory();
@@ -138,18 +149,12 @@ private:
     void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
                    int low, int high, int initial, const juce::String& unit, bool rotary = false,
                    const juce::String& tooltipText = {});
-    ui::Style style;
+    ui::Style look;
     Device& device;
     std::array<PatternEditor, 2> editors;
     std::array<int, 2> selections{};
     int track = 0;
     void setupTracks();
-    void selectTrack(int, bool stay = false);
-    void refreshEditor();
-    bool isKit() const { return track >= 2; }
-    DrumGrid& grid() { return drumUi->activeGrid(); }
-    PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
-    Engine::Bass& bass() { return device.engine.bass[track]; }
     int selected = 0;
     std::unique_ptr<TimelineView> timelineView;
     std::unique_ptr<Performance> performance;

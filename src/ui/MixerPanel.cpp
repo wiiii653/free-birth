@@ -8,14 +8,15 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
     : engine(e), muteChanged(std::move(onMuteChanged)) {
     setComponentID("Mixer");
     setTitle("Mixer");
+    setOpaque(true);
     ui::addButton(style, *this, mixerButton, {}, ui::violet);
     mixerButton.setName("Mixer view");
     mixerButton.setClickingTogglesState(false);
     mixerButton.onClick = [this] { sendView = !sendView; applyView(); };
     for (int i = 0; i < 4; ++i) {
         const int y = 390 + i * 79;
-        ui::addButton(style, *this, channelMute[size_t(i)], {201, y - 352, 37, 28}, ui::amber);
-        ui::addButton(style, *this, solo[size_t(i)], {240, y - 352, 37, 28}, ui::violet);
+        ui::addButton(style, *this, channelMute[size_t(i)], {199, y - 354, 37, 28}, ui::amber);
+        ui::addButton(style, *this, solo[size_t(i)], {238, y - 354, 37, 28}, ui::violet);
         channelMute[size_t(i)].setButtonText("M");
         solo[size_t(i)].setButtonText("S");
         channelMute[size_t(i)].setTooltip("Mute " + ui::trackName(i));
@@ -32,11 +33,11 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
         solo[size_t(i)].onClick = [this, i] {
             engine.tracks[size_t(i)].solo.store(solo[size_t(i)].getToggleState());
         };
-        ui::addSlider(style, *this, channelGain[size_t(i)], {14, y - 352 + 32, 144, 30},
+        ui::addSlider(style, *this, channelGain[size_t(i)], {12, y - 354 + 32, 144, 30},
                       "Gain", -60, 6, 0, " dB");
         channelGain[size_t(i)].setSkewFactorFromMidPoint(-12);
         channelGain[size_t(i)].setTitle(ui::trackName(i) + " gain");
-        ui::addSlider(style, *this, pan[size_t(i)], {161, y - 352 + 32, 119, 30},
+        ui::addSlider(style, *this, pan[size_t(i)], {159, y - 354 + 32, 119, 30},
                       "Pan", -100, 100, 0, "");
         pan[size_t(i)].setTitle(ui::trackName(i) + " pan");
         pan[size_t(i)].setTooltip("Pan from -100 (left) to +100 (right). Double-click to centre.");
@@ -47,7 +48,7 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
             engine.tracks[size_t(i)].pan.store(roundToInt(pan[size_t(i)].getValue()));
         };
         const String delayHelp = "Delay send, 0 to 100%, after gain, pan, mute and solo. Follows Time and Feedback automation. WAV and Tail include sends; stems stay dry.";
-        ui::addSlider(style, *this, sendDelay[size_t(i)], {14, y - 352 + 32, 144, 30},
+        ui::addSlider(style, *this, sendDelay[size_t(i)], {12, y - 354 + 32, 144, 30},
                       "Delay send", 0, 100, 0, "%", false, delayHelp);
         sendDelay[size_t(i)].setColour(Slider::thumbColourId, ui::violet);
         sendDelay[size_t(i)].setColour(Slider::trackColourId, ui::violet.darker(0.2f));
@@ -56,7 +57,7 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
             engine.tracks[size_t(i)].delaySend.store(roundToInt(sendDelay[size_t(i)].getValue()));
         };
         const String reverbHelp = "Reverb send, 0 to 100%, after gain, pan, mute and solo. Follows Decay automation. WAV and Tail include sends; stems stay dry.";
-        ui::addSlider(style, *this, sendReverb[size_t(i)], {161, y - 352 + 32, 119, 30},
+        ui::addSlider(style, *this, sendReverb[size_t(i)], {159, y - 354 + 32, 119, 30},
                       "Reverb send", 0, 100, 0, "%", false, reverbHelp);
         sendReverb[size_t(i)].setColour(Slider::thumbColourId, ui::violet);
         sendReverb[size_t(i)].setColour(Slider::trackColourId, ui::violet.darker(0.2f));
@@ -69,37 +70,38 @@ MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
 }
 
 void MixerPanel::resized() {
-    mixerButton.setBounds(16, 5, 80, 28);
+    mixerButton.setBounds(14, 3, 80, 28);
     for (int i = 0; i < 4; ++i) {
-        const int y = 38 + i * 79;
-        channelMute[size_t(i)].setBounds(201, y, 37, 28);
-        solo[size_t(i)].setBounds(240, y, 37, 28);
-        channelGain[size_t(i)].setBounds(14, y + 32, 144, 30);
-        pan[size_t(i)].setBounds(161, y + 32, 119, 30);
-        sendDelay[size_t(i)].setBounds(14, y + 32, 144, 30);
-        sendReverb[size_t(i)].setBounds(161, y + 32, 119, 30);
+        const int y = 36 + i * 79;
+        channelMute[size_t(i)].setBounds(199, y, 37, 28);
+        solo[size_t(i)].setBounds(238, y, 37, 28);
+        channelGain[size_t(i)].setBounds(12, y + 32, 144, 30);
+        pan[size_t(i)].setBounds(159, y + 32, 119, 30);
+        sendDelay[size_t(i)].setBounds(12, y + 32, 144, 30);
+        sendReverb[size_t(i)].setBounds(159, y + 32, 119, 30);
     }
 }
 
 void MixerPanel::paint(Graphics& g) {
-    ui::box(g, {2, 2, 288, 358}, ui::surface, ui::rim);
+    g.fillAll(ui::base);
+    ui::box(g, {0, 0, 288, 358}, ui::surface, ui::rim);
     if (sendView) {
-        ui::label(g, "Delay", 103, 8, 57, 26, 15, ui::dim);
-        ui::label(g, "Reverb", 163, 8, 64, 26, 15, ui::dim);
+        ui::label(g, "Delay", 101, 6, 57, 26, 15, ui::dim);
+        ui::label(g, "Reverb", 161, 6, 64, 26, 15, ui::dim);
     } else {
-        ui::label(g, "Gain", 103, 8, 57, 26, 15, ui::dim);
-        ui::label(g, "Pan", 169, 8, 52, 26, 15, ui::dim);
+        ui::label(g, "Gain", 101, 6, 57, 26, 15, ui::dim);
+        ui::label(g, "Pan", 167, 6, 52, 26, 15, ui::dim);
     }
-    ui::label(g, "M / S", 232, 8, 49, 26, 15, ui::dim);
+    ui::label(g, "M / S", 230, 6, 49, 26, 15, ui::dim);
     for (int i = 0; i < 4; ++i) {
-        const int y = 38 + i * 79;
+        const int y = 36 + i * 79;
         g.setColour(ui::rim);
-        g.drawHorizontalLine(y - 4, 18, 275);
-        ui::label(g, ui::trackName(i), 18, y, 72, 26, 14, currentTrack == i ? ui::mint : ui::bright);
+        g.drawHorizontalLine(y - 4, 16, 273);
+        ui::label(g, ui::trackName(i), 16, y, 72, 26, 14, currentTrack == i ? ui::mint : ui::bright);
         const float db = Decibels::gainToDecibels(peaks[size_t(i)]);
         for (int j = 0; j < 18; ++j) {
             g.setColour(db < -54 + j * 3 ? ui::ink : j >= 16 ? ui::amber : ui::mint);
-            g.fillRoundedRectangle(90 + 6.f * j, y + 9.f, 4, 9, 1);
+            g.fillRoundedRectangle(88 + 6.f * j, y + 9.f, 4, 9, 1);
         }
     }
 }
@@ -112,7 +114,7 @@ void MixerPanel::applyView() {
         sendReverb[size_t(i)].setVisible(sendView);
     }
     refreshButton();
-    repaint(0, 2, 292, 64);
+    repaint(0, 0, 288, 62);
 }
 
 void MixerPanel::refreshButton() {
@@ -171,6 +173,6 @@ void MixerPanel::poll() {
         if (peaks[size_t(i)] < 0.00001f) peaks[size_t(i)] = 0;
     }
     refreshButton();
-    repaint(0, 36, 292, 344);
+    repaint(0, 34, 288, 344);
 }
 }

@@ -20,7 +20,11 @@ public:
     void resetMeter() { meter = 0; }
     float meterValue() const { return meter; }
     bool monitorOn() const { return monitor.getToggleState(); }
-    void triggerMute() { mute.triggerClick(); }
+    void triggerMute() {
+        mute.setToggleState(!mute.getToggleState(), juce::dontSendNotification);
+        if (mute.onClick) mute.onClick();
+        if (mute.onStateChange) mute.onStateChange();
+    }
     void focusFirst();
 private:
     ui::Style style;

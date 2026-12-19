@@ -20,11 +20,11 @@ constexpr int chipRowY(int synth) { return synth == 0 ? 324 : 376; }
 constexpr int chipBandY(int synth) { return synth == 0 ? 318 : 370; }
 }
 
-ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.engine()) {
     setOpaque(true);
     auto button = [&](TextButton& b, Rectangle<int> bounds, Colour c, String text,
                       String name, String hint) {
-        panel.addButton(b, bounds, c);
+        ui::addButton(panel.style(), *this, b, bounds, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(name);
@@ -43,7 +43,7 @@ ChipView::ChipView(Panel& parent) : panel(parent), engine(parent.device.engine) 
     };
     auto slider = [&](Slider& s, Rectangle<int> bounds, String name, int lo, int hi, int initial,
                       String unit, String hint) {
-        panel.addSlider(s, bounds, name, lo, hi, initial, unit, false, hint);
+        ui::addSlider(panel.style(), *this, s, bounds, name, lo, hi, initial, unit, false, hint);
         addAndMakeVisible(s);
         s.setColour(Slider::thumbColourId, violet);
         s.setColour(Slider::trackColourId, violet.darker(0.25f));

@@ -6,6 +6,7 @@ using namespace juce;
 ProjectPanel::ProjectPanel(Actions actions) {
     setComponentID("Project");
     setTitle("Project");
+    setOpaque(true);
     ui::addButton(style, *this, empty, {}, ui::mint);
     ui::addButton(style, *this, open, {}, ui::mint);
     ui::addButton(style, *this, save, {}, ui::mint);
@@ -49,22 +50,23 @@ ProjectPanel::ProjectPanel(Actions actions) {
 }
 
 void ProjectPanel::resized() {
-    empty.setBounds(16, 30, 56, 30);
-    open.setBounds(73, 30, 62, 30);
-    save.setBounds(136, 30, 60, 30);
-    saveAs.setBounds(197, 30, 80, 30);
-    rate.setBounds(17, 66, 112, 27);
-    depth.setBounds(133, 66, 145, 27);
-    bars.setBounds(17, 99, 110, 28);
-    tail.setBounds(131, 99, 44, 28);
-    bounce.setBounds(179, 97, 99, 32);
+    empty.setBounds(14, 28, 56, 30);
+    open.setBounds(71, 28, 62, 30);
+    save.setBounds(134, 28, 60, 30);
+    saveAs.setBounds(195, 28, 80, 30);
+    rate.setBounds(15, 64, 112, 27);
+    depth.setBounds(131, 64, 145, 27);
+    bars.setBounds(15, 97, 110, 28);
+    tail.setBounds(129, 97, 44, 28);
+    bounce.setBounds(177, 95, 99, 32);
 }
 
 void ProjectPanel::paint(Graphics& g) {
-    ui::box(g, {2, 2, 288, 134}, ui::surface, ui::rim);
+    g.fillAll(ui::base);
+    ui::box(g, {0, 0, 288, 134}, ui::surface, ui::rim);
     ui::label(g, (shownDirty ? "*  " : "") + (shownFile.isEmpty() ? String("Untitled") : shownFile),
-              18, 3, 169, 26, 15, shownDirty ? ui::amber : ui::bright);
-    ui::label(g, shownMessage, 188, 3, 91, 26, 15, ui::mint);
+              16, 1, 169, 26, 15, shownDirty ? ui::amber : ui::bright);
+    ui::label(g, shownMessage, 186, 1, 91, 26, 15, ui::mint);
 }
 
 void ProjectPanel::setProject(const String& fileName, bool dirty, const String& message) {
@@ -72,7 +74,7 @@ void ProjectPanel::setProject(const String& fileName, bool dirty, const String& 
     shownFile = fileName;
     shownDirty = dirty;
     shownMessage = message;
-    repaint(0, 0, 292, 34);
+    repaint(0, 0, 288, 34);
 }
 
 void ProjectPanel::setExporting(bool running, int progress) {

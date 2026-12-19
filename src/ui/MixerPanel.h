@@ -16,6 +16,7 @@ public:
     void sync(const Project& project);
     void syncFromEngine();
     void poll();
+    float peakValue(int track) const { return peaks[size_t(std::clamp(track, 0, 3))]; }
     void focusGain(int track) { channelGain[size_t(std::clamp(track, 0, 3))].grabKeyboardFocus(); }
 private:
     ui::Style style;

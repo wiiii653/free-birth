@@ -18,6 +18,10 @@ SynthPatternPanel::SynthPatternPanel(Engine& e, std::function<PatternEditor&()> 
         ui::addButton(style, *this, c.accent, {}, ui::amber);
         ui::addButton(style, *this, c.slide, {}, ui::lilac);
         const auto id = "Page column " + String(i + 1);
+        c.pitch.setComponentID("column " + String(i + 1) + " pitch");
+        c.on.setComponentID("column " + String(i + 1) + " on");
+        c.accent.setComponentID("column " + String(i + 1) + " accent");
+        c.slide.setComponentID("column " + String(i + 1) + " slide");
         c.pitch.setTooltip(id + " - select to edit pitch, velocity and gate.");
         c.on.setTooltip(id + " - play or rest (G).");
         c.accent.setTooltip(id + " - accent (A).");

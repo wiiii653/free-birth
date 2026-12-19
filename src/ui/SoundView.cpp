@@ -46,10 +46,10 @@ void Panel::showSound(bool visible) {
     repaint();
 }
 
-SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.engine()) {
     setOpaque(true);
     auto button = [&](TextButton& b, int x, int y, int w, Colour c, String text, String hint) {
-        panel.addButton(b, {x, y, w, 32}, c);
+        ui::addButton(panel.style(), *this, b, {x, y, w, 32}, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setTitle(hint);
@@ -66,7 +66,7 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
         b.addItemList(items, 1);
     };
     auto knob = [&](Slider& s, int i, int y, const auto& spec, Colour c) {
-        panel.addSlider(s, {211 + 116 * i, y, 108, 108}, spec.name,
+        ui::addSlider(panel.style(), *this, s, {211 + 116 * i, y, 108, 108}, spec.name,
                         spec.low, spec.high, spec.initial, spec.unit, true);
         s.setColour(Slider::thumbColourId, c);
         addAndMakeVisible(s);
@@ -85,7 +85,7 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
     combo(patches, 114, "Voice preset...", presets());
     patches.onChange = [this] {
         if (patches.getSelectedId() < 1) return;
-        preset(engine, panel.track, patches.getSelectedId() - 1);
+        preset(engine, panel.trackIndex(), patches.getSelectedId() - 1);
         panel.syncVoice();
         sync();
     };
@@ -113,7 +113,7 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
     button(bypass, 16, 278, 178, amber, "Bypass FX", "Bypass the entire master effects rack, including EQ, delay and reverb.");
     bypass.onClick = [this] {
         engine.effects.bypass.store(!engine.effects.bypass.load());
-        panel.performance->syncKnobs();
+        panel.performancePanel().syncKnobs();
         sync();
     };
     for (int i = 0; i < int(bus.size()); ++i) {
@@ -130,8 +130,8 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
     }
     button(undo, 16, 439, 87, amber, "Undo", "Undo the last sound, mix or song edit");
     button(redo, 106, 439, 87, amber, "Redo", "Redo a sound, mix or song edit");
-    undo.onClick = [this] { panel.timelineView->history(false); };
-    redo.onClick = [this] { panel.timelineView->history(true); };
+    undo.onClick = [this] { panel.timelinePanel().history(false); };
+    redo.onClick = [this] { panel.timelinePanel().history(true); };
     addAndMakeVisible(reduction);
     reduction.setBounds(12, 386, 184, 30);
     reduction.setColour(Label::textColourId, amber);
@@ -143,12 +143,12 @@ void SoundView::sync() {
     if (!isVisible() || panel.isKit()) return;
     const auto patch = panel.bass().synth.read();
     for (int i = 0; i < 2; ++i) {
-        voices[i].setToggleState(i == panel.track, dontSendNotification);
+        voices[i].setToggleState(i == panel.trackIndex(), dontSendNotification);
         waves[i].setToggleState(patch[acid::square] == i, dontSendNotification);
     }
     for (int i = 0; i < int(layer.size()); ++i) {
         layer[i].setValue(patch[i + acid::sub], dontSendNotification);
-        layer[i].setTitle(voices[panel.track].getButtonText() + " " + layer[i].getName());
+        layer[i].setTitle(voices[panel.trackIndex()].getButtonText() + " " + layer[i].getName());
     }
     layer[acid::width - acid::sub].setEnabled(patch[acid::square] != 0);
     const auto controls = engine.effects.sound.read();
@@ -162,8 +162,8 @@ void SoundView::sync() {
 }
 
 void SoundView::poll() {
-    undo.setEnabled(panel.timelineView->canUndo());
-    redo.setEnabled(panel.timelineView->canRedo());
+    undo.setEnabled(panel.timelinePanel().canUndo());
+    redo.setEnabled(panel.timelinePanel().canRedo());
     const float db = engine.playing() ? engine.reductionDb.load() : 0;
     meter = jmax(db, meter * 0.88f);
     if (meter < 0.05f) meter = 0;

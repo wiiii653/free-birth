@@ -7,6 +7,7 @@ using namespace juce;
 PatternBankPanel::PatternBankPanel(Engine& e, Actions a) : engine(e), actions(std::move(a)) {
     setComponentID("PatternBank");
     setTitle("Pattern bank");
+    setOpaque(true);
     auto configure = [this](ComboBox& box, const String& name) {
         addAndMakeVisible(box);
         box.setName(name);
@@ -64,22 +65,23 @@ PatternBankPanel::PatternBankPanel(Engine& e, Actions a) : engine(e), actions(st
 }
 
 void PatternBankPanel::resized() {
-    patches.setBounds(90, 14, 186, 30);
-    prev.setBounds(16, 51, 18, 33);
-    pageLabel.setBounds(34, 51, 18, 33);
-    next.setBounds(52, 51, 18, 33);
+    patches.setBounds(88, 12, 186, 30);
+    prev.setBounds(14, 49, 18, 33);
+    pageLabel.setBounds(32, 49, 18, 33);
+    next.setBounds(50, 49, 18, 33);
     for (int i = 0; i < 4; ++i) {
-        bankButtons[size_t(i)].setBounds(71 + i * 52, 51, 50, 33);
-        pages[size_t(i)].setBounds(16 + i * 66, 91, 64, 32);
+        bankButtons[size_t(i)].setBounds(69 + i * 52, 49, 50, 33);
+        pages[size_t(i)].setBounds(14 + i * 66, 89, 64, 32);
     }
-    copy.setBounds(16, 134, 80, 34);
-    paste.setBounds(98, 134, 80, 34);
-    twice.setBounds(180, 134, 98, 34);
+    copy.setBounds(14, 132, 80, 34);
+    paste.setBounds(96, 132, 80, 34);
+    twice.setBounds(178, 132, 98, 34);
 }
 
 void PatternBankPanel::paint(Graphics& g) {
-    ui::box(g, {2, 2, 288, 182}, ui::surface, ui::rim);
-    ui::label(g, ui::trackName(currentTrack), 18, 16, 72, 26, 14, ui::mint);
+    g.fillAll(ui::base);
+    ui::box(g, {0, 0, 288, 182}, ui::surface, ui::rim);
+    ui::label(g, ui::trackName(currentTrack), 16, 14, 72, 26, 14, ui::mint);
     const auto& current = engine.tracks[size_t(currentTrack)];
     const int sounding = current.sounding.load();
     const int selectedSlot = current.selected();
@@ -87,7 +89,7 @@ void PatternBankPanel::paint(Graphics& g) {
     const String status = inSong
         ? (sounding == Scene::rest ? String("Live rest") : "Live " + String(Pattern::label(sounding)))
         : "Selected " + String(Pattern::label(selectedSlot));
-    ui::label(g, status, 18, 169, 200, 14, 13, inSong ? ui::amber : ui::dim);
+    ui::label(g, status, 16, 167, 200, 14, 13, inSong ? ui::amber : ui::dim);
 }
 
 void PatternBankPanel::syncWorkspace(bool kit, const StringArray& synthPresets, bool pasteEnabled,
@@ -145,6 +147,6 @@ void PatternBankPanel::poll() {
     lastPlaying = playing;
     lastSounding = sounding;
     lastSelected = selectedSlot;
-    if (changed) repaint(0, 0, 292, 186);
+    if (changed) repaint(0, 0, 288, 182);
 }
 }

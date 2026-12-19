@@ -34,11 +34,11 @@ void Panel::showPlaying(bool visible) {
     repaint();
 }
 
-PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine), bank(engine) {
+PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.engine()), bank(engine) {
     setOpaque(true);
     setWantsKeyboardFocus(true);
     auto button = [&](TextButton& b, int x, int y, int w, Colour colour, String text, String hint) {
-        panel.addButton(b, {x, y, w, 34}, colour);
+        ui::addButton(panel.style(), *this, b, {x, y, w, 34}, colour);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(hint);
@@ -57,7 +57,7 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine),
         b.setSelectedId(selected, dontSendNotification);
     };
     auto slider = [&](Slider& s, Rectangle<int> rect, String name, int min, int max, int value) {
-        panel.addSlider(s, rect, name, min, max, value, "");
+        ui::addSlider(panel.style(), *this, s, rect, name, min, max, value, "");
         addAndMakeVisible(s);
     };
     button(record, 177, 14, 122, red, "Record", "Record notes to this pattern. Press again to finish.");
@@ -76,7 +76,7 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine),
         song.enabled = !song.enabled;
         engine.stop();
         engine.timeline.apply(song);
-        panel.timelineView->refresh();
+        panel.timelinePanel().refresh();
         sync();
     };
     button(undo, 646, 14, 76, amber, "Undo", "Undo one complete take or MIDI import.");
@@ -123,8 +123,8 @@ PlayView::PlayView(Panel& parent) : panel(parent), engine(parent.device.engine),
     slider(bar, {415, 442, 159, 32}, "First MIDI bar to import", 1, 128, 1);
     button(read, 602, 441, 145, violet, "Import MIDI", "Read notes into this pattern from the selected bar, using the current channel and mode.");
     button(write, 753, 441, 149, mint, "Export MIDI", "Export four tracks for the chosen WAV duration or one complete song.");
-    read.onClick = [this] { panel.choose(Panel::Action::readMidi); };
-    write.onClick = [this] { panel.choose(Panel::Action::writeMidi); };
+    read.onClick = [this] { panel.chooseFile(Panel::Action::readMidi); };
+    write.onClick = [this] { panel.chooseFile(Panel::Action::writeMidi); };
 }
 
 void PlayView::Key::paintButton(Graphics& g, bool hover, bool downNow) {
@@ -167,16 +167,16 @@ void PlayView::Key::buttonStateChanged() {
 }
 
 bool PlayView::Key::isInterestedInFileDrag(const StringArray& paths) {
-    return pad && owner && owner->panel.sampler->isInterestedInFileDrag(paths);
+    return pad && owner && owner->panel.samplerPanel().isInterestedInFileDrag(paths);
 }
 void PlayView::Key::filesDropped(const StringArray& paths, int, int) {
-    if (isInterestedInFileDrag(paths)) owner->panel.sampler->drop(File(paths[0]), row);
+    if (isInterestedInFileDrag(paths)) owner->panel.samplerPanel().drop(File(paths[0]), row);
 }
 
 void PlayView::sync() {
     if (!isVisible()) return;
     releaseKeys();
-    engine.player.select(panel.track);
+    engine.player.select(panel.trackIndex());
     flash = last = 0;
     engine.player.activity.store(0);
     status.clear();
@@ -188,19 +188,19 @@ void PlayView::sync() {
         k.row = i;
         k.black = !kit && MidiMessage::isMidiNoteBlack(i);
         k.letter = i < 13 ? String::charToString(letters[i]) : "";
-        k.setVisible(!kit || i < engine.kits[panel.track - 2].size());
+        k.setVisible(!kit || i < engine.kits[panel.trackIndex() - 2].size());
         if (!k.isVisible()) continue;
         k.note = kit ? midi::notes[i] : base + i;
-        k.name = kit ? String(engine.kits[panel.track - 2].sound(i).name) : pitch(k.note);
+        k.name = kit ? String(engine.kits[panel.trackIndex() - 2].sound(i).name) : pitch(k.note);
         if (kit) {
-            const auto& s = engine.kits[panel.track - 2].custom()[i];
+            const auto& s = engine.kits[panel.trackIndex() - 2].custom()[i];
             if (s.assigned()) k.name = (s.missing() ? "! " : "") + String::fromUTF8(s.name.c_str()).upToLastOccurrenceOf(".", false, false);
         }
         k.setName(k.name + "   " + k.letter);
         k.setButtonText(k.getName());
         k.setTitle(k.getName());
         if (kit) {
-            const int columns = i < 7 ? 7 : engine.kits[panel.track - 2].size() - 7;
+            const int columns = i < 7 ? 7 : engine.kits[panel.trackIndex() - 2].size() - 7;
             const int width = 885 / columns;
             k.setBounds(18 + i % 7 * width, 189 + i / 7 * 95, width - 5, 90);
         } else if (k.black) {
@@ -224,7 +224,7 @@ void PlayView::sync() {
 }
 
 void PlayView::send(int note, int value) {
-    if (isVisible() && panel.device.ready())
+    if (isVisible() && panel.audioDevice().ready())
         engine.player.post(note, value, std::uint64_t(Time::getMillisecondCounterHiRes() * 1000));
 }
 
@@ -248,8 +248,8 @@ void PlayView::releaseKeys() {
 
 void PlayView::recordPass() {
     if (bank.recording()) { finish(); return; }
-    if (!panel.device.ready()) { status = "Check Audio first"; return; }
-    if (!bank.begin(panel.track, overdub.getToggleState(), count.getToggleState()))
+    if (!panel.audioDevice().ready()) { status = "Check Audio first"; return; }
+    if (!bank.begin(panel.trackIndex(), overdub.getToggleState(), count.getToggleState()))
         status = "Select Pattern and internal clock";
     else status.clear();
     poll();
@@ -282,11 +282,11 @@ void PlayView::history(bool forward) {
 }
 
 void PlayView::importFile(const std::filesystem::path& path) {
-    const auto& t = engine.tracks[panel.track];
-    const auto part = midi::importPart(path, panel.track, channel.getSelectedId() - 1, roundToInt(bar.getValue()),
+    const auto& t = engine.tracks[panel.trackIndex()];
+    const auto part = midi::importPart(path, panel.trackIndex(), channel.getSelectedId() - 1, roundToInt(bar.getValue()),
                                       t.steps(), t.resolution.load(), engine.swing.load(), engine.player.quantize.load(),
                                       !panel.isKit() && panel.bass().voices() > 1);
-    if (!bank.replace(panel.track, part.bank, overdub.getToggleState())) {
+    if (!bank.replace(panel.trackIndex(), part.bank, overdub.getToggleState())) {
         status = "Bank changed. Import again.";
         poll();
         return;
@@ -314,14 +314,14 @@ void PlayView::checkKeys() {
 
 void PlayView::poll() {
     if (!isVisible()) return;
-    if (bank.recording() && (!engine.player.recording() || !panel.device.ready())) { finish(); return; }
+    if (bank.recording() && (!engine.player.recording() || !panel.audioDevice().ready())) { finish(); return; }
     bank.poll();
     checkKeys();
     const bool capturing = bank.recording();
     const bool song = engine.timeline.read().enabled;
     record.setButtonText(capturing ? "Finish" : "Record");
     record.setToggleState(capturing, dontSendNotification);
-    record.setEnabled(panel.device.ready() && !song && !engine.midiIn.external());
+    record.setEnabled(panel.audioDevice().ready() && !song && !engine.midiIn.external());
     mode.setButtonText(song ? "Song on" : "Pattern");
     mode.setToggleState(song, dontSendNotification);
     for (auto* b : {&poly, &mode, &overdub, &count, &read, &write}) b->setEnabled(!capturing);
@@ -370,18 +370,18 @@ void PlayView::paint(Graphics& g) {
     text("Key velocity", 334, 57, 150, dim);
     text("Metronome", 520, 57, 150, amber);
     text("Click level", 691, 57, 168, dim);
-    const auto& track = engine.tracks[panel.track];
+    const auto& track = engine.tracks[panel.trackIndex()];
     const int position = engine.playing() && !engine.player.counting.load() && track.sounding.load() == track.selected()
         ? track.position.load() : -1;
     const int start = jmax(0, position / 16) * 16;
     const String slot = String(Pattern::label(track.selected()));
-    text(ui::trackName(panel.track) + "   /   " + slot, 18, 397, 140, mint, 17);
+    text(ui::trackName(panel.trackIndex()) + "   /   " + slot, 18, 397, 140, mint, 17);
     for (int i = 0; i < 16; ++i) {
         const int col = i + start;
         bool active = false;
         if (panel.isKit()) {
-            for (int r = 0; r < engine.kits[panel.track - 2].size(); ++r)
-                active |= engine.kits[panel.track - 2].lanes[r].pattern.get(col).enabled;
+            for (int r = 0; r < engine.kits[panel.trackIndex() - 2].size(); ++r)
+                active |= engine.kits[panel.trackIndex() - 2].lanes[r].pattern.get(col).enabled;
         } else for (int r = 0; r < panel.bass().voices(); ++r)
             active |= panel.bass().lane(r).get(col).enabled;
         g.setColour(col == position ? amber : col >= track.steps() ? ink : active ? mint : rim);

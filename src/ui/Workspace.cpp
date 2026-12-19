@@ -92,50 +92,35 @@ void Panel::pasteBank(bool duplicate) {
 }
 
 void Panel::setupRecovery() {
-    if (!recoveryLock.enter(0)) {
-        showError("Another instance owns crash recovery. Save edits in this window manually.");
-        return;
-    }
-    const auto dir = File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FreeBirth");
-    recovery = dir.getChildFile("Recovery.fbproj");
-    const auto folder = pathOf(dir);
-    if (recoveryCandidates(folder).empty()) return;
-    try {
-        if (auto loaded = loadRecovery(folder)) {
+    const auto dir = recoveryRoot != File{}
+        ? recoveryRoot
+        : File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FreeBirth");
+    recoveryStore = std::make_unique<RecoveryStore>(pathOf(dir));
+    std::optional<Project> loaded;
+    switch (recoveryStore->open(loaded)) {
+        case RecoveryStore::OpenResult::none: return;
+        case RecoveryStore::OpenResult::locked:
+            showError("Another instance owns crash recovery. Save edits in this window manually.");
+            return;
+        case RecoveryStore::OpenResult::failed:
+            showError("Cannot read the recovery files. Automatic recovery is paused to preserve them. Save manually.");
+            return;
+        case RecoveryStore::OpenResult::recovered:
             recovered = true;
             install(std::move(*loaded), {});
             return;
-        }
-    } catch (const std::exception&) {}
-    recoveryLock.exit();
-    recovery = File{};
-    showError("Cannot read the recovery files. Automatic recovery is paused to preserve them. Save manually.");
+    }
 }
 
 void Panel::discardRecovery() {
     recovered = false;
-    previousCopy.reset();
-    if (recovery == File{}) return;
-    clearRecovery(pathOf(recovery.getParentDirectory()));
+    if (recoveryStore) recoveryStore->discard();
 }
 
 void Panel::checkpoint(const Project& state) {
-    if (recovery == File{}) return;
-    if (!dirty) {
-        if (previousCopy) discardRecovery();
-        return;
-    }
-    if (previousCopy && state == *previousCopy) return;
-    try {
-        if (recovery.getParentDirectory().createDirectory().failed())
-            throw std::runtime_error("Cannot create the recovery directory.");
-        state.save(pathOf(recovery));
-        previousCopy = state;
-        recoveryWarning = false;
-    } catch (const std::exception&) {
-        if (!recoveryWarning) showError("Automatic recovery copy failed. Save your changes manually.");
-        recoveryWarning = true;
-    }
+    if (!recoveryStore) return;
+    if (recoveryStore->checkpoint(state, dirty))
+        showError("Automatic recovery copy failed. Save your changes manually.");
 }
 
 void Panel::pollWorkspace() {
@@ -151,16 +136,18 @@ void Panel::pollWorkspace() {
         }
         if (dirty && message == "Saved") message.clear();
     }
-    if (worker.joinable()) {
-        if (complete.load()) {
-            worker.join();
+    if (exporter && exporter->running()) {
+        if (exporter->joinIfComplete()) {
             projectUi->setExporting(false, 0);
-            message = exportError.isEmpty() ? "Exported" : "";
-            if (exportError == "Cancelled") message = exportError;
-            else if (exportError.isNotEmpty()) showError(exportError);
-        } else projectUi->setExporting(true, progress.load());
+            const auto errorText = exporter->errorMessage();
+            const auto error = String::fromUTF8(errorText.c_str());
+            message = error.isEmpty() ? "Exported" : "";
+            if (error == "Cancelled") message = error;
+            else if (error.isNotEmpty()) showError(error);
+        } else projectUi->setExporting(true, exporter->progress());
     }
     syncProjectPanel();
+    repaint(952, 14, 288, 700);
 }
 
 void Panel::syncControlsFromEngine() {
@@ -202,7 +189,7 @@ void Panel::requestClose() {
                                          "Wait for the current file operation before closing.");
         return;
     }
-    if (worker.joinable()) {
+    if (exporter && exporter->running()) {
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Export running",
                                          "Wait for the render or cancel it before closing.");
         return;
@@ -214,7 +201,7 @@ void Panel::showError(const String& error) {
     AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "FreeBirth", error);
 }
 
-void Panel::choose(Action action) {
+void Panel::chooseFile(Action action) {
     playingView->finish();
     live->finish();
     const bool midi = action == Action::readMidi || action == Action::writeMidi;
@@ -252,6 +239,14 @@ void Panel::choose(Action action) {
     });
 }
 
+void Panel::openProject(const File& file) {
+    processFile(Action::open, file);
+}
+
+void Panel::saveProject(const File& file) {
+    processFile(Action::save, file);
+}
+
 void Panel::processFile(Action action, const File& file) {
     playingView->finish();
     live->finish();
@@ -261,12 +256,14 @@ void Panel::processFile(Action action, const File& file) {
         else if (action == Action::wave || action == Action::stems) startExport(file, action == Action::stems);
         else if (action == Action::open) {
             auto project = Project::load(pathOf(file));
-            recovered = file == recovery || !(file.hasFileExtension("fbproj") || file.hasFileExtension("rbnext"));
+            recovered = recoveryStore && pathOf(file) == recoveryStore->path();
+            if (!recovered) recovered = !(file.hasFileExtension("fbproj") || file.hasFileExtension("rbnext"));
             install(std::move(project), recovered ? File{} : file);
         } else {
             auto destination = file;
             if (action == Action::save) destination = fileOf(projectSavePath(pathOf(file)));
-            if (file == recovery || destination == recovery)
+            if (recoveryStore && !recoveryStore->path().empty()
+                && (pathOf(file) == recoveryStore->path() || pathOf(destination) == recoveryStore->path()))
                 throw std::runtime_error("Choose a file outside the recovery location.");
             auto state = Project::capture(device.engine);
             state.save(pathOf(destination));
@@ -321,25 +318,12 @@ void Panel::install(Project state, File file) {
 }
 
 void Panel::startExport(File file, bool stems) {
-    if (worker.joinable()) return;
+    if (exporter && exporter->running()) return;
     const auto options = projectUi->exportOptions();
-    progress.store(0);
-    complete.store(false);
-    cancel.store(false);
-    exportError.clear();
     message.clear();
     syncProjectPanel();
-    worker = std::thread([this, options, file, stems, state = Project::capture(device.engine)] {
-        try {
-            ScopedNoDenormals denormals;
-            const bool ok = stems ? options.stems(state, pathOf(file), &cancel, &progress)
-                                  : options.render(state, pathOf(file), &cancel, &progress);
-            if (!ok) exportError = "Cancelled";
-        } catch (const std::exception& e) {
-            exportError = String::fromUTF8(e.what());
-        }
-        complete.store(true);
-    });
+    if (!exporter) exporter = std::make_unique<ExportWorker>();
+    exporter->start(options, pathOf(file), stems, Project::capture(device.engine));
     projectUi->setExporting(true, 0);
 }
 }

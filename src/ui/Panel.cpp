@@ -6,17 +6,18 @@ namespace fb {
 using namespace juce;
 using namespace ui;
 void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
-    ui::addButton(style, *this, b, bounds, on);
+    ui::addButton(look, *this, b, bounds, on);
 }
 
 void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
                       int low, int high, int initial, const String& unit, bool rotary,
                       const String& tooltipText) {
-    ui::addSlider(style, *this, s, bounds, name, low, high, initial, unit, rotary, tooltipText);
+    ui::addSlider(look, *this, s, bounds, name, low, high, initial, unit, rotary, tooltipText);
 }
 
-Panel::Panel(Device& d) : device(d),
+Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     editors{PatternEditor(d.engine.bass[0]), PatternEditor(d.engine.bass[1])} {
+    recoveryRoot = std::move(recoveryFolder);
     setTitle("FreeBirth groovebox");
     setSize(1260, 726);
     setOpaque(true);
@@ -34,23 +35,23 @@ Panel::Panel(Device& d) : device(d),
     transport->setBounds(18, 64, 924, 86);
     ProjectPanel::Actions projectActions;
     projectActions.onNew = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
-    projectActions.onOpen = [this] { confirmDiscard([this] { choose(Action::open); }); };
+    projectActions.onOpen = [this] { confirmDiscard([this] { chooseFile(Action::open); }); };
     projectActions.onSave = [this] {
-        if (currentFile == File{}) choose(Action::save);
+        if (currentFile == File{}) chooseFile(Action::save);
         else processFile(Action::save, currentFile);
     };
-    projectActions.onSaveAs = [this] { choose(Action::save); };
+    projectActions.onSaveAs = [this] { chooseFile(Action::save); };
     projectActions.onExport = [this] {
-        if (worker.joinable() && !complete.load()) {
-            cancel.store(true);
+        if (exporter && exporter->running() && !exporter->complete()) {
+            exporter->cancel();
             return;
         }
-        if (worker.joinable()) pollWorkspace();
-        choose(Action::wave);
+        if (exporter && exporter->running()) pollWorkspace();
+        chooseFile(Action::wave);
     };
     projectUi = std::make_unique<ProjectPanel>(std::move(projectActions));
     addAndMakeVisible(*projectUi);
-    projectUi->setBounds(950, 12, 292, 138);
+    projectUi->setBounds(952, 14, 288, 134);
     PatternBankPanel::Actions bankActions;
     bankActions.onBank = [this](int i) {
         editor().endDrag();
@@ -67,11 +68,11 @@ Panel::Panel(Device& d) : device(d),
     bankActions.onPreset = [this] { selectTrack(track); };
     patternBankUi = std::make_unique<PatternBankPanel>(device.engine, std::move(bankActions));
     addAndMakeVisible(*patternBankUi);
-    patternBankUi->setBounds(950, 158, 292, 186);
+    patternBankUi->setBounds(952, 160, 288, 182);
     mixerUi = std::make_unique<MixerPanel>(device.engine,
         [this](int i, bool muted) { header->setMuted(i, muted); });
     addAndMakeVisible(*mixerUi);
-    mixerUi->setBounds(950, 352, 292, 362);
+    mixerUi->setBounds(952, 354, 288, 358);
     FooterPanel::Actions footerActions;
     footerActions.isKit = [this] { return isKit(); };
     footerActions.getStep = [this] { return isKit() ? grid().selectedHit() : bass().pattern.get(selected); };
@@ -113,7 +114,7 @@ Panel::Panel(Device& d) : device(d),
     trackActions.onChip = [this] { showChip(!chip->isVisible()); };
     trackControlsUi = std::make_unique<TrackControls>(device.engine, std::move(trackActions));
     addAndMakeVisible(*trackControlsUi);
-    trackControlsUi->setBounds(150, 158, 780, 237);
+    trackControlsUi->setBounds(20, 160, 920, 235);
     setupPattern();
     setupTracks();
     setupWorkspace();
@@ -221,12 +222,11 @@ Panel::~Panel() {
     sound.reset();
     live.reset();
     timelineView.reset();
-    if (recovery != File{}) recoveryLock.exit();
-    cancel.store(true);
-    if (worker.joinable()) worker.join();
     chooser.reset();
     if (dialog != nullptr)
         delete dialog.getComponent();
+    exporter.reset();
+    recoveryStore.reset();
     if (trackControlsUi) trackControlsUi->dockChip();
     for (Component* c : getChildren())
         c->setLookAndFeel(nullptr);
