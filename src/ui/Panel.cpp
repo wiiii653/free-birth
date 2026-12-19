@@ -93,6 +93,11 @@ Panel::Panel(Device& d) : device(d),
         [this] { showRoll(true); }, [this] { togglePoly(); });
     addAndMakeVisible(*voiceUi);
     voiceUi->setBounds(18, 158, 924, 186);
+    patternUi = std::make_unique<SynthPatternPanel>(device.engine,
+        [this]() -> PatternEditor& { return editor(); },
+        [this](int i) { selectStep(i); }, [this] { updateHistory(); });
+    addAndMakeVisible(*patternUi);
+    patternUi->setBounds(18, 352, 924, 298);
     setupPattern();
     addButton(sampleButton, {163, 168, 139, 33}, mint);
     sampleButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
@@ -158,11 +163,7 @@ void Panel::selectTrack(int i, bool stay) {
     for (int j = 0; j < 2; ++j)
         grids[j]->setVisible(track == j + 2);
     voiceUi->setTrack(track, isKit());
-    for (auto& c : columns)
-        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
-            b->setVisible(!isKit());
-    for (auto* s : {&note, &gate, &velocity})
-        s->setVisible(!isKit());
+    patternUi->setTrack(track, isKit());
     syncPoly();
     sampleButton.setVisible(isKit());
     if (isKit()) {
@@ -224,52 +225,6 @@ void Panel::setupPattern() {
     redo.onClick = [this] { editor().redo(); refreshEditor(); };
     clear.onClick = [this] { editor().clear(); refreshEditor(); };
     restore.onClick = [this] { editor().restore(); refreshEditor(); };
-    for (int i = 0; i < Clock::steps; ++i) {
-        const int x = columnX(i);
-        auto& c = columns[i];
-        addButton(c.pitch, {x, 422, 46, 38}, mint);
-        addButton(c.on, {x, 463, 46, 24}, mint);
-        addButton(c.accent, {x, 490, 46, 24}, amber);
-        addButton(c.slide, {x, 517, 46, 24}, lilac);
-        const auto id = "Page column " + String(i + 1);
-        c.pitch.setTooltip(id + " - select to edit pitch, velocity and gate.");
-        c.on.setTooltip(id + " - play or rest (G).");
-        c.accent.setTooltip(id + " - accent (A).");
-        c.slide.setTooltip(id + " - hold into the next step (S).");
-        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide}) {
-            b->setTitle(b->getTooltip());
-            b->onClick = [this, i, b] {
-                if (isKit()) return;
-                auto& col = columns[i];
-                auto step = bass().pattern.get(page() * Clock::steps + i);
-                if (b == &col.on) step.enabled = !step.enabled;
-                if (b == &col.accent) step.accent = !step.accent;
-                if (b == &col.slide) step.slide = !step.slide;
-                selectStep(page() * Clock::steps + i);
-                if (b != &col.pitch)
-                    editStep(step);
-            };
-        }
-    }
-    addSlider(note, {160, 593, 236, 36}, "MIDI note", Pattern::minNote, Pattern::maxNote, 36, "");
-    addSlider(velocity, {420, 593, 232, 36}, "Velocity", 1, 127, 100, "");
-    addSlider(gate, {676, 593, 240, 36}, "Gate", 1, 100, 60, "%");
-    for (auto* s : {&note, &velocity, &gate}) {
-        s->onDragStart = [this] { editor().beginDrag(); };
-        s->onDragEnd = [this] { editor().endDrag(); };
-        s->onValueChange = [this, s] {
-            if (isKit()) return;
-            auto step = bass().pattern.get(selected);
-            const auto value = roundToInt(s->getValue());
-            if (s == &note) step.note = value;
-            if (s == &velocity) step.velocity = value;
-            if (s == &gate) step.gate = value;
-            editor().edit(selected, step);
-            updateHistory();
-            columns[selected % Clock::steps].pitch.setButtonText(noteName(step.note));
-            repaint();
-        };
-    }
     selectStep(0);
 }
 
@@ -278,32 +233,7 @@ void Panel::selectStep(int i) {
     selected = i;
     syncPages();
     syncStepTools();
-    const auto step = bass().pattern.get(i);
-    note.setValue(step.note, dontSendNotification);
-    velocity.setValue(step.velocity, dontSendNotification);
-    gate.setValue(step.gate, dontSendNotification);
-    for (int j = 0; j < Clock::steps; ++j) {
-        auto& c = columns[j];
-        const int index = page() * Clock::steps + j;
-        const auto data = bass().pattern.get(index);
-        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
-            b->setAlpha(index < device.engine.tracks[track].steps() ? 1.f : 0.4f);
-        const auto prefix = ui::trackName(track) + " step " + String(index + 1) + ", ";
-        c.pitch.setTitle(prefix + noteName(data.note) + (data.customized() ? ", custom settings" : "")
-                         + (index < device.engine.tracks[track].steps() ? "" : ", outside loop"));
-        c.on.setTitle(prefix + (data.enabled ? "on" : "rest"));
-        c.accent.setTitle(prefix + (data.accent ? "accent on" : "accent off"));
-        c.slide.setTitle(prefix + (data.slide ? "slide on" : "slide off"));
-        c.on.setButtonText(data.enabled ? "On" : "");
-        c.accent.setButtonText(data.accent ? "A" : "");
-        c.slide.setButtonText(data.slide ? "S" : "");
-        c.pitch.setButtonText(noteName(data.note));
-        c.pitch.setToggleState(index == i, dontSendNotification);
-        c.on.setToggleState(data.enabled, dontSendNotification);
-        c.accent.setToggleState(data.accent, dontSendNotification);
-        c.slide.setToggleState(data.slide, dontSendNotification);
-    }
-    repaint();
+    patternUi->setSelected(selected);
 }
 
 void Panel::editStep(Step step) {
@@ -513,50 +443,15 @@ void Panel::timerCallback() {
         const auto& t = device.engine.tracks[track];
         grid().setPosition(device.engine.playing() && t.sounding.load() == t.selected() ? t.position.load() : -1, t.steps());
     }
-    if (!isKit())
-        repaint(116, 356, 818, 66);
+    patternUi->poll();
 }
 
 void Panel::paint(Graphics& g) {
-    const bool running = device.engine.playing();
-    const auto& current = device.engine.tracks[track];
-    const int step = !running ? 0 : current.sounding.load() == current.selected() ? current.position.load() : -1;
     g.fillAll(base);
     if (isKit()) {
         box(g, {20, 160, 920, 488.f}, surface, rim);
         label(g, "Length", 683, 169, 70, 32, 15, dim);
         label(g, track == 2 ? "DRUM / 08" : "DRUM / 09", 40, 169, 120, 32, 18, mint);
-        return;
     }
-
-    box(g, {20, 354, 920, 294}, surface, rim);
-    label(g, bass().voices() > 1 ? "VOICE 1" : "PATTERN", 40, 364, 95, 30, 17, bright);
-    constexpr const char* divisions[]{"1/16", "1/8", "1/16T", "1/32"};
-    label(g, String(current.steps()) + " steps   /   " + divisions[jlimit(0, 3, current.resolution.load())], 142, 364, 210, 30, 15, dim);
-    label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);
-    label(g, step < 0 ? String("--") : String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
-    label(g, "/ " + String(current.steps()), 877, 364, 50, 30, 18, dim);
-    label(g, "Note", 40, 422, 70, 38, 15, dim);
-    label(g, "On", 40, 463, 70, 24, 15, mint);
-    label(g, "Accent", 40, 490, 70, 24, 15, amber);
-    label(g, "Slide", 40, 517, 70, 24, 15, lilac);
-    for (int i = 0; i < Clock::steps; ++i) {
-        const int x = columnX(i);
-        if (bass().pattern.get(page() * Clock::steps + i).customized()) {
-            g.setColour(lilac);
-            g.fillRoundedRectangle(float(x + 11), 419, 24, 3, 1);
-        }
-        if (running && page() * Clock::steps + i == step)
-            box(g, {float(x + 2), 396, 42, 23}, amber, amber, 4);
-        label(g, String(page() * Clock::steps + i + 1).paddedLeft('0', 2), x, 396, 46, 23, 15,
-              running && page() * Clock::steps + i == step ? ink : i % 4 == 0 ? bright : dim, Justification::centred);
-    }
-    g.setColour(rim);
-    g.drawHorizontalLine(555, 40, 920);
-    label(g, "STEP  " + String(selected + 1).paddedLeft('0', 2), 42, 569, 100, 24, 15, dim);
-    label(g, noteName(roundToInt(note.getValue())), 42, 594, 110, 32, 26, mint);
-    label(g, "MIDI note", 166, 569, 200, 24, 15, dim);
-    label(g, "Velocity", 426, 569, 200, 24, 15, dim);
-    label(g, "Gate", 682, 569, 200, 24, 15, dim);
 }
 }

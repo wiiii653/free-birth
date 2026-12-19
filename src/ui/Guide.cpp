@@ -140,7 +140,7 @@ void Panel::jump(bool backwards) {
             else if (timelineView->isVisible()) timelineView->focusEditor();
             else if (performance->isVisible()) performance->focusEditor();
             else if (isKit()) grid().focusHit();
-            else columns[selected % Clock::steps].pitch.grabKeyboardFocus();
+            else synthPattern().focusStep(selected % Clock::steps);
             break;
         case 2: footerPanel().focusSong(); break;
         case 3: projectPanel().focusSave(); break;
