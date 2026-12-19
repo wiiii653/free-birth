@@ -73,6 +73,11 @@ void HeaderPanel::syncMutes(const Project& project) {
         setMuted(i, project.tracks[size_t(i)].mute);
 }
 
+void HeaderPanel::syncMutesFromEngine(const Engine& current) {
+    for (int i = 0; i < 4; ++i)
+        setMuted(i, current.tracks[size_t(i)].muted.load() != 0);
+}
+
 void HeaderPanel::setStatus(const String& status) {
     audio.setTooltip(status + "\nChoose output device, sample rate and buffer size.");
 }

@@ -16,6 +16,7 @@ public:
     void setLiveActive(bool active);
     void setMuted(int track, bool muted);
     void syncMutes(const Project& project);
+    void syncMutesFromEngine(const Engine& engine);
     void setStatus(const juce::String& status);
 private:
     ui::Style style;

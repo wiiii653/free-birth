@@ -36,90 +36,7 @@ void Panel::setupWorkspace() {
             for (auto& lane : bank.lanes) lane = {};
         }
     }
-    for (int i = 0; i < 4; ++i) {
-        const int y = 390 + i * 79;
-        addButton(channelMute[i], {1151, y, 37, 28}, amber);
-        addButton(solo[i], {1190, y, 37, 28}, violet);
-        channelMute[i].setButtonText("M");
-        solo[i].setButtonText("S");
-        channelMute[i].setTooltip("Mute " + ui::trackName(i));
-        solo[i].setTooltip("Solo " + ui::trackName(i) + ". Mute takes priority.");
-        for (auto* button : {&channelMute[i], &solo[i]}) {
-            button->setTitle(button->getTooltip());
-            button->setClickingTogglesState(true);
-        }
-        channelMute[i].onClick = [this, i] {
-            header->setMuted(i, channelMute[i].getToggleState());
-            device.engine.tracks[i].muted.store(channelMute[i].getToggleState());
-        };
-        solo[i].onClick = [this, i] { device.engine.tracks[i].solo.store(solo[i].getToggleState()); };
-        addSlider(channelGain[i], {964, y + 32, 144, 30}, "Gain", -60, 6, 0, " dB");
-        channelGain[i].setSkewFactorFromMidPoint(-12);
-        channelGain[i].setTitle(ui::trackName(i) + " gain");
-        addSlider(pan[i], {1111, y + 32, 119, 30}, "Pan", -100, 100, 0, "");
-        pan[i].setTitle(ui::trackName(i) + " pan");
-        pan[i].setTooltip("Pan from -100 (left) to +100 (right). Double-click to centre.");
-        channelGain[i].onValueChange = [this, i] {
-            device.engine.tracks[i].gain.store(roundToInt(channelGain[i].getValue()));
-        };
-        pan[i].onValueChange = [this, i] {
-            device.engine.tracks[i].pan.store(roundToInt(pan[i].getValue()));
-        };
-        const String delayHelp = "Delay send, 0 to 100%, after gain, pan, mute and solo. Follows Time and Feedback automation. WAV and Tail include sends; stems stay dry.";
-        addSlider(sendDelay[i], {964, y + 32, 144, 30}, "Delay send", 0, 100, 0, "%", false, delayHelp);
-        sendDelay[i].setColour(Slider::thumbColourId, violet);
-        sendDelay[i].setColour(Slider::trackColourId, violet.darker(0.2f));
-        sendDelay[i].setTitle(ui::trackName(i) + " delay send");
-        sendDelay[i].onValueChange = [this, i] {
-            device.engine.tracks[i].delaySend.store(roundToInt(sendDelay[i].getValue()));
-        };
-        const String reverbHelp = "Reverb send, 0 to 100%, after gain, pan, mute and solo. Follows Decay automation. WAV and Tail include sends; stems stay dry.";
-        addSlider(sendReverb[i], {1111, y + 32, 119, 30}, "Reverb send", 0, 100, 0, "%", false, reverbHelp);
-        sendReverb[i].setColour(Slider::thumbColourId, violet);
-        sendReverb[i].setColour(Slider::trackColourId, violet.darker(0.2f));
-        sendReverb[i].setTitle(ui::trackName(i) + " reverb send");
-        sendReverb[i].onValueChange = [this, i] {
-            device.engine.tracks[i].reverbSend.store(roundToInt(sendReverb[i].getValue()));
-        };
-    }
-    addButton(mixerButton, {966, 357, 80, 28}, violet);
-    mixerButton.setName("Mixer view");
-    mixerButton.setClickingTogglesState(false);
-    mixerButton.onClick = [this] { sendView = !sendView; applyMixerView(); };
-    applyMixerView();
     syncWorkspace();
-}
-
-void Panel::applyMixerView() {
-    for (int i = 0; i < 4; ++i) {
-        channelGain[i].setVisible(!sendView);
-        pan[i].setVisible(!sendView);
-        sendDelay[i].setVisible(sendView);
-        sendReverb[i].setVisible(sendView);
-    }
-    refreshMixerButton();
-    repaint(952, 354, 288, 60);
-}
-
-void Panel::refreshMixerButton() {
-    bool anySend = false;
-    for (int i = 0; i < 4; ++i)
-        anySend |= device.engine.tracks[i].delaySend.load() > 0
-                || device.engine.tracks[i].reverbSend.load() > 0;
-    const bool dot = !sendView && anySend;
-    const int state = (sendView ? 2 : 0) + (dot ? 1 : 0);
-    if (state == mixerButtonState) return;
-    mixerButtonState = state;
-    mixerButton.setButtonText(sendView ? "Sends" : "Mixer");
-    mixerButton.setToggleState(sendView, dontSendNotification);
-    mixerButton.setTitle(sendView ? "Sends view: show gain and pan" : "Mixer view: show delay and reverb sends");
-    mixerButton.setTooltip(state == 2
-        ? "Showing Delay and Reverb sends. Click to show gain and pan. WAV and Tail include sends; stems stay dry."
-        : state == 1
-            ? "The lilac dot means a send is above zero. Click to show Delay and Reverb sends. WAV and Tail include sends; stems stay dry."
-            : "Show Delay and Reverb sends. A lilac dot marks a send above zero. WAV and Tail include sends; stems stay dry.");
-    mixerButton.getProperties().set("sendDot", dot);
-    mixerButton.repaint();
 }
 
 void Panel::syncWorkspace() {
@@ -174,40 +91,6 @@ void Panel::pasteBank(bool duplicate) {
     refreshEditor();
 }
 
-void Panel::paintWorkspace(Graphics& g) {
-    auto label = [&](const String& s, int x, int y, int w, Colour colour, float size = 15.f, int height = 26) {
-        g.setColour(colour);
-        g.setFont(FontOptions(size, Font::bold));
-        g.drawText(s, x, y, w, height, Justification::centredLeft);
-    };
-    {
-        const Rectangle<float> rect{952, 354, 288, 358};
-        g.setColour(surface);
-        g.fillRoundedRectangle(rect, 10);
-        g.setColour(rim);
-        g.drawRoundedRectangle(rect.reduced(0.5f), 10, 1);
-    }
-    if (sendView) {
-        label("Delay", 1053, 360, 57, dim);
-        label("Reverb", 1113, 360, 64, dim);
-    } else {
-        label("Gain", 1053, 360, 57, dim);
-        label("Pan", 1119, 360, 52, dim);
-    }
-    label("M / S", 1182, 360, 49, dim);
-    for (int i = 0; i < 4; ++i) {
-        const int y = 390 + i * 79;
-        g.setColour(rim);
-        g.drawHorizontalLine(y - 4, 968, 1225);
-        label(ui::trackName(i), 968, y, 72, track == i ? mint : bright, 14.f);
-        const float db = Decibels::gainToDecibels(peaks[i]);
-        for (int j = 0; j < 18; ++j) {
-            g.setColour(db < -54 + j * 3 ? ink : j >= 16 ? amber : mint);
-            g.fillRoundedRectangle(1040 + 6.f * j, float(y + 9), 4, 9, 1);
-        }
-    }
-}
-
 void Panel::setupRecovery() {
     if (!recoveryLock.enter(0)) {
         showError("Another instance owns crash recovery. Save edits in this window manually.");
@@ -256,14 +139,8 @@ void Panel::checkpoint(const Project& state) {
 }
 
 void Panel::pollWorkspace() {
-    for (int i = 0; i < 4; ++i) {
-        auto& t = device.engine.tracks[i];
-        channelMute[i].setToggleState(t.muted.load(), dontSendNotification);
-        peaks[i] = jmax(t.peak.exchange(0), peaks[i] * 0.83f);
-        if (peaks[i] < 0.00001f) peaks[i] = 0;
-    }
+    mixerUi->poll();
     patternBankUi->poll();
-    refreshMixerButton();
     if (++tick == 10) {
         tick = 0;
         const auto state = Project::capture(device.engine);
@@ -284,7 +161,13 @@ void Panel::pollWorkspace() {
         } else projectUi->setExporting(true, progress.load());
     }
     syncProjectPanel();
-    repaint(952, 14, 288, 700);
+}
+
+void Panel::syncControlsFromEngine() {
+    header->syncMutesFromEngine(device.engine);
+    mixerUi->syncFromEngine();
+    transport->syncFromEngine();
+    if (performance) performance->syncKnobs();
 }
 
 void Panel::syncProjectPanel() {
@@ -417,22 +300,13 @@ void Panel::install(Project state, File file) {
     for (auto& ed : editors) ed.reset();
     for (auto& g : grids) g->reset();
     transport->sync(saved);
-    for (int i = 0; i < 4; ++i) {
-        const auto& t = saved.tracks[i];
-        channelGain[i].setValue(t.gain, dontSendNotification);
-        pan[i].setValue(t.pan, dontSendNotification);
-        sendDelay[i].setValue(t.delaySend, dontSendNotification);
-        sendReverb[i].setValue(t.reverbSend, dontSendNotification);
-        channelMute[i].setToggleState(t.mute, dontSendNotification);
-        solo[i].setToggleState(t.solo, dontSendNotification);
-    }
+    mixerUi->sync(saved);
     header->syncMutes(saved);
-    peaks = {};
     transport->resetMeter();
     selections = {};
     selected = 0;
     selectTrack(0);
-    refreshMixerButton();
+    mixerUi->refreshButton();
     if (saved.missing()) {
         for (int k = 0; k < 2; ++k)
             for (int row = 0; row < device.engine.kits[k].size(); ++row)

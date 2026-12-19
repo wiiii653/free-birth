@@ -68,6 +68,10 @@ Panel::Panel(Device& d) : device(d),
     patternBankUi = std::make_unique<PatternBankPanel>(device.engine, std::move(bankActions));
     addAndMakeVisible(*patternBankUi);
     patternBankUi->setBounds(950, 158, 292, 186);
+    mixerUi = std::make_unique<MixerPanel>(device.engine,
+        [this](int i, bool muted) { header->setMuted(i, muted); });
+    addAndMakeVisible(*mixerUi);
+    mixerUi->setBounds(950, 352, 292, 362);
     addButton(help, {767, 685, 83, 27}, mint);
     help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
     help.onClick = [this] { showGuide(); };
@@ -153,6 +157,7 @@ void Panel::selectTrack(int i, bool stay) {
     patternPage = device.engine.tracks[track].selected() / Pattern::pageSize;
     group = -1;
     header->setTrack(track);
+    mixerUi->setTrack(track);
     for (int j = 0; j < 2; ++j)
         grids[j]->setVisible(track == j + 2);
     for (auto& knob : knobs)
@@ -571,7 +576,6 @@ void Panel::paint(Graphics& g) {
     const auto& current = device.engine.tracks[track];
     const int step = !running ? 0 : current.sounding.load() == current.selected() ? current.position.load() : -1;
     g.fillAll(base);
-    paintWorkspace(g);
     label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
     label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
     label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);

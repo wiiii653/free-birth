@@ -1,0 +1,176 @@
+#include "MixerPanel.h"
+#include "project/Project.h"
+
+namespace fb {
+using namespace juce;
+
+MixerPanel::MixerPanel(Engine& e, std::function<void(int, bool)> onMuteChanged)
+    : engine(e), muteChanged(std::move(onMuteChanged)) {
+    setComponentID("Mixer");
+    setTitle("Mixer");
+    ui::addButton(style, *this, mixerButton, {}, ui::violet);
+    mixerButton.setName("Mixer view");
+    mixerButton.setClickingTogglesState(false);
+    mixerButton.onClick = [this] { sendView = !sendView; applyView(); };
+    for (int i = 0; i < 4; ++i) {
+        const int y = 390 + i * 79;
+        ui::addButton(style, *this, channelMute[size_t(i)], {201, y - 352, 37, 28}, ui::amber);
+        ui::addButton(style, *this, solo[size_t(i)], {240, y - 352, 37, 28}, ui::violet);
+        channelMute[size_t(i)].setButtonText("M");
+        solo[size_t(i)].setButtonText("S");
+        channelMute[size_t(i)].setTooltip("Mute " + ui::trackName(i));
+        solo[size_t(i)].setTooltip("Solo " + ui::trackName(i) + ". Mute takes priority.");
+        for (auto* button : {&channelMute[size_t(i)], &solo[size_t(i)]}) {
+            button->setTitle(button->getTooltip());
+            button->setClickingTogglesState(true);
+        }
+        channelMute[size_t(i)].onClick = [this, i] {
+            const bool muted = channelMute[size_t(i)].getToggleState();
+            engine.tracks[size_t(i)].muted.store(muted);
+            if (muteChanged) muteChanged(i, muted);
+        };
+        solo[size_t(i)].onClick = [this, i] {
+            engine.tracks[size_t(i)].solo.store(solo[size_t(i)].getToggleState());
+        };
+        ui::addSlider(style, *this, channelGain[size_t(i)], {14, y - 352 + 32, 144, 30},
+                      "Gain", -60, 6, 0, " dB");
+        channelGain[size_t(i)].setSkewFactorFromMidPoint(-12);
+        channelGain[size_t(i)].setTitle(ui::trackName(i) + " gain");
+        ui::addSlider(style, *this, pan[size_t(i)], {161, y - 352 + 32, 119, 30},
+                      "Pan", -100, 100, 0, "");
+        pan[size_t(i)].setTitle(ui::trackName(i) + " pan");
+        pan[size_t(i)].setTooltip("Pan from -100 (left) to +100 (right). Double-click to centre.");
+        channelGain[size_t(i)].onValueChange = [this, i] {
+            engine.tracks[size_t(i)].gain.store(roundToInt(channelGain[size_t(i)].getValue()));
+        };
+        pan[size_t(i)].onValueChange = [this, i] {
+            engine.tracks[size_t(i)].pan.store(roundToInt(pan[size_t(i)].getValue()));
+        };
+        const String delayHelp = "Delay send, 0 to 100%, after gain, pan, mute and solo. Follows Time and Feedback automation. WAV and Tail include sends; stems stay dry.";
+        ui::addSlider(style, *this, sendDelay[size_t(i)], {14, y - 352 + 32, 144, 30},
+                      "Delay send", 0, 100, 0, "%", false, delayHelp);
+        sendDelay[size_t(i)].setColour(Slider::thumbColourId, ui::violet);
+        sendDelay[size_t(i)].setColour(Slider::trackColourId, ui::violet.darker(0.2f));
+        sendDelay[size_t(i)].setTitle(ui::trackName(i) + " delay send");
+        sendDelay[size_t(i)].onValueChange = [this, i] {
+            engine.tracks[size_t(i)].delaySend.store(roundToInt(sendDelay[size_t(i)].getValue()));
+        };
+        const String reverbHelp = "Reverb send, 0 to 100%, after gain, pan, mute and solo. Follows Decay automation. WAV and Tail include sends; stems stay dry.";
+        ui::addSlider(style, *this, sendReverb[size_t(i)], {161, y - 352 + 32, 119, 30},
+                      "Reverb send", 0, 100, 0, "%", false, reverbHelp);
+        sendReverb[size_t(i)].setColour(Slider::thumbColourId, ui::violet);
+        sendReverb[size_t(i)].setColour(Slider::trackColourId, ui::violet.darker(0.2f));
+        sendReverb[size_t(i)].setTitle(ui::trackName(i) + " reverb send");
+        sendReverb[size_t(i)].onValueChange = [this, i] {
+            engine.tracks[size_t(i)].reverbSend.store(roundToInt(sendReverb[size_t(i)].getValue()));
+        };
+    }
+    applyView();
+}
+
+void MixerPanel::resized() {
+    mixerButton.setBounds(16, 5, 80, 28);
+    for (int i = 0; i < 4; ++i) {
+        const int y = 38 + i * 79;
+        channelMute[size_t(i)].setBounds(201, y, 37, 28);
+        solo[size_t(i)].setBounds(240, y, 37, 28);
+        channelGain[size_t(i)].setBounds(14, y + 32, 144, 30);
+        pan[size_t(i)].setBounds(161, y + 32, 119, 30);
+        sendDelay[size_t(i)].setBounds(14, y + 32, 144, 30);
+        sendReverb[size_t(i)].setBounds(161, y + 32, 119, 30);
+    }
+}
+
+void MixerPanel::paint(Graphics& g) {
+    ui::box(g, {2, 2, 288, 358}, ui::surface, ui::rim);
+    if (sendView) {
+        ui::label(g, "Delay", 103, 8, 57, 26, 15, ui::dim);
+        ui::label(g, "Reverb", 163, 8, 64, 26, 15, ui::dim);
+    } else {
+        ui::label(g, "Gain", 103, 8, 57, 26, 15, ui::dim);
+        ui::label(g, "Pan", 169, 8, 52, 26, 15, ui::dim);
+    }
+    ui::label(g, "M / S", 232, 8, 49, 26, 15, ui::dim);
+    for (int i = 0; i < 4; ++i) {
+        const int y = 38 + i * 79;
+        g.setColour(ui::rim);
+        g.drawHorizontalLine(y - 4, 18, 275);
+        ui::label(g, ui::trackName(i), 18, y, 72, 26, 14, currentTrack == i ? ui::mint : ui::bright);
+        const float db = Decibels::gainToDecibels(peaks[size_t(i)]);
+        for (int j = 0; j < 18; ++j) {
+            g.setColour(db < -54 + j * 3 ? ui::ink : j >= 16 ? ui::amber : ui::mint);
+            g.fillRoundedRectangle(90 + 6.f * j, y + 9.f, 4, 9, 1);
+        }
+    }
+}
+
+void MixerPanel::applyView() {
+    for (int i = 0; i < 4; ++i) {
+        channelGain[size_t(i)].setVisible(!sendView);
+        pan[size_t(i)].setVisible(!sendView);
+        sendDelay[size_t(i)].setVisible(sendView);
+        sendReverb[size_t(i)].setVisible(sendView);
+    }
+    refreshButton();
+    repaint(0, 2, 292, 64);
+}
+
+void MixerPanel::refreshButton() {
+    bool anySend = false;
+    for (int i = 0; i < 4; ++i)
+        anySend |= engine.tracks[size_t(i)].delaySend.load() > 0
+                || engine.tracks[size_t(i)].reverbSend.load() > 0;
+    const bool dot = !sendView && anySend;
+    const int state = (sendView ? 2 : 0) + (dot ? 1 : 0);
+    if (state == buttonState) return;
+    buttonState = state;
+    mixerButton.setButtonText(sendView ? "Sends" : "Mixer");
+    mixerButton.setToggleState(sendView, dontSendNotification);
+    mixerButton.setTitle(sendView ? "Sends view: show gain and pan" : "Mixer view: show delay and reverb sends");
+    mixerButton.setTooltip(state == 2
+        ? "Showing Delay and Reverb sends. Click to show gain and pan. WAV and Tail include sends; stems stay dry."
+        : state == 1
+            ? "The lilac dot means a send is above zero. Click to show Delay and Reverb sends. WAV and Tail include sends; stems stay dry."
+            : "Show Delay and Reverb sends. A lilac dot marks a send above zero. WAV and Tail include sends; stems stay dry.");
+    mixerButton.getProperties().set("sendDot", dot);
+    mixerButton.repaint();
+}
+
+void MixerPanel::sync(const Project& project) {
+    for (int i = 0; i < 4; ++i) {
+        const auto& t = project.tracks[size_t(i)];
+        channelGain[size_t(i)].setValue(t.gain, dontSendNotification);
+        pan[size_t(i)].setValue(t.pan, dontSendNotification);
+        sendDelay[size_t(i)].setValue(t.delaySend, dontSendNotification);
+        sendReverb[size_t(i)].setValue(t.reverbSend, dontSendNotification);
+        channelMute[size_t(i)].setToggleState(t.mute, dontSendNotification);
+        solo[size_t(i)].setToggleState(t.solo, dontSendNotification);
+    }
+    peaks = {};
+    refreshButton();
+}
+
+void MixerPanel::syncFromEngine() {
+    for (int i = 0; i < 4; ++i) {
+        const auto& t = engine.tracks[size_t(i)];
+        channelGain[size_t(i)].setValue(t.gain.load(), dontSendNotification);
+        pan[size_t(i)].setValue(t.pan.load(), dontSendNotification);
+        sendDelay[size_t(i)].setValue(t.delaySend.load(), dontSendNotification);
+        sendReverb[size_t(i)].setValue(t.reverbSend.load(), dontSendNotification);
+        solo[size_t(i)].setToggleState(t.solo.load(), dontSendNotification);
+        channelMute[size_t(i)].setToggleState(t.muted.load(), dontSendNotification);
+    }
+    refreshButton();
+}
+
+void MixerPanel::poll() {
+    for (int i = 0; i < 4; ++i) {
+        auto& t = engine.tracks[size_t(i)];
+        channelMute[size_t(i)].setToggleState(t.muted.load(), dontSendNotification);
+        peaks[size_t(i)] = jmax(t.peak.exchange(0), peaks[size_t(i)] * 0.83f);
+        if (peaks[size_t(i)] < 0.00001f) peaks[size_t(i)] = 0;
+    }
+    refreshButton();
+    repaint(0, 36, 292, 344);
+}
+}

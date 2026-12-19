@@ -5,6 +5,7 @@
 #include "TransportPanel.h"
 #include "ProjectPanel.h"
 #include "PatternBankPanel.h"
+#include "MixerPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -33,6 +34,8 @@ public:
     TransportPanel& transportPanel() { return *transport; }
     ProjectPanel& projectPanel() { return *projectUi; }
     PatternBankPanel& patternBank() { return *patternBankUi; }
+    MixerPanel& mixerPanel() { return *mixerUi; }
+    void syncControlsFromEngine();
 
 private:
     void timerCallback() override;
@@ -77,12 +80,9 @@ private:
     void selectLock(int, int);
     void showEffects(bool);
     void setupWorkspace();
-    void paintWorkspace(juce::Graphics&);
     void pollWorkspace();
     void syncWorkspace();
     void syncProjectPanel();
-    void applyMixerView();
-    void refreshMixerButton();
     void syncPages();
     void syncPatternPage();
     void changePatternPage(int);
@@ -102,12 +102,7 @@ private:
     std::unique_ptr<TransportPanel> transport;
     std::unique_ptr<ProjectPanel> projectUi;
     std::unique_ptr<PatternBankPanel> patternBankUi;
-    std::array<juce::TextButton, 4> solo, channelMute;
-    std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;
-    juce::TextButton mixerButton{"Mixer"};
-    bool sendView = false;
-    int mixerButtonState = -1;
-    std::array<float, 4> peaks{};
+    std::unique_ptr<MixerPanel> mixerUi;
     Bank clipboard;
     Project saved, blank;
     juce::File currentFile;

@@ -412,18 +412,7 @@ void TimelineView::refresh() {
 }
 
 void TimelineView::applyControls() {
-    for (int i = 0; i < 4; ++i) {
-        auto& t = engine.tracks[i];
-        panel.channelGain[i].setValue(t.gain.load(), dontSendNotification);
-        panel.pan[i].setValue(t.pan.load(), dontSendNotification);
-        panel.sendDelay[i].setValue(t.delaySend.load(), dontSendNotification);
-        panel.sendReverb[i].setValue(t.reverbSend.load(), dontSendNotification);
-        panel.headerPanel().setMuted(i, t.muted.load());
-        panel.solo[i].setToggleState(t.solo.load(), dontSendNotification);
-    }
-    panel.refreshMixerButton();
-    panel.transportPanel().syncFromEngine();
-    panel.performance->syncKnobs();
+    panel.syncControlsFromEngine();
 }
 
 void TimelineView::history(bool forward) {
