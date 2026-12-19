@@ -69,6 +69,13 @@ bool usesSends(const Project& p) {
     return false;
 }
 
+bool usesCrunch(const Project& p) {
+    const fx::Crunch::Settings defaults;
+    for (const auto& track : p.tracks)
+        if (!(track.crunch == defaults)) return true;
+    return false;
+}
+
 bool hasReferences(const Project& p) {
     for (const auto& kit : p.samples)
         for (const auto& s : kit)
@@ -200,6 +207,11 @@ void validateProject(const Project& p) {
         check(t.gain >= -60 && t.gain <= 6 && t.pan >= -100 && t.pan <= 100
               && t.delaySend >= 0 && t.delaySend <= 100
               && t.reverbSend >= 0 && t.reverbSend <= 100, "Invalid mixer setting.");
+        for (int k = 0; k < fx::Crunch::count; ++k) {
+            const auto& range = fx::Crunch::ranges[size_t(k)];
+            check(t.crunch.values[size_t(k)] >= range.low && t.crunch.values[size_t(k)] <= range.high,
+                  "Invalid Crunch setting.");
+        }
         check(t.resolution >= 0 && t.resolution <= 3, "Invalid resolution.");
         check(t.voicing >= 0 && t.voicing <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
         check(t.selected >= 0 && t.selected < Pattern::slots, "Invalid selected bank.");
@@ -281,10 +293,12 @@ void appendSteps(std::string& out, const Pattern::Steps& steps, bool synth, bool
 }
 
 std::string encode(const Project& p) {
+    const bool crunchData = usesCrunch(p);
     const bool sendData = usesSends(p);
-    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p) || sendData;
+    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p)
+                       || sendData || crunchData;
     const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
-    const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
+    const int schema = crunchData ? 9 : pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
     out.reserve(128 * 1024);
     out.push_back('{');
@@ -362,6 +376,10 @@ std::string encode(const Project& p) {
         if (sendData) {
             out += ",\"delaySend\":"; appendNumber(out, t.delaySend);
             out += ",\"reverbSend\":"; appendNumber(out, t.reverbSend);
+        }
+        if (schema == 9 && !(t.crunch == fx::Crunch::Settings{})) {
+            out += ",\"crunch\":";
+            appendIntList(out, t.crunch.values);
         }
         out.push_back('}');
     }
@@ -536,6 +554,14 @@ Project decode(Json document) {
         t.solo = m.at("solo").get<bool>();
         if (m.contains("delaySend")) t.delaySend = number(m.at("delaySend"), 0, 100);
         if (m.contains("reverbSend")) t.reverbSend = number(m.at("reverbSend"), 0, 100);
+        if (m.contains("crunch")) {
+            const auto& c = m.at("crunch");
+            arraySize(c, fx::Crunch::count);
+            for (int k = 0; k < fx::Crunch::count; ++k) {
+                const auto& range = fx::Crunch::ranges[size_t(k)];
+                t.crunch.values[size_t(k)] = number(c[size_t(k)], range.low, range.high);
+            }
+        }
         const auto& pat = j.at("patterns")[i];
         t.voicing = number(pat.at("voicing"), 0, i < 2 ? Poly::solo : Poly::mono);
         t.resolution = number(pat.at("resolution"), 0, 3);
@@ -617,6 +643,7 @@ Project Project::capture(const Engine& e) {
         c.solo = t.solo.load();
         c.delaySend = t.delaySend.load();
         c.reverbSend = t.reverbSend.load();
+        c.crunch = t.crunch.read();
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = c.banks[b];
             bank.length = t.lengths[b].load();
@@ -642,6 +669,11 @@ void Project::apply(Engine& e) const {
         check(tracks[i].selected >= 0 && tracks[i].selected < Pattern::slots, "Invalid selected bank.");
         const int mode = tracks[i].voicing;
         check(mode >= 0 && mode <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
+        for (int k = 0; k < fx::Crunch::count; ++k) {
+            const auto& range = fx::Crunch::ranges[size_t(k)];
+            check(tracks[i].crunch.values[size_t(k)] >= range.low
+                  && tracks[i].crunch.values[size_t(k)] <= range.high, "Invalid Crunch setting.");
+        }
         for (auto& bank : tracks[i].banks) {
             check(bank.length >= 1 && bank.length <= Pattern::capacity, "Invalid pattern length.");
             check(bank.lanes.size() == size_t(mode ? Poly::count : laneCounts[i]), "Incomplete bank.");
@@ -675,6 +707,7 @@ void Project::apply(Engine& e) const {
         t.solo.store(c.solo);
         t.delaySend.store(c.delaySend);
         t.reverbSend.store(c.reverbSend);
+        t.crunch.apply(c.crunch);
         for (int b = 0; b < Pattern::slots; ++b) {
             t.beginEdit(b);
             t.lengths[b].store(c.banks[b].length);

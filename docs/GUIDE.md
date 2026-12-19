@@ -59,6 +59,14 @@ Extract the whole demo pack. Open **01 Glass Harbor.fbproj** for a 16-bar arrang
 
 All three Sound effect mixes start at zero. Sound changes are saved with the project. Automation and MIDI control still target the original eight effects controls.
 
+## Crunch each track
+
+Press **C** or click **Chip** in the free space beside the Track length control to open the four-track Crunch insert view. Click **Chip**, **Back**, or press **Escape** or **C** to return to the steps; opening another view closes Chip and opening Chip closes the others. The selected track does not change, so you can edit any row from either a synth or drum screen.
+
+Each track row has level steps, rate, push, low, high, filter and mix. **Level steps** chooses 8-bit (127 steps each sign), 4-bit (7 steps each sign) or **16 steps** (15 magnitudes 3 dB apart plus silence). **Rate** chooses Full (the device rate) or 50066, 25033, 15700, 12517 or 6258 Hz; rates at or above the device rate behave as Full. **Push** boosts up to 24 dB into the sampler before clamping, **Low** and **High** shelf tone around 240 Hz and 2700 Hz by ±12 dB, **Filter** switches the 7 kHz one-pole output low-pass, and **Mix** blends with the untouched track source from 0 to 100%.
+
+Crunch sits before each track fader, pan, sends and the master rack, so stems include it and master bypass does not remove it. At Mix 0% it is skipped bit for bit; turning Mix up starts from clean state. Push, tone, filter and mix smooth over 5 ms; rate and level changes apply at the next latch. Controls show values with units, reset on double-click, and follow project load, New, undo and redo. Crunch is saved in schema 9 only when a track differs from the defaults; it has no MIDI mapping, automation lane or step lock.
+
 ## Perform a set
 
 ![Live performance with two patterns queued and a snare roll held](images/live.png)
@@ -126,7 +134,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export WAV** renders the mix from step one, including mutes, solos, track sends and the master rack. **Tail** keeps ringing delay, reverb, send and release tails, up to 30 seconds.
 
-**Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. A stem contains no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
+**Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. Each stem contains its track Crunch sound but no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains Crunch and the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
 
 ## Shortcuts and controls
 
@@ -142,6 +150,7 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 | , / . | Previous or next pattern page in the step editor and Live |
 | B | Sampler, browser and kits from the step editor |
 | V | Sound, voice presets and master dynamics |
+| C | Chip: per-track Crunch insert |
 | R | Keys, pads, recording and MIDI files. The marked letters play notes in this view. |
 | Page Up / Page Down | Previous or next scene range in Song view |
 | L | Live launch pads, recording and groove tools |

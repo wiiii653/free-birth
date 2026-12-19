@@ -1144,6 +1144,61 @@ PY
 wait_app
 pid=
 
+launch
+# Chip view: open from a drum track, change two mixes, return with Escape,
+# reopen by shortcut and close with Back, then verify the saved Crunch fields.
+xdotool windowfocus "$win" key 3
+sleep .35
+click 643 184 # Chip button.
+sleep .5
+click 892 245 # Acid A Crunch mix text box.
+sleep .3
+xdotool key ctrl+a 6 5 Return
+sleep .35
+click 892 357 # Drum 08 Crunch mix text box.
+sleep .3
+xdotool key ctrl+a 4 0 Return
+sleep .35
+xdotool windowfocus "$win" key Escape
+sleep .45
+xdotool windowfocus "$win" key c
+sleep .45
+click 890 182 # Chip Back control.
+sleep .45
+click 643 184 # Chip button again.
+sleep .4
+click 643 184 # Same button returns to steps.
+sleep .45
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/chip.fbproj"
+python3 - "$tmp/chip.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_bytes())
+assert d['schemaVersion'] == 9, d['schemaVersion']
+tracks = d['mixer']['tracks']
+assert tracks[0].get('crunch') == [0, 2, 0, 0, 0, 1, 65], tracks[0]
+assert tracks[2].get('crunch') == [0, 2, 0, 0, 0, 1, 40], tracks[2]
+assert 'crunch' not in tracks[1] and 'crunch' not in tracks[3]
+print('Chip view opened, mixes changed, Escape/Back/toggle returned and schema 9 Crunch saved')
+PY
+click 994 57 # New resets the project and Crunch settings.
+sleep .5
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/chip-new.fbproj"
+python3 - "$tmp/chip-new.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_bytes())
+assert d['schemaVersion'] == 5, d['schemaVersion']
+for track in d['mixer']['tracks']:
+    assert 'crunch' not in track, track
+print('New reset Crunch back to defaults and schema 5')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null

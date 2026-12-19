@@ -17,6 +17,7 @@ only `appVersion` with `"0.0.0"`.
 | `schema7.fbproj` | tag `0.12.0` | 7 | Four-lane synth voicings and sample assignments |
 | `schema7-rc1.fbproj` | tag `1.0.0-rc.1` | 7 | The 1.0 release candidate with different values |
 | `schema8.fbproj` | this branch before C1 | 8 | 16 banks with null defaults, patterns on pages 2-4, 23 scenes, long and short lock steps and track sends |
+| `schema9.fbproj` | this branch E1 encoder | 9 | Provisional: Crunch on Acid A and Acid B (Acid B with mix 0), inherited sample assignments and page-4 patterns |
 
 To make a fixture, the tag was checked out in a temporary `git worktree`
 outside the repository and built as an engine-only Release library. A small
@@ -24,14 +25,17 @@ scratch generator linked to that library filled every field available in the
 schema with non-default, varied values (including every lane, bank and step),
 assigned original short generated WAVs where the version supports samples, and
 called that release's `Project::save`. The schema 8 fixture was made the same
-way against this branch before the decoder changed. The temporary worktrees and
+way against this branch before the decoder changed. The schema 9 fixture is
+provisional: it was written by this branch's E1 encoder; E2 and E3 may extend
+schema 9, so regenerate it and its expected file only for a deliberate schema
+change. The temporary worktrees and
 build trees were removed after generation.
 
-Each schema 6, 7 and 8 fixture shares the `FreeBirth Samples` folder beside the
+Each schema 6, 7, 8 and 9 fixture shares the `FreeBirth Samples` folder beside the
 documents. Its five small 8 kHz original WAVs have content-derived numeric names
 and are referenced by the fixture's `assetReferences`. The expected files for
 schemas 1-5 naturally use schema 5, schema 6 uses schema 6, schema 7 and
-`schema7-rc1` use schema 7, and schema 8 uses schema 8.
+`schema7-rc1` use schema 7, schema 8 uses schema 8, and schema 9 uses schema 9.
 
 The tests compare the loaded project with the loaded expected file and compare
 the re-saved bytes after normalising `appVersion`. Do not regenerate these

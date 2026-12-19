@@ -2,6 +2,7 @@
 #include "instruments/acid/Acid.h"
 #include "instruments/drums/Drums.h"
 #include <atomic>
+#include "effects/Crunch.h"
 #include "effects/Rack.h"
 #include "effects/Sends.h"
 #include "sequencer/Live.h"
@@ -94,6 +95,7 @@ public:
         std::array<std::atomic<int>, Pattern::slots> lengths{};
         Pattern::Publisher publication;
         std::atomic<int> gain{0}, pan{0}, solo{0}, delaySend{0}, reverbSend{0};
+        fx::Crunch::Controls crunch;
         std::atomic<float> peak{0};
         int selected() const noexcept { return slot.load() & slotMask; }
         int steps() const noexcept { return lengths[selected()].load(); }
@@ -179,6 +181,7 @@ private:
     std::array<acid::Patch, 2> manual{};
     fx::Rack rack;
     fx::Sends sends;
+    std::array<fx::Crunch, 4> crunches{};
     std::uint64_t edge = 0, origin = 0;
     void updatePatch(size_t index, int row) noexcept;
     std::array<int, 4> cursor{}, playingSlot{};

@@ -21,6 +21,7 @@ void Panel::showRoll(bool visible) {
     if (!roll || visible == roll->isVisible()) return;
     if (visible) {
         showEffects(false);
+        showChip(false);
         if (isKit()) selectTrack(0, true);
         device.engine.monitor(false);
         monitor.setToggleState(false, dontSendNotification);

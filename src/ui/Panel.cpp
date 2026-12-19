@@ -292,9 +292,10 @@ void Panel::selectTrack(int i, bool stay) {
     const bool rolling = roll && roll->isVisible() && i < 2;
     const bool sampling = sampler && sampler->isVisible() && i >= 2;
     const bool editingSound = sound && sound->isVisible() && i < 2;
+    const bool editingChip = chip && chip->isVisible();
     const bool playing = playingView && playingView->isVisible();
     if (playing) playingView->finish();
-    if (!stay && !rolling && !sampling && !editingSound && !playing) showEffects(false);
+    if (!stay && !rolling && !sampling && !editingSound && !editingChip && !playing) showEffects(false);
     editor().endDrag();
     if (!isKit())
         selections[track] = selected;
@@ -331,6 +332,7 @@ void Panel::selectTrack(int i, bool stay) {
     if (rolling) roll->sync();
     if (sampling) sampler->sync(grid().selectedRow());
     if (editingSound) sound->sync();
+    if (editingChip) chip->sync();
     if (playing) playingView->sync();
     if (live && live->isVisible()) live->poll();
 }
@@ -555,9 +557,11 @@ bool Panel::keyPressed(const KeyPress& key) {
             playingView->history(key.getModifiers().isShiftDown());
             return true;
         }
-        if (sound->isVisible() || timelineView->isVisible() || key.getModifiers().isAltDown()) {
+        if (sound->isVisible() || chip->isVisible() || timelineView->isVisible()
+            || key.getModifiers().isAltDown()) {
             live->finish();
             timelineView->history(key.getModifiers().isShiftDown());
+            if (chip && chip->isVisible()) chip->sync();
             return true;
         }
         if (performance->isVisible()) {
@@ -591,6 +595,8 @@ bool Panel::keyPressed(const KeyPress& key) {
         showPlaying(!playingView->isVisible());
     else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
         showSound(!sound->isVisible());
+    else if (letter == 'C' || (key == KeyPress::escapeKey && chip->isVisible()))
+        showChip(!chip->isVisible());
     else if (letter == 'L' || (key == KeyPress::escapeKey && live->isVisible()))
         showLive(!live->isVisible());
     else if (letter == 'T' || (key == KeyPress::escapeKey && timelineView->isVisible()))
@@ -606,13 +612,16 @@ bool Panel::keyPressed(const KeyPress& key) {
     }
     else if (key.isKeyCode(',') || key.isKeyCode('.')) {
         if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
-            || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+            || sound->isVisible() || chip->isVisible() || performance->isVisible()
+            || timelineView->isVisible()) return false;
         changePatternPage(key.isKeyCode(',') ? -1 : 1);
         return true;
     }
     else if (letter >= '1' && letter <= '4')
         selectTrack(int(letter - '1'));
-    else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+    else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
+             || sound->isVisible() || chip->isVisible() || performance->isVisible()
+             || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key == KeyPress::upKey || key == KeyPress::downKey) {
@@ -668,6 +677,7 @@ void Panel::timerCallback() {
     sampler->poll();
     if (roll->isVisible()) roll->poll();
     if (sound->isVisible()) sound->poll();
+    if (chip && chip->isVisible()) chip->poll();
     pollWorkspace();
     if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
@@ -712,6 +722,8 @@ void Panel::paint(Graphics& g) {
         label(g, "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps.", 24, 653, 676, 32, 15, dim);
     } else if (sound->isVisible()) {
         label(g, "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps.", 24, 653, 676, 32, 15, dim);
+    } else if (chip->isVisible()) {
+        label(g, "Crunch shapes each track before its fader. Stems include it. C or Esc returns to steps.", 24, 653, 676, 32, 15, dim);
     } else if (live->isVisible()) {
         label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 676, 32, 15, dim);
     } else if (timelineView->isVisible()) {

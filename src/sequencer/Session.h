@@ -9,6 +9,7 @@ struct Session {
     Song song;
     midi::Mapping mapping;
     std::array<int, 4> gain{}, pan{}, mute{}, solo{}, delaySend{}, reverbSend{};
+    std::array<fx::Crunch::Settings, 4> crunch{};
     std::array<int, fx::count> knobs{};
     std::array<acid::Patch, 2> synths{};
     fx::bus::Patch sound = fx::bus::defaults;
@@ -27,6 +28,7 @@ struct Session {
             s.solo[i] = e.tracks[i].solo.load();
             s.delaySend[i] = e.tracks[i].delaySend.load();
             s.reverbSend[i] = e.tracks[i].reverbSend.load();
+            s.crunch[i] = e.tracks[i].crunch.read();
         }
         for (int i = 0; i < fx::count; ++i) s.knobs[i] = e.effects.values[i].load();
         s.master = e.gainDb();
@@ -51,6 +53,7 @@ struct Session {
             e.tracks[i].solo.store(solo[i]);
             e.tracks[i].delaySend.store(delaySend[i]);
             e.tracks[i].reverbSend.store(reverbSend[i]);
+            e.tracks[i].crunch.apply(crunch[i]);
         }
         for (int i = 0; i < fx::count; ++i) e.effects.values[i].store(knobs[i]);
         e.setGain(master);

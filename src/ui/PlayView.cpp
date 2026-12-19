@@ -14,6 +14,7 @@ void Panel::showPlaying(bool visible) {
     if (!playingView || visible == playingView->isVisible()) return;
     if (visible) {
         showEffects(false);
+        showChip(false);
         device.engine.monitor(false);
         monitor.setToggleState(false, dontSendNotification);
     }

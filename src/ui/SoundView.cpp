@@ -30,6 +30,7 @@ void Panel::showSound(bool visible) {
     if (!sound || visible == sound->isVisible()) return;
     if (visible) {
         showEffects(false);
+        showChip(false);
         if (isKit()) selectTrack(0, true);
     }
     coverEditor(visible);

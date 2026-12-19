@@ -106,6 +106,13 @@ bool profile(std::ostream& out, int rate, int frames, bool sendsActive) {
         if (sendsActive) {
             e.tracks[i].delaySend.store(100);
             e.tracks[i].reverbSend.store(100);
+            e.tracks[i].crunch.set(fb::fx::Crunch::levelSteps, i % 3);
+            e.tracks[i].crunch.set(fb::fx::Crunch::rate, 1 + (i % 5));
+            e.tracks[i].crunch.set(fb::fx::Crunch::push, 6 + i * 5);
+            e.tracks[i].crunch.set(fb::fx::Crunch::low, -6 + i * 4);
+            e.tracks[i].crunch.set(fb::fx::Crunch::high, 8 - i * 4);
+            e.tracks[i].crunch.set(fb::fx::Crunch::filter, 1);
+            e.tracks[i].crunch.set(fb::fx::Crunch::mix, 75 + i * 8);
         }
     }
     e.effects.sound.apply({24, 81, 70, 31, 95, 80, -24, 8, 3, 240, 6, 90, 2});
