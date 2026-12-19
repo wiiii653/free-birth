@@ -4,6 +4,7 @@
 #include "HeaderPanel.h"
 #include "TransportPanel.h"
 #include "ProjectPanel.h"
+#include "PatternBankPanel.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
@@ -31,6 +32,7 @@ public:
     HeaderPanel& headerPanel() { return *header; }
     TransportPanel& transportPanel() { return *transport; }
     ProjectPanel& projectPanel() { return *projectUi; }
+    PatternBankPanel& patternBank() { return *patternBankUi; }
 
 private:
     void timerCallback() override;
@@ -99,11 +101,8 @@ private:
     std::unique_ptr<HeaderPanel> header;
     std::unique_ptr<TransportPanel> transport;
     std::unique_ptr<ProjectPanel> projectUi;
-    juce::TextButton copy{"Copy"}, paste{"Paste"}, twice{"Double"};
-    juce::ComboBox patches;
-    std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
-    juce::TextButton patternPrev{"<"}, patternNext{">"};
-    juce::Label patternPageLabel;
+    std::unique_ptr<PatternBankPanel> patternBankUi;
+    std::array<juce::TextButton, 4> solo, channelMute;
     std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;
     juce::TextButton mixerButton{"Mixer"};
     bool sendView = false;

@@ -51,6 +51,23 @@ Panel::Panel(Device& d) : device(d),
     projectUi = std::make_unique<ProjectPanel>(std::move(projectActions));
     addAndMakeVisible(*projectUi);
     projectUi->setBounds(950, 12, 292, 138);
+    PatternBankPanel::Actions bankActions;
+    bankActions.onBank = [this](int i) {
+        editor().endDrag();
+        playingView->finish();
+        device.engine.selectSlot(track, patternPage * Pattern::pageSize + i);
+        if (!playingView->isVisible()) selectPage(0);
+        selectTrack(track);
+    };
+    bankActions.onPage = [this](int i) { selectPage(i); };
+    bankActions.onTurnPage = [this](int delta) { changePatternPage(delta); };
+    bankActions.onCopy = [this] { copyBank(); };
+    bankActions.onPaste = [this] { playingView->finish(); pasteBank(false); };
+    bankActions.onDouble = [this] { playingView->finish(); pasteBank(true); };
+    bankActions.onPreset = [this] { selectTrack(track); };
+    patternBankUi = std::make_unique<PatternBankPanel>(device.engine, std::move(bankActions));
+    addAndMakeVisible(*patternBankUi);
+    patternBankUi->setBounds(950, 158, 292, 186);
     addButton(help, {767, 685, 83, 27}, mint);
     help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
     help.onClick = [this] { showGuide(); };

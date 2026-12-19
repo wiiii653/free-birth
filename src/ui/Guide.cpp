@@ -144,7 +144,7 @@ void Panel::jump(bool backwards) {
             break;
         case 2: showSong.grabKeyboardFocus(); break;
         case 3: projectPanel().focusSave(); break;
-        case 4: bankButtons[device.engine.tracks[track].selected()].grabKeyboardFocus(); break;
+        case 4: patternBank().focusSlot(device.engine.tracks[track].selected()); break;
         case 5: channelGain[track].grabKeyboardFocus(); break;
     }
 }
