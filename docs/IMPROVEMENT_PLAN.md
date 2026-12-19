@@ -117,10 +117,20 @@ Exit evidence: fuzzing runs clean for the stated time per target. A test proves 
 
 Exit evidence: screenshots at three sizes, accessibility notes and component tests.
 
+### Phase E: M24 chip sound (1.2)
+
+The owner asked on 2026-12-19 for the character of 1980s home-computer sound chips, as a track effect and as a synth sound mode. It comes before Phase D. Each slice is its own pull request into `develop/1.2`. Use our own names in the app, files, code and documents, never the names of computers or chips. Write all DSP from published behaviour; do not read or copy emulator source. The new fields need schema 9, which stays open for changes until a 1.2 build is published.
+
+| ID | Change | Acceptance |
+| --- | --- | --- |
+| E1 | **Crunch**, an insert effect on each of the four tracks: stepped sample rate, 8-bit or 16-level volume, input push, output filter and tone, with a mix control. It sits before the track fader, so stems include it. Adds the Chip view and schema 9. | Crunch at its defaults leaves every render byte-identical. Rate, level steps and tone are measured in tests. Projects save, reopen, undo and export with it. |
+| E2 | **Chip voice**, a sound mode on both synths: square and pulse waves, clock-divided pitch, gritty shift-register tones, stepped volume, buzzing envelope bass and fast arpeggios. | Existing sounds render byte-identical. Pitch steps, tone periods, volume levels and arpeggio timing match the documented formulas at several sample rates. |
+| E3 | **Chip drums**, an original factory kit made from shift-register noise and stepped square sweeps, plus factory presets, guide and new screenshots. | The kit loads, plays and exports on both drum tracks. No third-party samples are used. The guide covers the whole phase. |
+
 ### Later
 
 FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL terms against plugin distribution), Linux ARM and Flatpak/AppImage packaging.
 
 ## Recommended next task
 
-Start Phase D (M23 UI and accessibility) with the responsive layout and readable minimum size. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
+Phase E (M24 chip sound), starting with E1. Phase D (M23 UI and accessibility) follows it. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
