@@ -491,7 +491,10 @@ int main() {
                 chipControls.set(chip::speed, 1 + int(next(rng) % 6));
                 chipControls.set(chip::filter, int(next(rng) & 1u));
             }
-            if (iteration % 41 == 0) {
+            // Every route change empties the queues. Alternate bursts of changes
+            // with calm spells on full routing, so both devices must play.
+            const bool calm = (iteration / 400) % 2 != 0;
+            if (calm ? iteration % 400 == 0 : iteration % 41 == 0) {
                 midi::Routing setup;
                 setup.assign(int(next(rng) % 4), 1 + int(next(rng) % 16));
                 setup.setOffset(range(rng, midi::Routing::earliest, midi::Routing::latest));
@@ -499,7 +502,8 @@ int main() {
                                            midi::Output::all,
                                            midi::Output::all | midi::Output::clockBit,
                                            midi::Output::clockBit};
-                const unsigned selection = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
+                const unsigned changing = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
+                const unsigned selection = calm ? masks[0] : changing;
                 if (!ports.route(selection, setup)) failed.store(true);
             }
             if (iteration % 17 == 0) {
