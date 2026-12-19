@@ -183,8 +183,17 @@ acid::Patch Engine::patched(size_t index, int row) const noexcept {
 }
 
 void Engine::updatePatch(size_t index, int row) noexcept {
-    voices[index][row].setPatch(patched(index, row));
-    voices[index][row].setChip(manualChip[index]);
+    const auto& chord = chords[index];
+    if (chord.engaged && row != chord.patchRow) return;
+    auto& voice = voices[index][chord.engaged ? 0 : row];
+    voice.setPatch(patched(index, row));
+    voice.setChip(manualChip[index]);
+}
+
+// Releases one note of the group, whichever voice it sounds on.
+void Engine::releaseRow(size_t index, int row) noexcept {
+    if (chords[index].engaged) chordRemove(index, row);
+    else voices[index][row].release();
 }
 
 bool Engine::chordMode(size_t index) const noexcept {
@@ -193,13 +202,19 @@ bool Engine::chordMode(size_t index) const noexcept {
     return values[chip::on] != 0 && values[chip::arp] == 6 && parts[index] > 1;
 }
 
-void Engine::chordClear(size_t track, bool releaseVoice) noexcept {
-    if (track >= chords.size()) return;
-    chords[track] = {};
-    if (releaseVoice) voices[track][0].release();
+// Called for every new note. A mode change takes effect here: the notes of the
+// old mode are released, so neither mode can leave a voice gated in the other.
+bool Engine::chordRoute(size_t track) noexcept {
+    const bool wanted = chordMode(track);
+    if (chords[track].engaged != wanted) {
+        for (auto& voice : voices[track]) voice.release();
+        chords[track] = {};
+        chords[track].engaged = wanted;
+    }
+    return wanted;
 }
 
-void Engine::chordSelect(size_t track, bool force) noexcept {
+void Engine::chordSelect(size_t track, bool force, bool retrigger) noexcept {
     auto& c = chords[track];
     std::array<int, Poly::count> order{};
     int count = 0;
@@ -232,27 +247,21 @@ void Engine::chordSelect(size_t track, bool force) noexcept {
     voice.setChip(manualChip[track]);
     Step step = c.notes[row];
     step.slide = false;
-    if (c.lastRow < 0) voice.trigger(step);
+    if (retrigger) voice.trigger(step);
     else voice.chordChange(step);
-    c.lastRow = row;
+    c.lastRow = c.patchRow = row;
 }
 
 void Engine::chordAdd(size_t track, int row, const Step& step) noexcept {
     if (track >= chords.size() || row < 0 || row >= Poly::count) return;
     auto& c = chords[track];
-    if (!step.enabled) {
-        chordRemove(track, row);
-        return;
-    }
-    bool empty = true;
-    for (bool gated : c.gated) empty = empty && !gated;
+    // A slid note continues the envelope and the arpeggio; any other note
+    // restarts both, also when full gates keep the previous chord held.
+    const bool tied = c.gated[row] && c.notes[row].slide;
     c.gated[row] = true;
     c.notes[row] = step;
-    if (empty) {
-        c.age = 0;
-        c.lastRow = -1;
-    }
-    chordSelect(track, true);
+    if (!tied) c.age = 0;
+    chordSelect(track, true, !tied);
 }
 
 void Engine::chordRemove(size_t track, int row) noexcept {
@@ -266,7 +275,6 @@ void Engine::chordRemove(size_t track, int row) noexcept {
         c.age = 0;
         c.lastRow = -1;
         voices[track][0].release();
-        if (!chordMode(track)) c.engaged = false;
         return;
     }
     chordSelect(track, true);
@@ -304,7 +312,7 @@ void Engine::advanceTracks(int stem) noexcept {
                     for (int r = 0; r < parts[i]; ++r) {
                         midiOut.release(int(i),r);
                         updatePatch(i,r);
-                        if (player.track != int(i) || !player.holding(r)) voices[i][r].release();
+                        if (player.track != int(i) || !player.holding(r)) releaseRow(i, r);
                     }
                 }
             }
@@ -346,7 +354,7 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
             s.lanes[row].schedule(step, s.nominal, s.span, first);
             if (first && acidTrack && s.lanes[row].onset > now) {
                 midiOut.release(int(i),row);
-                if (!(player.track == int(i) && player.holding(row))) voices[i][row].release();
+                if (!(player.track == int(i) && player.holding(row))) releaseRow(i, row);
             }
         }
         if (observing)
@@ -372,24 +380,14 @@ unsigned Engine::dispatch(size_t i, Groove::Time now) noexcept {
                 if (lane.hits == 1) updatePatch(i,row);
                 step.slide &= lane.hits == step.ratchets;
                 midiOut.synth(int(i),row,step);
-                const bool chord = chordMode(i) || chords[i].engaged;
                 if (!held) {
-                    if (chord) {
-                        if (!chords[i].engaged) {
-                            chords[i] = {};
-                            chords[i].engaged = true;
-                            for (auto& v : voices[i])
-                                v.reset(bass[i].synth.read(), manualChip[i]);
-                        }
-                        chordAdd(i, row, step);
-                    } else voice.trigger(step);
+                    if (!step.enabled) releaseRow(i, row);
+                    else if (chordRoute(i)) chordAdd(i, row, step);
+                    else voice.trigger(step);
                 }
             } else if (now >= lane.release) {
                 midiOut.release(int(i),row);
-                if (!held) {
-                    if (chords[i].engaged) chordRemove(i, row);
-                    else voice.release();
-                }
+                if (!held) releaseRow(i, row);
                 lane.release = Groove::never;
             }
             s.next = std::min(s.next,lane.next());
@@ -427,26 +425,18 @@ void Engine::playNote(midi::Player::Event event, Groove::Time now, bool capture)
                                    s.span,now,s.nominal,t < 2 ? parts[t] : 1);
     if (row < 0) return;
     if (t < 2) {
-        if (chordMode(t) || chords[t].engaged) {
-            if (event.velocity) {
-                active[t][row] = {};
-                if (!chords[t].engaged) {
-                    chords[t] = {};
-                    chords[t].engaged = true;
-                    for (auto& v : voices[t])
-                        v.reset(bass[t].synth.read(), manualChip[t]);
-                }
-                chordAdd(t, row, {event.note, event.velocity, 100, true});
-            } else if (chords[t].engaged) {
-                chordRemove(t, row);
-            }
-        } else if (event.velocity) {
+        if (!event.velocity) {
+            releaseRow(t, row);
+        } else if (chordRoute(t)) {
+            active[t][row] = {};
+            chordAdd(t, row, {event.note, event.velocity, 100, true});
+        } else {
             active[t][row] = {};
             voices[t][row].release();
             voices[t][row].setPatch(manual[t]);
             voices[t][row].setChip(manualChip[t]);
             voices[t][row].trigger({event.note, event.velocity, 100, true});
-        } else voices[t][row].release();
+        }
     } else if (event.velocity) {
         std::array<Step, drums::rows> hits{};
         hits[row] = {36, event.velocity, 100, true};
@@ -618,7 +608,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     const bool reset = player.block(micros, frames);
     if (oldTrack >= 0 && oldTrack < 2 && (reset || player.held < 0))
         for (int r = 0; r < Poly::count; ++r)
-            if (heldMask & (1u << r)) voices[oldTrack][r].release();
+            if (heldMask & (1u << r)) releaseRow(size_t(oldTrack), r);
     const auto sync = midiIn.read();
     if (generation != (request >> 1)) {
         generation = request >> 1;
@@ -633,7 +623,7 @@ void Engine::render(float* const* outputs, int channels, int frames, int stem, s
     const bool running = !offlineTail && (sync.enabled ? follow(sync, frames) : (request & 1u) != 0);
     if (sync.enabled && !running && player.held >= 0) {
         for (int r = 0; r < Poly::count; ++r)
-            if (player.holding(r)) voices[player.track][r].release();
+            if (player.holding(r)) releaseRow(size_t(player.track), r);
         player.release();
     }
     std::array<Stereo, 4> targets{};

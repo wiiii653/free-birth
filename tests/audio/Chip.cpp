@@ -1065,3 +1065,206 @@ TEST_CASE("chip preset load resets the chip settings to defaults") {
     preset(engine, 1, 7);
     CHECK(engine.bass[1].chip.read() == chip::Settings{});
 }
+
+namespace {
+// Share of a window in which the signal stands still away from zero. The
+// direct chip square holds its level between edges; the acid voice never does.
+double heldShare(const std::vector<float>& samples, int begin, int frames) {
+    int held = 0;
+    for (int i = begin + 1; i < begin + frames; ++i)
+        held += std::abs(samples[size_t(i)]) > 1e-3f
+                && std::abs(samples[size_t(i)] - samples[size_t(i - 1)]) < 1e-5f;
+    return double(held) / frames;
+}
+
+double windowRms(const std::vector<float>& samples, int begin, int frames) {
+    double sum = 0;
+    for (int i = begin; i < begin + frames; ++i) sum += double(samples[size_t(i)]) * samples[size_t(i)];
+    return std::sqrt(sum / frames);
+}
+
+int risingEdges(const std::vector<float>& samples, int begin, int frames) {
+    int count = 0;
+    for (int i = begin + 1; i < begin + frames; ++i)
+        count += samples[size_t(i - 1)] <= 0.f && samples[size_t(i)] > 0.f;
+    return count;
+}
+
+// Three rows play a new chord on every step.
+void chordPattern(Engine& engine, int gate) {
+    for (int step = 0; step < 16; ++step)
+        for (int row = 0; row < 3; ++row)
+            engine.bass[0].lane(row).set(step, {60 + 7 * row, 110, gate, true});
+}
+
+Engine& makePoly(std::unique_ptr<Engine>& storage) {
+    Engine& engine = makeEngine(storage, 48000);
+    engine.bass[0].toggle();
+    for (int row = 0; row < Poly::count; ++row) engine.bass[0].lane(row).loadStarter({});
+    return engine;
+}
+constexpr int stepFrames = 6000; // one 1/16 at 120 BPM and 48 kHz
+}
+
+TEST_CASE("chip switches on and off at the next step of a full-gate pattern") {
+    for (int gate : {60, 100}) {
+        CAPTURE(gate);
+        std::unique_ptr<Engine> storage;
+        Engine& engine = makeEngine(storage, 48000);
+        for (int step = 0; step < 16; ++step)
+            engine.bass[0].pattern.set(step, {60, 100, gate, true});
+        engine.play();
+        (void)renderFrames(engine, stepFrames);
+        CHECK(heldShare(renderFrames(engine, stepFrames), 600, 2400) < 0.1);
+        configureChip(engine, 0, 0);
+        CHECK(heldShare(renderFrames(engine, stepFrames), 600, 2400) > 0.7);
+        engine.bass[0].chip.set(chip::on, 0);
+        CHECK(heldShare(renderFrames(engine, stepFrames), 600, 2400) < 0.1);
+    }
+}
+
+TEST_CASE("chip slide keeps its source until a note that is not slid into") {
+    acid::Voice voice;
+    const auto patch = cleanPatch();
+    voice.prepare(48000, patch, chipSettings(0));
+    voice.trigger({60, 100, 100, true, false, true});
+    CHECK(voice.chipMode());
+    voice.setChip({});
+    voice.trigger({64, 100, 100, true});
+    CHECK(voice.chipMode());
+    voice.trigger({67, 100, 100, true});
+    CHECK_FALSE(voice.chipMode());
+}
+
+TEST_CASE("chip stepped volume is audible from the first frame of a note") {
+    for (int rate : {8000, 44100, 48000, 768000}) {
+        CAPTURE(rate);
+        acid::Voice voice;
+        voice.prepare(rate, cleanPatch(), chipSettings(0, 0, 1));
+        const int frame = chip::frameFrames(rate);
+        voice.trigger({69, 127, 100, true});
+        std::vector<float> samples(size_t(2 * frame));
+        for (float& x : samples) x = voice.next();
+        const double first = windowRms(samples, 0, frame), second = windowRms(samples, frame, frame);
+        CHECK(first / second > 0.95);
+        CHECK(first / second < 1.05);
+    }
+}
+
+TEST_CASE("chip chord steps restart the fade with short and full gates") {
+    for (int gate : {60, 100}) {
+        CAPTURE(gate);
+        std::unique_ptr<Engine> storage;
+        Engine& engine = makePoly(storage);
+        chordPattern(engine, gate);
+        configureChip(engine, 0, 0, 6, 1, 0, 0, 100);
+        engine.bass[0].synth.set(acid::decay, 60);
+        engine.play();
+        const auto samples = renderFrames(engine, 8 * stepFrames);
+        const double first = windowRms(samples, stepFrames, 1500);
+        CHECK(first > 0.001);
+        for (int step = 2; step < 8; ++step) {
+            CAPTURE(step);
+            const double ratio = windowRms(samples, step * stepFrames, 1500) / first;
+            CHECK(ratio > 0.9);
+            CHECK(ratio < 1.1);
+        }
+    }
+}
+
+TEST_CASE("chip chord locks belong to the sounding note at every block size") {
+    auto make = [](int block, bool locked) {
+        std::unique_ptr<Engine> storage;
+        Engine& engine = makePoly(storage);
+        for (int row = 0; row < 3; ++row) {
+            Step step{48 + 7 * row, 110, 70, true};
+            if (locked && row) step.lockA = row == 1 ? 95 : 10;
+            engine.bass[0].lane(row).set(0, step);
+            engine.bass[0].lane(row).set(4, step);
+        }
+        configureChip(engine, 0, 0, 6, 1, 1, 1);
+        engine.play();
+        return renderFrames(engine, 6 * stepFrames, block);
+    };
+    const auto reference = make(32, true);
+    for (int block : {97, 512, 2048}) {
+        CAPTURE(block);
+        CHECK(make(block, true) == reference);
+    }
+    CHECK(make(32, false) != reference);
+}
+
+TEST_CASE("chip chord mode gives the voices back when it is switched off") {
+    // Switched off while nothing sounds: held keys play together again.
+    std::unique_ptr<Engine> storage, freshStorage;
+    Engine& engine = makePoly(storage);
+    Engine& fresh = makePoly(freshStorage);
+    configureChip(engine, 0, 0, 6);
+    for (Engine* e : {&engine, &fresh}) {
+        e->play();
+        e->player.select(0);
+        (void)renderFrames(*e, 4800);
+    }
+    for (Engine* e : {&engine, &fresh}) {
+        e->bass[0].chip.apply({});
+        for (int note : {48, 55, 64}) e->player.post(note, 100, 0, 1);
+    }
+    const auto played = renderFrames(engine, 9600), wanted = renderFrames(fresh, 9600);
+    CHECK(played == wanted);
+    CHECK(windowRms(wanted, 4800, 4800) > 0.001);
+
+    // Switched off under a full-gate chord pattern: the next step is a chord.
+    std::unique_ptr<Engine> patternStorage;
+    Engine& pattern = makePoly(patternStorage);
+    chordPattern(pattern, 100);
+    configureChip(pattern, 0, 0, 6);
+    pattern.play();
+    (void)renderFrames(pattern, stepFrames);
+    auto turns = renderFrames(pattern, stepFrames);
+    CHECK(risingEdges(turns, 0, 960) < risingEdges(turns, 960, 960));
+    CHECK(risingEdges(turns, 960, 960) < risingEdges(turns, 1920, 960));
+    CHECK(heldShare(turns, 0, 960) > 0.7);
+    pattern.bass[0].chip.set(chip::arp, 0);
+    auto together = renderFrames(pattern, stepFrames);
+    const double early = windowRms(together, 960, 960), late = windowRms(together, 2880, 960);
+    CHECK(early / windowRms(turns, 960, 960) > 1.4); // three voices instead of one
+    CHECK(late / windowRms(turns, 2880, 960) > 1.4);
+}
+
+TEST_CASE("chip chord notes never hang when their keys or scene go away") {
+    {
+        std::unique_ptr<Engine> storage;
+        Engine& engine = makePoly(storage);
+        configureChip(engine, 0, 0, 6);
+        engine.play();
+        engine.player.select(0);
+        for (int note : {48, 55, 64}) engine.player.post(note, 100, 0, 1);
+        // Stay inside one step: its empty rows would end a stray chord note.
+        CHECK(windowRms(renderFrames(engine, stepFrames + 480), stepFrames, 480) > 0.001);
+        engine.player.select(1); // the held keys belong to the other synth now
+        (void)renderFrames(engine, 2400);
+        bool silent = true;
+        for (float x : renderFrames(engine, 2400)) silent = silent && x == 0.f;
+        CHECK(silent);
+    }
+    {
+        std::unique_ptr<Engine> storage;
+        Engine& engine = makePoly(storage);
+        for (int row = 0; row < 3; ++row) // slid, so no gate ends on its own
+            engine.bass[0].lane(row).set(15, {48 + 7 * row, 110, 100, true, false, true});
+        configureChip(engine, 0, 0, 6);
+        Song song;
+        song.enabled = true;
+        song.length = 2;
+        song.scenes[0].bars = 1;
+        song.scenes[1].bars = 4;
+        song.scenes[1].clips[0] = Scene::rest;
+        engine.timeline.apply(song);
+        engine.play();
+        CHECK(windowRms(renderFrames(engine, 16 * stepFrames), 15 * stepFrames, stepFrames) > 0.001);
+        (void)renderFrames(engine, 9600);
+        bool silent = true;
+        for (float x : renderFrames(engine, 9600)) silent = silent && x == 0.f;
+        CHECK(silent);
+    }
+}

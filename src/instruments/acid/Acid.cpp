@@ -70,9 +70,11 @@ void Voice::trigger(Step step) noexcept {
         release();
         return;
     }
-    const bool fresh = !gated;
-    if (fresh) {
-        chipActive = targetChip.values[chip::on] != 0;
+    // The source changes on the first note that is not slid into, also when
+    // full gates never let the voice close between steps.
+    const bool chipOn = targetChip.values[chip::on] != 0;
+    if (!gated || (!tie && chipActive != chipOn)) {
+        chipActive = chipOn;
         if (chipActive) {
             chipOsc.reset();
             chipHz = lastChipIncrement = 0;
@@ -192,7 +194,11 @@ float Voice::nextChip() noexcept {
         const std::int64_t frame = std::max<std::int64_t>(0, noteAge) / frames;
         if (frame != volumeFrame) {
             volumeFrame = frame;
-            heldVolume = chip::snapVolume(desired);
+            // While gated, snap the level the note is heading for. Sampling the
+            // 1 ms attack here would keep the whole first frame nearly silent.
+            const double aim = gated
+                ? velocity * (0.65 + 0.35 * (accented ? params[accent] * 0.01 : 0)) : amp;
+            heldVolume = chip::snapVolume(aim * fade);
         }
         gain = heldVolume;
     }

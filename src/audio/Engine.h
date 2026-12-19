@@ -158,15 +158,17 @@ private:
         std::array<bool, Poly::count> gated{};
         std::array<Step, Poly::count> notes{};
         std::int64_t age = 0;
-        int lastRow = -1;
+        int lastRow = -1;  // sounding row, -1 when nothing is gated
+        int patchRow = 0;  // row whose step locks the shared voice uses, kept for the release tail
     };
     std::array<Chord, 2> chords{};
     std::array<chip::Settings, 2> manualChip{};
     bool chordMode(size_t track) const noexcept;
-    void chordClear(size_t track, bool releaseVoice) noexcept;
+    bool chordRoute(size_t track) noexcept;
+    void releaseRow(size_t index, int row) noexcept;
     void chordAdd(size_t track, int row, const Step& step) noexcept;
     void chordRemove(size_t track, int row) noexcept;
-    void chordSelect(size_t track, bool force) noexcept;
+    void chordSelect(size_t track, bool force, bool retrigger = false) noexcept;
     acid::Patch patched(size_t index, int row) const noexcept;
     struct Sequence {
         std::array<Groove::Lane, drums::rows> lanes{};
