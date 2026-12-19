@@ -23,9 +23,9 @@ and renders are unchanged. Controls are lock-free `std::atomic<int>` values in
 | `speed` | 1–6 twenty-millisecond frames per arpeggio note | 1 |
 | `filter` | 0 direct, 1 through Drive and the low-pass | 0 |
 
-Switching **on** or **off** waits for the next fresh note: each voice latches
-the `on` bit at its first trigger after release. A still-held note keeps its
-old source. Wave and clock changes may step immediately. Switching the filter
+Switching **on** or **off** waits for the next note that is not slid into:
+each voice latches the `on` bit at that trigger, also when a full gate never
+lets the voice close between steps. A held or slid note keeps its old source. Wave and clock changes may step immediately. Switching the filter
 on or off also takes effect at the next sample (a native, bounded step).
 
 ## Pitch and dividers
@@ -99,7 +99,10 @@ become exact zero. The frame length in device frames is
 48000 → 960, 96000 → 1920, 8000 → 160, 768000 → 15360). Frame zero starts at
 the note trigger, not at engine or block start. Level changes click as
 intended; after note-off the normal amplitude envelope decays and the voice
-returns exact zero, and Stop/Panic/master mute reach exact silence.
+returns exact zero, and Stop/Panic/master mute reach exact silence. While the
+gate is held, a frame snaps the level the note is heading for, not the 1 ms
+attack in progress. Sampling the attack would hold the first frame near zero
+and make every note sound 20 ms late.
 
 ## Arpeggio and chord rule
 
@@ -114,13 +117,17 @@ dispatched and exported.
 
 In Poly, mode 6 (`chord`) gathers the gated notes of the group (held keys or
 pattern lanes) and plays them one at a time on one dedicated voice, lowest
-first, changing every `speed` frames. Notes joining extend the sorted group;
-notes leaving shrink it; the selected row changes without resetting the
-decay envelope. When the last note releases the dedicated voice is released.
+first, changing every `speed` frames. A joining note extends the sorted group
+and restarts the decay envelope and the turn order, so chord steps with full
+gates keep their fade; a note slid into from the same row continues both.
+Notes leaving shrink the group. The shared voice uses the step locks of the
+row that sounds, also across render blocks and in the release tail. When the
+last note releases the dedicated voice is released. Every release (gate end,
+key up, track change, rest scene, lost clock) goes through the same path, so
+no row can stay gated.
 Poly→Mono clears the chord state and releases that voice; Stop, Panic, mute
-and note-off all finish in exact silence. Arpeggio mode changes while a chord
-is held finish the current group on the old rule and apply the new rule at
-the next note.
+and note-off all finish in exact silence. Entering or leaving chord mode takes
+effect at the next note: that note releases everything the old mode held.
 
 ## Filter path and loudness
 

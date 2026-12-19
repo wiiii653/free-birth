@@ -49,6 +49,7 @@ The test launches the executable in a private display, checks its audio route be
 - Exact arpeggio offset sequences and change frames for modes 1–5 and speeds 1–6 at 48 kHz plus boundary checks at 44.1/96 kHz, Mono mode 6 equivalence, Poly chord one-to-four notes, joins, leaves, block-size invariance, Poly→Mono, mute, Stop/Panic, note-off and MIDI export equality.
 - Filter-off skipping and filter-on tone, velocity, accent, tune, fade, Decay lock, slide, ratchets, filter locks, live keys, recording, external clock, offline Tail, preset reset and Session undo/redo.
 - Loudness trim ratio, the square alias-error bound at 44.1 and 48 kHz, extremes at 8 and 768 kHz, and huge artificial oscillator increments.
+- On and Off at the next step of a full-gate pattern, a full-level first frame with stepped volume, fade restart on full-gate chord steps, chord step locks at four block sizes, leaving chord mode while silent or playing, and no hanging chord note after a track change or rest scene.
 - Schema 9 chip defaults, boundaries, reject messages, ignored stray keys in schemas 1–8, undo, New, recovery, equality and the second schema 9 fixture.
 
 The project fuzz mutator alternates the two schema 9 fixtures, and the dictionary and corpus include the chip fields. See [ADR 034](ADR/034-chip-voice.md).
