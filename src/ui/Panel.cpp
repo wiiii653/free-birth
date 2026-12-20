@@ -4,268 +4,228 @@
 
 namespace fb {
 using namespace juce;
-namespace {
-const Colour base{0xff121417}, surface{0xff202328}, rim{0xff373b42}, ink{0xff090c0e},
-             bright{0xfff0f3f5}, dim{0xffa9b1bd}, mint{0xff63ebc1}, amber{0xffffb24f},
-             lilac{0xffb7a4ff}, keyFill{0xff343941};
-
-int columnX(int i) { return 116 + 50 * i + 6 * (i / 4); }
-String noteName(int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); }
-
-void label(Graphics& g, String text, int x, int y, int w, int h, float size, Colour colour,
-           Justification align = Justification::centredLeft) {
-    g.setColour(colour);
-    g.setFont(FontOptions(size, Font::bold));
-    g.drawText(text, x, y, w, h, align);
-}
-
-void box(Graphics& g, Rectangle<float> bounds, Colour fill, Colour stroke, float corner = 10) {
-    g.setColour(fill);
-    g.fillRoundedRectangle(bounds, corner);
-    g.setColour(stroke);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), corner, 1);
-}
-}
-
-void Panel::Style::drawButtonBackground(Graphics& g, Button& b, const Colour& colour,
-                                        bool hover, bool down) {
-    const auto fill = down ? colour.darker(0.2f) : hover ? colour.brighter(0.13f) : colour;
-    box(g, b.getLocalBounds().toFloat().reduced(1), fill,
-        b.hasKeyboardFocus(true) ? bright : fill.brighter(0.12f), 6);
-}
-
-void Panel::Style::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
-    const auto text = b.getButtonText();
-    if (b.getName() == "Scene range") {
-        const auto playing = b.getProperties()["playing"].toString();
-        if (playing.isEmpty()) {
-            g.setColour(b.isEnabled() ? bright : dim);
-            g.setFont(FontOptions(12.f, Font::bold));
-            g.drawFittedText(text, 4, 0, b.getWidth() - 8, b.getHeight(), Justification::centred, 1);
-        } else {
-            g.setColour(bright);
-            g.setFont(FontOptions(11.f, Font::bold));
-            g.drawFittedText(text, 1, 1, b.getWidth() - 2, 15, Justification::centred, 1);
-            g.setColour(amber);
-            g.setFont(FontOptions(10.f, Font::bold));
-            g.drawFittedText(playing, 1, 15, b.getWidth() - 2, 16, Justification::centred, 1);
-        }
-        return;
-    }
-    if (b.getName() == "Lock selector") {
-        g.setColour(b.isEnabled() ? bright : dim);
-        g.setFont(FontOptions(12.f, Font::bold));
-        g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
-        if (bool(b.getProperties()["hiddenLock"])) {
-            g.setColour(lilac);
-            g.fillEllipse(float(b.getWidth() - 9), 3.f, 5.f, 5.f);
-        }
-        return;
-    }
-    if (b.getName() == "Mixer view") {
-        g.setColour(b.getToggleState() ? ink : b.isEnabled() ? bright : dim);
-        g.setFont(FontOptions(15.f, Font::bold));
-        g.drawText(text, 0, 0, b.getWidth(), b.getHeight(), Justification::centred);
-        if (bool(b.getProperties()["sendDot"])) {
-            g.setColour(lilac);
-            g.fillEllipse(float(b.getWidth() - 10), 4.f, 5.f, 5.f);
-        }
-        return;
-    }
-    const bool isPlay = text == "Play";
-    const bool icon = isPlay || text == "Stop";
-    const auto colour = isPlay || b.getToggleState() ? ink : b.isEnabled() ? bright : dim;
-    const float x = b.getWidth() * 0.5f - 32, y = b.getHeight() * 0.5f;
-    g.setColour(colour);
-    if (isPlay) {
-        Path p;
-        p.addTriangle(x, y - 7, x + 12, y, x, y + 7);
-        g.fillPath(p);
-    } else if (icon) {
-        g.fillRoundedRectangle(x, y - 6, 12, 12, 1.5f);
-    }
-    label(g, text, icon ? 20 : 0, 0, b.getWidth() - (icon ? 20 : 0), b.getHeight(),
-          icon ? 18.f : 15.f, colour, Justification::centred);
-}
-
-Font Panel::Style::getComboBoxFont(ComboBox& box) {
-    auto font = LookAndFeel_V4::getComboBoxFont(box);
-    if (box.getName() != "Duration in 4/4 bars") return font;
-    const auto text = box.getText();
-    if (text.isEmpty()) return font;
-    const float available = float(jmax(1, box.getWidth() - 30));
-    const float width = GlyphArrangement::getStringWidth(font, text);
-    if (width <= available * 1.17f) return font;
-    return font.withHeight(jmax(9.f, font.getHeight() * available / width));
-}
-
-Label* Panel::Style::createSliderTextBox(Slider& s) {
-    auto* l = LookAndFeel_V4::createSliderTextBox(s);
-    l->setFont(FontOptions(s.getName() == "Tempo" ? 23.f : 15.f, Font::bold));
-    return l;
-}
-
-void Panel::Style::drawRotarySlider(Graphics& g, int x, int y, int w, int h,
-                                    float position, float start, float end, Slider& slider) {
-    const float cx = x + w * 0.5f, cy = y + h * 0.5f, radius = jmin(w, h) * 0.5f - 5;
-    const float angle = start + position * (end - start);
-    auto arc = [&](float finish, Colour colour) {
-        Path path;
-        path.addCentredArc(cx, cy, radius, radius, 0, start, finish, true);
-        g.setColour(colour);
-        g.strokePath(path, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
-    };
-    arc(end, ink);
-    arc(angle, slider.isEnabled() ? slider.findColour(Slider::thumbColourId) : rim);
-    const auto face = Rectangle<float>(cx - radius, cy - radius, 2 * radius, 2 * radius).reduced(5);
-    g.setGradientFill(ColourGradient(Colour{0xff454b55}, cx, face.getY(), base,
-                                     cx, face.getBottom(), false));
-    g.fillEllipse(face);
-    g.setColour(slider.hasKeyboardFocus(true) ? bright : rim);
-    g.drawEllipse(face, 1);
-    g.setColour(bright);
-    const auto centre = face.getCentre();
-    g.drawLine({centre.getPointOnCircumference(radius * 0.32f, angle),
-                centre.getPointOnCircumference(radius - 7, angle)}, 2.5f);
-}
-
-void Panel::addButton(TextButton& b, Rectangle<int> bounds, Colour on) {
-    addAndMakeVisible(b);
-    b.setLookAndFeel(&style);
-    b.setBounds(bounds);
-    b.setColour(TextButton::buttonColourId, &b == &play ? mint : keyFill);
-    b.setColour(TextButton::buttonOnColourId, on);
-    b.setWantsKeyboardFocus(true);
-}
-
-void Panel::addSlider(Slider& s, Rectangle<int> bounds, const String& name,
-                      int low, int high, int initial, const String& unit, bool rotary,
-                      const String& tooltipText) {
-    addAndMakeVisible(s);
-    s.setName(name);
-    s.setTitle(name);
-    s.setTooltip(tooltipText.isNotEmpty() ? tooltipText
-        : name + "   " + String(low) + " to " + String(high) + unit
-          + ". Type a value or double-click the control to reset.");
-    s.setLookAndFeel(&style);
-    s.setSliderStyle(rotary ? Slider::RotaryHorizontalVerticalDrag : Slider::LinearHorizontal);
-    s.setWantsKeyboardFocus(true);
-    s.setColour(Slider::thumbColourId, mint);
-    s.setColour(Slider::trackColourId, mint.darker(0.2f));
-    s.setColour(Slider::backgroundColourId, ink);
-    s.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    s.setColour(Slider::textBoxTextColourId, bright);
-    s.setRange(low, high, 1);
-    s.setTextBoxStyle(rotary ? Slider::TextBoxBelow : Slider::TextBoxRight,
-                      false, rotary ? 90 : unit.isEmpty() ? 52 : 64, 26);
-    s.setTextValueSuffix(unit);
-    s.setDoubleClickReturnValue(true, initial);
-    s.setValue(initial, dontSendNotification);
-    s.setBounds(bounds);
-}
-
-Panel::Panel(Device& d) : device(d),
+using namespace ui;
+Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     editors{PatternEditor(d.engine.bass[0]), PatternEditor(d.engine.bass[1])} {
-    setTitle("FreeBirth groovebox");
+    recoveryRoot = std::move(recoveryFolder);
+    setTitle("Natterjack groovebox");
     setSize(1260, 726);
     setOpaque(true);
-    setWantsKeyboardFocus(true);
-    addButton(liveButton, {795, 14, 65, 38}, amber);
-    liveButton.setColour(TextButton::buttonColourId, Colour{0xff815126});
-    liveButton.setTooltip("Launch patterns, record a song and edit groove (L)");
-    liveButton.onClick = [this] { showLive(!live->isVisible()); };
-    settings.setButtonText("Audio");
-    addButton(settings, {862, 14, 78, 38}, mint);
-    addButton(play, {36, 83, 106, 48}, mint);
-    addButton(stop, {147, 83, 100, 48}, mint);
-    addButton(monitor, {470, 77, 85, 29}, amber);
-    addButton(keysButton, {470, 108, 85, 32}, mint);
-    keysButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    keysButton.setTooltip("Play notes and record patterns (R)");
-    keysButton.onClick = [this] { showPlaying(!playingView->isVisible()); };
-    addButton(mute, {846, 88, 78, 38}, amber);
-    mute.setClickingTogglesState(true);
-    monitor.setClickingTogglesState(true);
-    play.onClick = [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); };
-    stop.onClick = [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); };
-    mute.onClick = [this] { device.engine.mute(mute.getToggleState()); };
-    monitor.onClick = [this] { device.engine.monitor(monitor.getToggleState()); repaint(); };
-    settings.onClick = [this] { showSettings(); };
-    play.setTooltip("Start playback. Space toggles transport.");
-    stop.setTooltip("Stop and rewind to step 01.");
-    mute.setTooltip("Silence the output without stopping the clock (M).");
-    monitor.setTooltip("Replace the mix with a 440 Hz reference tone. Press again to return.");
-    addSlider(tempo, {262, 87, 144, 40}, "Tempo", Clock::minBpm, Clock::maxBpm,
-              Engine::defaultTempo, "");
-    tempo.onValueChange = [this] { device.engine.setTempo(roundToInt(tempo.getValue())); };
-    addSlider(gain, {578, 101, 250, 32}, "Master gain", Engine::minGain, Engine::maxGain,
-              Engine::defaultGain, " dB");
-    gain.onValueChange = [this] { device.engine.setGain(roundToInt(gain.getValue())); };
-    addButton(help, {767, 685, 83, 27}, mint);
-    help.setTooltip("Keyboard shortcuts and audio diagnostics (F1)");
-    help.onClick = [this] { showGuide(); };
-    addButton(license, {852, 685, 85, 27}, mint);
-    license.onClick = [] {
-        AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "FreeBirth " FREEBIRTH_VERSION,
-            "Copyright (c) 2026 Ognjen. Original FreeBirth source is MIT licensed.\n\n"
-            "This application includes JUCE and is distributed under GNU AGPL version 3, "
-            "without warranty. You may redistribute and modify it under those terms. "
-            "See AGPL-3.0.txt, NOTICE.md and the source directory in the download.\n\n"
-            "https://github.com/wiiii653/free-birth");
+    setFocusContainerType(FocusContainerType::keyboardFocusContainer);
+    addChildComponent(sideBackdrop);
+    sideBackdrop.setOpaque(true);
+    sideBackdrop.setAccessible(false);
+    sideBackdrop.setInterceptsMouseClicks(false, false);
+    header = std::make_unique<HeaderPanel>(device.engine, [this](int i) { selectTrack(i); },
+        [this] { showLive(!live->isVisible()); }, [this] { showSettings(); },
+        [this] { toggleSidePanel(); }, [this] { showGuide(); }, [] { ui::showLicense(); });
+    addAndMakeVisible(*header);
+    header->setBounds(0, 0, 952, 66);
+    transport = std::make_unique<TransportPanel>(device.engine,
+        [this] { if (device.ready() && !device.engine.midiIn.external()) device.engine.play(); },
+        [this] { sampler->cancelPreview(); device.engine.stop(); live->finish(); },
+        [this] { showPlaying(!playingView->isVisible()); },
+        [this](bool on) { voiceUi->setMonitor(on); });
+    addAndMakeVisible(*transport);
+    transport->setBounds(18, 64, 924, 86);
+    ProjectPanel::Actions projectActions;
+    projectActions.onNew = [this] { confirmDiscard([this] { recovered = false; install(blank, {}); }); };
+    projectActions.onOpen = [this] { confirmDiscard([this] { chooseFile(Action::open); }); };
+    projectActions.onSave = [this] {
+        if (currentFile == File{}) chooseFile(Action::save);
+        else processFile(Action::save, currentFile);
     };
-    setupVoice();
+    projectActions.onSaveAs = [this] { chooseFile(Action::save); };
+    projectActions.onExport = [this] {
+        if (exporter && exporter->running() && !exporter->complete()) {
+            exporter->cancel();
+            return;
+        }
+        if (exporter && exporter->running()) pollWorkspace();
+        chooseFile(Action::wave);
+    };
+    projectUi = std::make_unique<ProjectPanel>(std::move(projectActions));
+    addAndMakeVisible(*projectUi);
+    projectUi->setBounds(952, 14, 288, 134);
+    PatternBankPanel::Actions bankActions;
+    bankActions.onBank = [this](int i) {
+        editor().endDrag();
+        playingView->finish();
+        device.engine.selectSlot(track, patternPage * Pattern::pageSize + i);
+        if (!playingView->isVisible()) selectPage(0);
+        selectTrack(track);
+    };
+    bankActions.onPage = [this](int i) { selectPage(i); };
+    bankActions.onTurnPage = [this](int delta) { changePatternPage(delta); };
+    bankActions.onCopy = [this] { copyBank(); };
+    bankActions.onPaste = [this] { playingView->finish(); pasteBank(false); };
+    bankActions.onDouble = [this] { playingView->finish(); pasteBank(true); };
+    bankActions.onPreset = [this] { selectTrack(track); };
+    patternBankUi = std::make_unique<PatternBankPanel>(device.engine, std::move(bankActions));
+    addAndMakeVisible(*patternBankUi);
+    patternBankUi->setBounds(952, 160, 288, 182);
+    mixerUi = std::make_unique<MixerPanel>(device.engine,
+        [this](int i, bool muted) { header->setMuted(i, muted); });
+    addAndMakeVisible(*mixerUi);
+    mixerUi->setBounds(952, 354, 288, 358);
+    FooterPanel::Actions footerActions;
+    footerActions.isKit = [this] { return isKit(); };
+    footerActions.getStep = [this] { return isKit() ? grid().selectedHit() : bass().pattern.get(selected); };
+    footerActions.editStep = [this](Step step) {
+        editor().edit(isKit() ? grid().selectedStep() : selected, step);
+        updateHistory();
+        repaint();
+    };
+    footerActions.beginDrag = [this] { editor().beginDrag(); };
+    footerActions.endDrag = [this] { editor().endDrag(); };
+    footerActions.onSound = [this] { showSound(!sound->isVisible()); };
+    footerActions.onSong = [this] { showTimeline(!timelineView->isVisible()); };
+    footerActions.onEffects = [this] { showEffects(!performance->isVisible()); };
+    footerActions.onHelp = [this] { showGuide(); };
+    footerUi = std::make_unique<FooterPanel>(std::move(footerActions));
+    addAndMakeVisible(*footerUi);
+    footerUi->setBounds(0, 648, 952, 78);
+    voiceUi = std::make_unique<SynthVoicePanel>(device.engine,
+        [this] { showRoll(true); }, [this] { togglePoly(); });
+    addAndMakeVisible(*voiceUi);
+    voiceUi->setBounds(18, 158, 924, 186);
+    patternUi = std::make_unique<SynthPatternPanel>(device.engine,
+        [this]() -> PatternEditor& { return editor(); },
+        [this](int i) { selectStep(i); }, [this] { updateHistory(); });
+    addAndMakeVisible(*patternUi);
+    patternUi->setBounds(18, 352, 924, 298);
+    drumUi = std::make_unique<DrumPanel>(device.engine, [this] {
+        updateHistory();
+        syncPages();
+        syncStepTools();
+        // The drum cursor moves without changing the focused component.
+        if (sideBackdrop.isVisible()) {
+            auto* focused = Component::getCurrentlyFocusedComponent();
+            if (grid().isParentOf(focused)
+                && sideBackdrop.getBounds().intersects(getLocalArea(focused, focused->getLocalBounds())))
+                header->focusSidePanel();
+        }
+    });
+    addAndMakeVisible(*drumUi);
+    drumUi->setBounds(18, 158, 924, 492);
+    TrackControls::Actions trackActions;
+    trackActions.activeEditor = [this]() -> PatternEditor& { return editor(); };
+    trackActions.onLengthChanged = [this] { refreshEditor(); };
+    trackActions.onEditorChanged = [this] { refreshEditor(); };
+    trackActions.onHistory = [this](bool redo) { patternHistory(redo); };
+    trackActions.onSample = [this] { showSampler(true); };
+    trackActions.onChip = [this] { showChip(!chip->isVisible()); };
+    trackControlsUi = std::make_unique<TrackControls>(device.engine, std::move(trackActions));
+    addAndMakeVisible(*trackControlsUi);
+    trackControlsUi->setBounds(20, 160, 920, 235);
     setupPattern();
-    addButton(sampleButton, {163, 168, 139, 33}, mint);
-    sampleButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    sampleButton.setTooltip("Browse, edit and save one-shot samples (B)");
-    sampleButton.onClick = [this] { showSampler(true); };
-    addButton(rollButton, {332, 168, 139, 33}, mint);
-    rollButton.setColour(TextButton::buttonColourId, Colour{0xff246457});
-    rollButton.setTooltip("Edit notes in the piano roll (P)");
-    rollButton.onClick = [this] { showRoll(true); };
-    addButton(polyButton,{478,168,127,33},lilac);
-    polyButton.setTooltip("Enable four independent voices. Mono keeps the other voices stored.");
-    polyButton.onClick = [this] { togglePoly(); };
     setupTracks();
     setupWorkspace();
     setupStepTools();
+    applyLayout(ui::layoutWindow(1260, 726, false));
     setupRecovery();
     timerCallback();
     Desktop::getInstance().addFocusChangeListener(this);
     startTimerHz(30);
 }
 
+void Panel::SideBackdrop::paint(Graphics& g) {
+    g.fillAll(base);
+}
+
+void Panel::raiseSidePanel() {
+    if (!projectUi || !patternBankUi || !mixerUi) return;
+    if (!layout.narrow || !sidePanelOpen) return;
+    sideBackdrop.toFront(false);
+    projectUi->toFront(false);
+    patternBankUi->toFront(false);
+    mixerUi->toFront(false);
+}
+
+void Panel::syncSidePanelHeader() {
+    if (!header || !projectUi) return;
+    header->setSidePanelState(sidePanelOpen && layout.narrow,
+                              projectUi->dirty(), projectUi->exporting(),
+                              projectUi->exportProgress());
+}
+
+void Panel::applyLayout(const ui::Layout& next) {
+    layout = next;
+    const bool sidebarVisible = layout.sidebarDocked || sidePanelOpen;
+    if (layout.narrow && !sidePanelOpen) {
+        auto* focused = Component::getCurrentlyFocusedComponent();
+        const bool inSidebar = focused != nullptr
+            && ((projectUi && projectUi->isParentOf(focused))
+                || (patternBankUi && patternBankUi->isParentOf(focused))
+                || (mixerUi && mixerUi->isParentOf(focused)));
+        if (inSidebar) {
+            sidePanelOpen = true;
+            applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, true));
+            return;
+        }
+    }
+    setSize(layout.designWidth, layout.designHeight);
+    auto place = [](Component& c, const ui::Rect& r) { c.setBounds(r.x, r.y, r.w, r.h); };
+    place(*header, layout.header);
+    header->setMode(layout.narrow || layout.shortMode, layout.narrow, layout.shortMode);
+    place(*transport, layout.transport);
+    place(*footerUi, layout.footer);
+    place(*voiceUi, layout.synthVoice);
+    place(*patternUi, layout.synthPattern);
+    place(*drumUi, layout.drumPanel);
+    place(*trackControlsUi, layout.trackControls);
+    trackControlsUi->setPatternTop(layout.synthPattern.y - layout.trackControls.y);
+    place(sideBackdrop, layout.sidePanel);
+    sideBackdrop.setVisible(layout.narrow && sidePanelOpen);
+    place(*projectUi, layout.project);
+    place(*patternBankUi, layout.patternBank);
+    place(*mixerUi, layout.mixer);
+    projectUi->setVisible(sidebarVisible);
+    patternBankUi->setVisible(sidebarVisible);
+    mixerUi->setVisible(sidebarVisible);
+    if (roll) place(*roll, layout.roll);
+    if (sampler) place(*sampler, layout.sampler);
+    if (playingView) place(*playingView, layout.playing);
+    if (sound) place(*sound, layout.sound);
+    if (chip) {
+        place(*chip, layout.chip);
+        if (chip->isVisible()) placeChipButton();
+    }
+    if (live) place(*live, layout.live);
+    if (timelineView) place(*timelineView, layout.timeline);
+    if (performance) place(*performance, layout.performance);
+    if (layout.narrow && sidePanelOpen) raiseSidePanel();
+    syncSidePanelHeader();
+}
+
+void Panel::placeChipButton() {
+    trackControlsUi->floatChipAbove(*this, 612, layout.chip.y + 8);
+}
+
+void Panel::toggleSidePanel() {
+    if (!layout.narrow) return;
+    auto* focused = Component::getCurrentlyFocusedComponent();
+    const bool focusInside = focused != nullptr
+        && ((projectUi && projectUi->isParentOf(focused))
+            || (patternBankUi && patternBankUi->isParentOf(focused))
+            || (mixerUi && mixerUi->isParentOf(focused)));
+    const bool closing = sidePanelOpen;
+    if (closing && focusInside) header->focusSidePanel();
+    sidePanelOpen = !sidePanelOpen;
+    f6OpenedPanel = false;
+    applyLayout(ui::layoutWindow(layout.windowWidth, layout.windowHeight, sidePanelOpen));
+    if (!closing) {
+        const auto stops = focusStops();
+        if (focused && isParentOf(focused)
+            && std::none_of(stops.begin(), stops.end(), [focused](const auto* stop) {
+                return stop == focused || stop->isParentOf(focused);
+            }))
+            header->focusSidePanel();
+    }
+    announce(closing ? "Side panel closed" : "Side panel opened");
+}
+
 void Panel::setupTracks() {
-    const char* labels[]{"Acid A", "Acid B", "Drum 08", "Drum 09"};
-    for (int i = 0; i < 4; ++i) {
-        auto& tab = tabs[i];
-        auto& button = trackMutes[i];
-        const int x = 225 + i * 143;
-        addButton(tab, {x, 14, 99, 38}, mint);
-        addButton(button, {x + 101, 14, 34, 38}, amber);
-        tab.setButtonText(labels[i]);
-        button.setButtonText("M");
-        button.setTitle("Mute " + tab.getButtonText());
-        button.setTooltip(button.getTitle() + " without stopping the track.");
-        button.setClickingTogglesState(true);
-        tab.onClick = [this, i] { selectTrack(i); };
-        button.onClick = [this, i] {
-            device.engine.tracks[i].muted.store(trackMutes[i].getToggleState());
-        };
-    }
-    for (int i = 0; i < 2; ++i) {
-        grids[i] = std::make_unique<DrumGrid>(device.engine.kits[i]);
-        auto& g = *grids[i];
-        addChildComponent(g);
-        g.setLookAndFeel(&style);
-        g.setBounds(20, 205, 920, 438);
-        g.changed = [this] { updateHistory(); syncPages(); syncStepTools(); };
-    }
-    addSlider(length, {753, 168, 169, 32}, "Track length", 1, Pattern::capacity, 16, "");
-    length.onValueChange = [this] {
-        device.engine.tracks[track].setLength(roundToInt(length.getValue()));
-        refreshEditor();
-    };
     selectTrack(0);
 }
 
@@ -281,47 +241,29 @@ void Panel::togglePoly() {
 }
 
 void Panel::syncPoly() {
-    polyButton.setVisible(!isKit());
-    if (isKit()) return;
-    const bool expanded = bass().voices() > 1;
-    polyButton.setToggleState(expanded,dontSendNotification);
-    polyButton.setButtonText(expanded ? "Poly   /   4" : "Mono");
+    voiceUi->syncPoly();
 }
 
 void Panel::selectTrack(int i, bool stay) {
     const bool rolling = roll && roll->isVisible() && i < 2;
     const bool sampling = sampler && sampler->isVisible() && i >= 2;
     const bool editingSound = sound && sound->isVisible() && i < 2;
+    const bool editingChip = chip && chip->isVisible();
     const bool playing = playingView && playingView->isVisible();
     if (playing) playingView->finish();
-    if (!stay && !rolling && !sampling && !editingSound && !playing) showEffects(false);
+    if (!stay && !rolling && !sampling && !editingSound && !editingChip && !playing) showEffects(false);
     editor().endDrag();
     if (!isKit())
         selections[track] = selected;
     track = i;
     patternPage = device.engine.tracks[track].selected() / Pattern::pageSize;
-    group = -1;
-    for (int j = 0; j < 4; ++j)
-        tabs[j].setToggleState(track == j, dontSendNotification);
-    for (int j = 0; j < 2; ++j)
-        grids[j]->setVisible(track == j + 2);
-    for (auto& knob : knobs)
-        knob.setVisible(!isKit());
-    for (auto& c : columns)
-        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
-            b->setVisible(!isKit());
-    for (auto* s : {&note, &gate, &velocity})
-        s->setVisible(!isKit());
+    header->setTrack(track);
+    mixerUi->setTrack(track);
+    drumUi->setTrack(track);
+    voiceUi->setTrack(track, isKit());
+    patternUi->setTrack(track, isKit());
     syncPoly();
-    rollButton.setVisible(!isKit());
-    sampleButton.setVisible(isKit());
-    saw.setVisible(!isKit());
-    square.setVisible(!isKit());
-    for (auto* b : {&undo, &redo, &clear, &restore})
-        b->setTopLeftPosition(b->getX(), isKit() ? 169 : 363);
-    length.setValue(device.engine.tracks[track].steps(), dontSendNotification);
-    clear.setTooltip(isKit() ? "Clear the selected drum row." : "Clear voice one. Use the piano roll to edit the other voices.");
-    restore.setTooltip(isKit() ? "Restore the starter rhythm for this drum." : "Restore this starter bassline.");
+    trackControlsUi->setTrack(track, isKit());
     if (!isKit()) {
         selected = selections[track];
         syncVoice();
@@ -331,6 +273,7 @@ void Panel::selectTrack(int i, bool stay) {
     if (rolling) roll->sync();
     if (sampling) sampler->sync(grid().selectedRow());
     if (editingSound) sound->sync();
+    if (editingChip) chip->sync();
     if (playing) playingView->sync();
     if (live && live->isVisible()) live->poll();
 }
@@ -345,106 +288,14 @@ void Panel::refreshEditor() {
 
 void Panel::syncVoice() {
     if (isKit()) return;
-    const auto patch = bass().synth.read();
-    for (int j = 0; j < acid::square; ++j)
-        knobs[j].setValue(patch[j], dontSendNotification);
-    saw.setToggleState(!patch[acid::square], dontSendNotification);
-    square.setToggleState(patch[acid::square] != 0, dontSendNotification);
-    square.setButtonText(patch[acid::width] == 50 ? "Square" : "Pulse");
-}
-
-void Panel::setupVoice() {
-    addButton(saw, {156, 169, 74, 32}, mint);
-    addButton(square, {233, 169, 84, 32}, mint);
-    saw.setToggleState(true, dontSendNotification);
-    for (auto* b : {&saw, &square}) {
-        b->setTooltip("Select the oscillator waveform.");
-        b->onClick = [this, b] {
-            if (isKit()) return;
-            const bool pulse = b == &square;
-            saw.setToggleState(!pulse, dontSendNotification);
-            square.setToggleState(pulse, dontSendNotification);
-            bass().synth.set(acid::square, pulse);
-        };
-    }
-    for (int i = 0; i < acid::square; ++i) {
-        const auto& spec = acid::ranges[i];
-        auto& knob = knobs[i];
-        addSlider(knob, {34 + i * 100, 228, 92, 102}, spec.name,
-                  spec.low, spec.high, spec.initial, spec.unit, true);
-        if (i == acid::cutoff || i == acid::decay || i == acid::slideTime)
-            knob.setSkewFactorFromMidPoint(spec.initial * 2);
-        knob.onValueChange = [this, i] {
-            if (isKit()) return;
-            bass().synth.set(acid::Param(i), roundToInt(knobs[i].getValue()));
-        };
-    }
+    voiceUi->sync();
 }
 
 void Panel::updateHistory() {
-    undo.setEnabled(editor().canUndo());
-    redo.setEnabled(editor().canRedo());
+    trackControlsUi->updateHistory();
 }
 
 void Panel::setupPattern() {
-    addButton(undo, {314, 363, 74, 30}, mint);
-    addButton(redo, {391, 363, 74, 30}, mint);
-    addButton(clear, {480, 363, 76, 30}, mint);
-    addButton(restore, {559, 363, 84, 30}, mint);
-    undo.setTooltip("Undo the last pattern edit (Ctrl/Cmd + Z).");
-    redo.setTooltip("Redo a pattern edit (Ctrl/Cmd + Shift + Z).");
-    clear.setTooltip("Reset this pattern row to rests. Undo restores your pattern.");
-    restore.setTooltip("Load the starter pattern. Keep current synth settings.");
-    undo.onClick = [this] { editor().undo(); refreshEditor(); };
-    redo.onClick = [this] { editor().redo(); refreshEditor(); };
-    clear.onClick = [this] { editor().clear(); refreshEditor(); };
-    restore.onClick = [this] { editor().restore(); refreshEditor(); };
-    for (int i = 0; i < Clock::steps; ++i) {
-        const int x = columnX(i);
-        auto& c = columns[i];
-        addButton(c.pitch, {x, 422, 46, 38}, mint);
-        addButton(c.on, {x, 463, 46, 24}, mint);
-        addButton(c.accent, {x, 490, 46, 24}, amber);
-        addButton(c.slide, {x, 517, 46, 24}, lilac);
-        const auto id = "Page column " + String(i + 1);
-        c.pitch.setTooltip(id + " - select to edit pitch, velocity and gate.");
-        c.on.setTooltip(id + " - play or rest (G).");
-        c.accent.setTooltip(id + " - accent (A).");
-        c.slide.setTooltip(id + " - hold into the next step (S).");
-        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide}) {
-            b->setTitle(b->getTooltip());
-            b->onClick = [this, i, b] {
-                if (isKit()) return;
-                auto& col = columns[i];
-                auto step = bass().pattern.get(page() * Clock::steps + i);
-                if (b == &col.on) step.enabled = !step.enabled;
-                if (b == &col.accent) step.accent = !step.accent;
-                if (b == &col.slide) step.slide = !step.slide;
-                selectStep(page() * Clock::steps + i);
-                if (b != &col.pitch)
-                    editStep(step);
-            };
-        }
-    }
-    addSlider(note, {160, 593, 236, 36}, "MIDI note", Pattern::minNote, Pattern::maxNote, 36, "");
-    addSlider(velocity, {420, 593, 232, 36}, "Velocity", 1, 127, 100, "");
-    addSlider(gate, {676, 593, 240, 36}, "Gate", 1, 100, 60, "%");
-    for (auto* s : {&note, &velocity, &gate}) {
-        s->onDragStart = [this] { editor().beginDrag(); };
-        s->onDragEnd = [this] { editor().endDrag(); };
-        s->onValueChange = [this, s] {
-            if (isKit()) return;
-            auto step = bass().pattern.get(selected);
-            const auto value = roundToInt(s->getValue());
-            if (s == &note) step.note = value;
-            if (s == &velocity) step.velocity = value;
-            if (s == &gate) step.gate = value;
-            editor().edit(selected, step);
-            updateHistory();
-            columns[selected % Clock::steps].pitch.setButtonText(noteName(step.note));
-            repaint();
-        };
-    }
     selectStep(0);
 }
 
@@ -453,32 +304,7 @@ void Panel::selectStep(int i) {
     selected = i;
     syncPages();
     syncStepTools();
-    const auto step = bass().pattern.get(i);
-    note.setValue(step.note, dontSendNotification);
-    velocity.setValue(step.velocity, dontSendNotification);
-    gate.setValue(step.gate, dontSendNotification);
-    for (int j = 0; j < Clock::steps; ++j) {
-        auto& c = columns[j];
-        const int index = page() * Clock::steps + j;
-        const auto data = bass().pattern.get(index);
-        for (auto* b : {&c.pitch, &c.on, &c.accent, &c.slide})
-            b->setAlpha(index < device.engine.tracks[track].steps() ? 1.f : 0.4f);
-        const auto prefix = tabs[track].getButtonText() + " step " + String(index + 1) + ", ";
-        c.pitch.setTitle(prefix + noteName(data.note) + (data.customized() ? ", custom settings" : "")
-                         + (index < device.engine.tracks[track].steps() ? "" : ", outside loop"));
-        c.on.setTitle(prefix + (data.enabled ? "on" : "rest"));
-        c.accent.setTitle(prefix + (data.accent ? "accent on" : "accent off"));
-        c.slide.setTitle(prefix + (data.slide ? "slide on" : "slide off"));
-        c.on.setButtonText(data.enabled ? "On" : "");
-        c.accent.setButtonText(data.accent ? "A" : "");
-        c.slide.setButtonText(data.slide ? "S" : "");
-        c.pitch.setButtonText(noteName(data.note));
-        c.pitch.setToggleState(index == i, dontSendNotification);
-        c.on.setToggleState(data.enabled, dontSendNotification);
-        c.accent.setToggleState(data.accent, dontSendNotification);
-        c.slide.setToggleState(data.slide, dontSendNotification);
-    }
-    repaint();
+    patternUi->setSelected(selected);
 }
 
 void Panel::editStep(Step step) {
@@ -495,12 +321,12 @@ Panel::~Panel() {
     sound.reset();
     live.reset();
     timelineView.reset();
-    if (recovery != File{}) recoveryLock.exit();
-    cancel.store(true);
-    if (worker.joinable()) worker.join();
     chooser.reset();
     if (dialog != nullptr)
         delete dialog.getComponent();
+    exporter.reset();
+    recoveryStore.reset();
+    if (trackControlsUi) trackControlsUi->dockChip();
     for (Component* c : getChildren())
         c->setLookAndFeel(nullptr);
 }
@@ -515,7 +341,22 @@ void Panel::togglePlayback() {
         device.engine.play();
 }
 
+void Panel::patternHistory(bool redo) {
+    auto& active = editor();
+    if (redo ? !active.canRedo() : !active.canUndo()) return;
+    if (redo) active.redo();
+    else active.undo();
+    announce(String(redo ? "Redid " : "Undid ") + ui::trackName(track)
+             + (isKit() ? String(" ") + grid().rowName() : String{}) + " pattern edit");
+}
+
 bool Panel::keyPressed(const KeyPress& key) {
+    if (key.isKeyCode(KeyPress::tabKey) && !hasKeyboardFocus(true)) {
+        const auto stops = focusStops();
+        if (stops.empty()) return false;
+        ui::focus(*(key.getModifiers().isShiftDown() ? stops.back() : stops.front()));
+        return true;
+    }
     if (key.isKeyCode(KeyPress::F1Key)) {
         // Finish dispatch before closing the slider's modal text editor.
         MessageManager::callAsync([safe = SafePointer<Panel>(this)] {
@@ -530,6 +371,10 @@ bool Panel::keyPressed(const KeyPress& key) {
     }
     if (dynamic_cast<TextEditor*>(Component::getCurrentlyFocusedComponent()) != nullptr)
         return false;
+    if (key == KeyPress::escapeKey && layout.narrow && sidePanelOpen) {
+        toggleSidePanel();
+        return true;
+    }
     if (key.isKeyCode(KeyPress::F6Key)) { jump(key.getModifiers().isShiftDown()); return true; }
     if (auto* slider = dynamic_cast<Slider*>(Component::getCurrentlyFocusedComponent())) {
         if (key == KeyPress::returnKey && slider->isTextBoxEditable()) {
@@ -555,34 +400,48 @@ bool Panel::keyPressed(const KeyPress& key) {
             playingView->history(key.getModifiers().isShiftDown());
             return true;
         }
-        if (sound->isVisible() || timelineView->isVisible() || key.getModifiers().isAltDown()) {
+        if (sound->isVisible() || chip->isVisible() || timelineView->isVisible()
+            || key.getModifiers().isAltDown()) {
             live->finish();
             timelineView->history(key.getModifiers().isShiftDown());
+            if (chip && chip->isVisible()) chip->sync();
             return true;
         }
         if (performance->isVisible()) {
             performance->history(key.getModifiers().isShiftDown());
             return true;
         }
-        if (key.getModifiers().isShiftDown()) editor().redo();
-        else editor().undo();
+        patternHistory(key.getModifiers().isShiftDown());
         refreshEditor();
         if (live->isVisible()) live->sync();
         return true;
     }
     if (key.getModifiers().isCommandDown()) {
-        if (letter == 'O') open.triggerClick();
-        else if (letter == 'S') (key.getModifiers().isShiftDown() ? saveAs : save).triggerClick();
-        else if (letter == 'N') empty.triggerClick();
-        else if (letter == 'E') bounce.triggerClick();
+        if (letter == 'M' && key.getModifiers().isShiftDown()) {
+            showTimeline(true);
+            if (auto* port = timelineView->findChildWithID("MidiOutputPort")) ui::focus(*port);
+        }
+        else if (letter == 'O') projectUi->triggerOpen();
+        else if (letter == 'S') (key.getModifiers().isShiftDown() ? projectUi->triggerSaveAs() : projectUi->triggerSave());
+        else if (letter == 'N') projectUi->triggerNew();
+        else if (letter == 'E') projectUi->triggerExport();
         else return false;
         return true;
     }
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
+    if (letter == 'I') {
+        if (layout.narrow) {
+            toggleSidePanel();
+            return true;
+        }
+        return false;
+    }
     if (playingView->isVisible() && playingView->shortcut(int(letter))) return true;
-    if (key == KeyPress::spaceKey)
-        togglePlayback();
+    if (key == KeyPress::spaceKey) {
+        if (!spaceHeld) togglePlayback();
+        spaceHeld = KeyPress::isKeyCurrentlyDown(KeyPress::spaceKey);
+    }
     else if (letter == 'P' || (key == KeyPress::escapeKey && roll->isVisible()))
         showRoll(!roll->isVisible());
     else if ((letter == 'B' && !live->isVisible() && !playingView->isVisible())
@@ -591,6 +450,9 @@ bool Panel::keyPressed(const KeyPress& key) {
         showPlaying(!playingView->isVisible());
     else if (letter == 'V' || (key == KeyPress::escapeKey && sound->isVisible()))
         showSound(!sound->isVisible());
+    // In Live, A to D launch patterns.
+    else if ((letter == 'C' && !live->isVisible()) || (key == KeyPress::escapeKey && chip->isVisible()))
+        showChip(!chip->isVisible());
     else if (letter == 'L' || (key == KeyPress::escapeKey && live->isVisible()))
         showLive(!live->isVisible());
     else if (letter == 'T' || (key == KeyPress::escapeKey && timelineView->isVisible()))
@@ -598,7 +460,7 @@ bool Panel::keyPressed(const KeyPress& key) {
     else if (letter == 'F' || (key == KeyPress::escapeKey && performance->isVisible()))
         showEffects(!performance->isVisible());
     else if (letter == 'M')
-        mute.triggerClick();
+        transport->triggerMute();
     else if (live->isVisible()) return live->shortcut(key);
     else if (timelineView->isVisible() && (key == KeyPress::pageUpKey || key == KeyPress::pageDownKey)) {
         timelineView->changeRange(key == KeyPress::pageUpKey ? -1 : 1);
@@ -606,13 +468,19 @@ bool Panel::keyPressed(const KeyPress& key) {
     }
     else if (key.isKeyCode(',') || key.isKeyCode('.')) {
         if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
-            || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+            || sound->isVisible() || chip->isVisible() || performance->isVisible()
+            || timelineView->isVisible()) return false;
         changePatternPage(key.isKeyCode(',') ? -1 : 1);
         return true;
     }
-    else if (letter >= '1' && letter <= '4')
+    else if (letter >= '1' && letter <= '4') {
+        const int previous = track;
         selectTrack(int(letter - '1'));
-    else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible() || sound->isVisible() || performance->isVisible() || timelineView->isVisible()) return false;
+        if (track != previous) announce(ui::trackName(track));
+    }
+    else if (roll->isVisible() || sampler->isVisible() || playingView->isVisible()
+             || sound->isVisible() || chip->isVisible() || performance->isVisible()
+             || timelineView->isVisible()) return false;
     else if (isKit()) {
         if (letter == 'A' || letter == 'G') grid().toggle(letter == 'A');
         else if (key == KeyPress::upKey || key == KeyPress::downKey) {
@@ -625,12 +493,16 @@ bool Panel::keyPressed(const KeyPress& key) {
         auto step = bass().pattern.get(selected);
         step.note = jlimit(Pattern::minNote, Pattern::maxNote, step.note + (letter == 'X' ? 1 : -1));
         editStep(step);
+        announce("Step " + String(selected + 1) + " " + ui::noteName(step.note));
     } else if (letter == 'A' || letter == 'S' || letter == 'G') {
         auto step = bass().pattern.get(selected);
         if (letter == 'A') step.accent = !step.accent;
         if (letter == 'S') step.slide = !step.slide;
         if (letter == 'G') step.enabled = !step.enabled;
         editStep(step);
+        const bool on = letter == 'A' ? step.accent : letter == 'S' ? step.slide : step.enabled;
+        announce("Step " + String(selected + 1) + (letter == 'A' ? " accent" : letter == 'S' ? " slide" : "")
+                 + (on ? " on" : " off"));
     } else if (key.isKeyCode('[') || key.isKeyCode(']'))
         selectStep((selected + (key.isKeyCode('[') ? Pattern::capacity - 1 : 1)) % Pattern::capacity);
     else
@@ -639,8 +511,47 @@ bool Panel::keyPressed(const KeyPress& key) {
 }
 
 bool Panel::keyStateChanged(bool down) {
+    if (!down && !KeyPress::isKeyCurrentlyDown(KeyPress::spaceKey)) spaceHeld = false;
     if (!down && playingView && playingView->isVisible()) playingView->checkKeys();
     return false;
+}
+
+void Panel::launchDialog(DialogWindow::LaunchOptions& options) {
+    const auto opener = SafePointer<Component>(Component::getCurrentlyFocusedComponent());
+    dialog = options.launchAsync();
+    if (dialog == nullptr) return;
+    dialog->setTitle(options.dialogTitle);
+    ModalComponentManager::getInstance()->attachCallback(dialog.getComponent(),
+        ModalCallbackFunction::create([safe = SafePointer<Panel>(this), opener](int) {
+            MessageManager::callAsync([safe, opener] {
+                if (safe && Component::getCurrentlyModalComponent() == nullptr)
+                    safe->restoreFocus(opener.getComponent());
+            });
+        }));
+}
+
+namespace {
+class AudioSetup final : public AudioDeviceSelectorComponent {
+public:
+    explicit AudioSetup(AudioDeviceManager& manager)
+        : AudioDeviceSelectorComponent(manager, 0, 0, 1, 2, false, false, false, false) {
+        setTitle("Audio setup");
+        nameControls(*this);
+    }
+    void resized() override {
+        AudioDeviceSelectorComponent::resized();
+        nameControls(*this);
+    }
+private:
+    static void nameControls(Component& owner) {
+        for (auto* child : owner.getChildren()) {
+            if (auto* label = dynamic_cast<Label*>(child))
+                if (auto* target = label->getAttachedComponent())
+                    target->setTitle(label->getText().trimCharactersAtEnd(":"));
+            nameControls(*child);
+        }
+    }
+};
 }
 
 void Panel::showSettings() {
@@ -650,127 +561,51 @@ void Panel::showSettings() {
         return;
     }
     DialogWindow::LaunchOptions options;
-    auto* selector = new AudioDeviceSelectorComponent(device.manager, 0, 0, 1, 2,
-                                                       false, false, false, false);
+    auto* selector = new AudioSetup(device.manager);
     selector->setSize(510, 340);
     options.content.setOwned(selector);
     options.dialogTitle = "Audio setup";
     options.dialogBackgroundColour = surface;
     options.componentToCentreAround = this;
     options.resizable = false;
-    dialog = options.launchAsync();
+    launchDialog(options);
 }
 
-void Panel::timerCallback() {
+void Panel::announce(const String& text) {
+    if (announcementListener) announcementListener(text);
+    AccessibilityHandler::postAnnouncement(text, AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+void Panel::timerCallback() { pollUi(); }
+
+void Panel::pollUi() {
+    SafePointer<Component> before(Component::getCurrentlyFocusedComponent());
+    const bool hadFocus = before && isParentOf(before);
     playingView->poll();
     live->poll();
     timelineView->poll();
     sampler->poll();
     if (roll->isVisible()) roll->poll();
     if (sound->isVisible()) sound->poll();
+    if (chip && chip->isVisible()) chip->poll();
     pollWorkspace();
     if (performance->isVisible()) performance->poll();
     const bool ready = device.ready();
-    play.setEnabled(ready && !device.engine.midiIn.external());
-    tempo.setEnabled(!device.engine.midiIn.external());
+    transport->poll(ready);
+    const auto previousStatus = status;
     if (device.updateStatus(status)) {
-        settings.setTooltip(status + "\nChoose output device, sample rate and buffer size.");
-        repaint(20, 681, 500, 35);
+        if (!ready && status != previousStatus && getPeer() != nullptr) announce(status);
+        header->setStatus(status, ready);
+        footerUi->setStatus(status, ready);
     }
-    if (isKit()) {
-        const auto& t = device.engine.tracks[track];
-        grid().setPosition(device.engine.playing() && t.sounding.load() == t.selected() ? t.position.load() : -1, t.steps());
+    drumUi->poll();
+    patternUi->poll();
+    if (hadFocus && Component::getCurrentlyFocusedComponent() == nullptr) {
+        restoreFocus(before);
     }
-    meter = ready ? jmax(device.engine.takePeak(), meter * 0.85f) : 0.f;
-    if (meter < 0.00001f)
-        meter = 0;
-    repaint(580, 80, 252, 19);
-    if (!isKit())
-        repaint(116, 356, 818, 66);
 }
 
 void Panel::paint(Graphics& g) {
-    const bool running = device.engine.playing();
-    const auto& current = device.engine.tracks[track];
-    const int step = !running ? 0 : current.sounding.load() == current.selected() ? current.position.load() : -1;
     g.fillAll(base);
-    paintWorkspace(g);
-    for (int i = 0; i < 5; ++i) {
-        const float h = std::array{12.f, 24.f, 34.f, 20.f, 10.f}[i];
-        g.setColour(mint);
-        g.fillRoundedRectangle(26.f + 7 * i, 39 - h / 2, 4.f, h, 2.f);
-    }
-    label(g, "FreeBirth", 70, 18, 188, 42, 30, bright);
-    label(g, status, 24, 682, 320, 34, 14, device.ready() ? dim : amber);
-    label(g, "Vibecoded by Ognjen. December 2026.", 345, 682, 265, 34, 14, dim, Justification::centred);
-    label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 682, 143, 34, 14, dim, Justification::centredRight);
-    if (roll->isVisible()) {
-        label(g, "Drag notes or resize at the right edge. Shift selects. J / K switch voices. Right-click erases.", 24, 653, 676, 32, 15, dim);
-    } else if (sampler->isVisible()) {
-        label(g, "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (playingView->isVisible()) {
-        label(g, "1-4 choose track. Play the marked letters. Backspace stops all notes. R returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (sound->isVisible()) {
-        label(g, "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps.", 24, 653, 676, 32, 15, dim);
-    } else if (live->isVisible()) {
-        label(g, "1-4 select track     A-D launch     [ ] step     Up / Down drum row     L return to editor", 24, 653, 676, 32, 15, dim);
-    } else if (timelineView->isVisible()) {
-        label(g, "Drag scenes to reorder. MIDI channels swap when occupied. Negative offsets send earlier.", 24, 653, 676, 32, 15, dim);
-    } else if (performance->isVisible()) {
-        label(g, "Master FX    /    Select a parameter below its knob to edit the 16-step automation lane.", 24, 653, 676, 32, 15, dim);
-    } else {
-        const char* names[]{"Chance", "Ratchet"};
-        for (int i = 0; i < 2; ++i)
-            label(g, names[i], 24 + 172 * i, 652, 68, 32, 14, dim);
-    }
-    box(g, {20, 66, 920, 82}, surface, rim);
-    label(g, "BPM", 410, 88, 48, 38, 14, dim);
-    const float db = Decibels::gainToDecibels(meter);
-    for (int i = 0; i < 30; ++i) {
-        g.setColour(db >= -65 + i * 2.1f ? mint : ink);
-        g.fillRoundedRectangle(586 + i * 8.f, 85, 6, 9, 1);
-    }
-
-    box(g, {20, 160, 920, isKit() ? 488.f : 182.f}, surface, rim);
-    label(g, "Length", 683, 169, 70, 32, 15, dim);
-    if (isKit()) {
-        label(g, track == 2 ? "DRUM / 08" : "DRUM / 09", 40, 169, 120, 32, 18, mint);
-        return;
-    }
-    label(g, track == 0 ? "ACID   /   A" : "ACID   /   B", 40, 169, 106, 32, 18, mint);
-    if (monitor.getToggleState())
-        label(g, "440 Hz", 610, 170, 64, 30, 15, amber, Justification::centred);
-    for (int i = 0; i < acid::square; ++i)
-        label(g, acid::ranges[i].name, 32 + 100 * i, 205, 96, 24, 15, dim, Justification::centred);
-
-    box(g, {20, 354, 920, 294}, surface, rim);
-    label(g, bass().voices() > 1 ? "VOICE 1" : "PATTERN", 40, 364, 95, 30, 17, bright);
-    constexpr const char* divisions[]{"1/16", "1/8", "1/16T", "1/32"};
-    label(g, String(current.steps()) + " steps   /   " + divisions[jlimit(0, 3, current.resolution.load())], 142, 364, 210, 30, 15, dim);
-    label(g, running ? "Playing" : "Stopped", 700, 364, 115, 30, 15, running ? mint : dim, Justification::centredRight);
-    label(g, step < 0 ? String("--") : String(step + 1).paddedLeft('0', 2), 820, 360, 50, 38, 25, amber, Justification::centredRight);
-    label(g, "/ " + String(current.steps()), 877, 364, 50, 30, 18, dim);
-    label(g, "Note", 40, 422, 70, 38, 15, dim);
-    label(g, "On", 40, 463, 70, 24, 15, mint);
-    label(g, "Accent", 40, 490, 70, 24, 15, amber);
-    label(g, "Slide", 40, 517, 70, 24, 15, lilac);
-    for (int i = 0; i < Clock::steps; ++i) {
-        const int x = columnX(i);
-        if (bass().pattern.get(page() * Clock::steps + i).customized()) {
-            g.setColour(lilac);
-            g.fillRoundedRectangle(float(x + 11), 419, 24, 3, 1);
-        }
-        if (running && page() * Clock::steps + i == step)
-            box(g, {float(x + 2), 396, 42, 23}, amber, amber, 4);
-        label(g, String(page() * Clock::steps + i + 1).paddedLeft('0', 2), x, 396, 46, 23, 15,
-              running && page() * Clock::steps + i == step ? ink : i % 4 == 0 ? bright : dim, Justification::centred);
-    }
-    g.setColour(rim);
-    g.drawHorizontalLine(555, 40, 920);
-    label(g, "STEP  " + String(selected + 1).paddedLeft('0', 2), 42, 569, 100, 24, 15, dim);
-    label(g, noteName(roundToInt(note.getValue())), 42, 594, 110, 32, 26, mint);
-    label(g, "MIDI note", 166, 569, 200, 24, 15, dim);
-    label(g, "Velocity", 426, 569, 200, 24, 15, dim);
-    label(g, "Gate", 682, 569, 200, 24, 15, dim);
 }
 }

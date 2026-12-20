@@ -1,10 +1,24 @@
 #pragma once
 #include "audio/Device.h"
+#include "UiStyle.h"
+#include "Layout.h"
+#include "HeaderPanel.h"
+#include "TransportPanel.h"
+#include "ProjectPanel.h"
+#include "PatternBankPanel.h"
+#include "MixerPanel.h"
+#include "FooterPanel.h"
+#include "SynthVoicePanel.h"
+#include "SynthPatternPanel.h"
+#include "TrackControls.h"
+#include "DrumPanel.h"
+#include "ProjectFiles.h"
 #include "DrumGrid.h"
 #include "Performance.h"
 #include "TimelineView.h"
 #include "LiveView.h"
 #include "SoundView.h"
+#include "ChipView.h"
 #include "PlayView.h"
 #include "Sampler.h"
 #include "RollView.h"
@@ -18,156 +32,167 @@
 namespace fb {
 class Panel final : public juce::Component, private juce::Timer, private juce::FocusChangeListener {
 public:
-    explicit Panel(Device&);
+    enum class Action { open, save, wave, stems, readMidi, writeMidi };
+    explicit Panel(Device&, juce::File recoveryFolder = {});
     ~Panel() override;
     void requestClose();
     void paint(juce::Graphics&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool exportRunning() const { return exporter && exporter->running(); }
+    void openProject(const juce::File&);
+    void saveProject(const juce::File&);
+    void selectTrack(int, bool stay = false);
+    void selectStep(int);
+    void selectPage(int);
+    void changePatternPage(int);
+    void togglePoly();
+    void refreshEditor();
+    void syncVoice();
+    void syncControlsFromEngine();
+    void showRoll(bool);
+    void showSampler(bool);
+    void showPlaying(bool);
+    void showSound(bool);
+    void showChip(bool);
+    void showLive(bool);
+    void showTimeline(bool);
+    void showEffects(bool);
+    void applyLayout(const ui::Layout&);
+    const ui::Layout& currentLayout() const { return layout; }
+    bool isSidePanelOpen() const { return sidePanelOpen; }
+    bool sidePanelAvailable() const { return layout.narrow; }
+    void toggleSidePanel();
+    void placeChipButton();
+    void raiseSidePanel();
+    void pollWorkspace();
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override;
+    using AnnouncementListener = std::function<void(const juce::String&)>;
+    void setAnnouncementListener(AnnouncementListener listener) { announcementListener = std::move(listener); }
+    void announce(const juce::String&);
+    void pollUi();
+    void patternHistory(bool redo);
+    Engine& engine() { return device.engine; }
+    Device& audioDevice() { return device; }
+    int trackIndex() const { return track; }
+    int selectedStep() const { return selected; }
+    int patternPageNumber() const { return patternPage; }
+    bool isKit() const { return track >= 2; }
+    Engine::Bass& bass() { return device.engine.bass[track]; }
+    PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
+    DrumGrid& grid() { return drumUi->activeGrid(); }
+    bool hasDialog() const { return dialog != nullptr; }
+    void launchDialog(juce::DialogWindow::LaunchOptions&);
+    void chooseFile(Action action);
+    ui::Style& style() { return look; }
+    void showError(const juce::String&);
+    HeaderPanel& headerPanel() { return *header; }
+    TransportPanel& transportPanel() { return *transport; }
+    ProjectPanel& projectPanel() { return *projectUi; }
+    PatternBankPanel& patternBank() { return *patternBankUi; }
+    MixerPanel& mixerPanel() { return *mixerUi; }
+    FooterPanel& footerPanel() { return *footerUi; }
+    SynthVoicePanel& synthVoice() { return *voiceUi; }
+    SynthPatternPanel& synthPattern() { return *patternUi; }
+    TrackControls& trackControls() { return *trackControlsUi; }
+    DrumPanel& drumEditor() { return *drumUi; }
+    TimelineView& timelinePanel() { return *timelineView; }
+    Sampler& samplerPanel() { return *sampler; }
+    SoundView& soundPanel() { return *sound; }
+    Performance& performancePanel() { return *performance; }
 
 private:
     void timerCallback() override;
-    friend class Performance;
-    friend class TimelineView;
-    friend class LiveView;
-    friend class SoundView;
-    friend class PlayView;
-    friend class RollView;
-    void showRoll(bool);
-    void togglePoly();
     void syncPoly();
-    juce::TextButton polyButton{"Mono"};
-    juce::TextButton rollButton{"Piano roll   P"};
     std::unique_ptr<RollView> roll;
-    friend class Sampler;
-    void showSampler(bool);
-    juce::TextButton sampleButton{"Sampler   B"};
     std::unique_ptr<Sampler> sampler;
-    void showPlaying(bool);
     bool keyStateChanged(bool) override;
-    juce::TextButton keysButton{"Keys   R"};
     std::unique_ptr<PlayView> playingView;
     void coverEditor(bool);
-    void showSound(bool);
-    void syncVoice();
-    void showLive(bool);
-    juce::TextButton liveButton{"Live"};
+    void viewChanged(juce::Component&, bool, juce::Component* opener);
+    void startView(juce::Component&);
+    void endView(juce::Component&, juce::Component& fallback);
+    void restoreFocus(juce::Component*);
+    juce::Component* sectionAnchor(int group);
+    bool focusSection(int group, juce::Component* subtree = nullptr);
+    int focusGroup(const juce::Component*) const;
+    std::vector<juce::Component*> focusStops(juce::Component* subtree = nullptr) const;
+    class Traverser;
+    juce::Component::SafePointer<juce::Component> viewOpener;
+    juce::Component::SafePointer<juce::Component> openView;
+    AnnouncementListener announcementListener;
     std::unique_ptr<LiveView> live;
-    void showTimeline(bool);
     void setupRecovery();
     void checkpoint(const Project&);
     void discardRecovery();
-    juce::InterProcessLock recoveryLock{"FreeBirth-Recovery-0.5"};
-    juce::File recovery;
-    bool recovered = false, recoveryWarning = false;
+    juce::File recoveryRoot;
+    std::unique_ptr<RecoveryStore> recoveryStore;
+    bool recovered = false;
     int checkpointTick = 0;
-    std::optional<Project> previousCopy;
     void setupStepTools();
     void syncStepTools();
-    void showLockMenu(int);
-    void selectLock(int, int);
-    void showEffects(bool);
     void setupWorkspace();
-    void paintWorkspace(juce::Graphics&);
-    void pollWorkspace();
+    void syncSidePanelHeader();
     void syncWorkspace();
-    void applyMixerView();
-    void refreshMixerButton();
+    struct SideBackdrop final : juce::Component {
+        void paint(juce::Graphics&) override;
+    };
+    SideBackdrop sideBackdrop;
+    ui::Layout layout;
+    bool sidePanelOpen = false;
+    bool spaceHeld = false;
+    bool f6OpenedPanel = false;
+    bool viewHadFocus = false;
+    void syncProjectPanel();
     void syncPages();
     void syncPatternPage();
-    void changePatternPage(int);
-    void selectPage(int);
     int page() { return isKit() ? grid().page() : selected / Clock::steps; }
     int patternPage = 0;
     void copyBank();
     void pasteBank(bool duplicate);
     void confirmDiscard(std::function<void()>);
-    enum class Action { open, save, wave, stems, readMidi, writeMidi };
-    void choose(Action);
-    void processFile(Action, const juce::File&);
     void install(Project, juce::File);
+    void processFile(Action, const juce::File&);
     void startExport(juce::File, bool);
-    void showError(const juce::String&);
-    juce::TextButton empty{"New"}, open{"Open"}, save{"Save"}, saveAs{"Save as"};
-    juce::TextButton bounce{"Export WAV"}, copy{"Copy"}, paste{"Paste"}, twice{"Double"}, tail{"Tail"};
-    juce::ComboBox rate, depth, bars, patches;
-    std::array<juce::TextButton, 4> bankButtons, pages, solo, channelMute;
-    juce::TextButton patternPrev{"<"}, patternNext{">"};
-    juce::Label patternPageLabel;
-    std::array<juce::Slider, 4> channelGain, pan, sendDelay, sendReverb;
-    juce::TextButton mixerButton{"Mixer"};
-    bool sendView = false;
-    int mixerButtonState = -1;
-    std::array<float, 4> peaks{};
+    std::unique_ptr<HeaderPanel> header;
+    std::unique_ptr<TransportPanel> transport;
+    std::unique_ptr<ProjectPanel> projectUi;
+    std::unique_ptr<PatternBankPanel> patternBankUi;
+    std::unique_ptr<MixerPanel> mixerUi;
+    std::unique_ptr<FooterPanel> footerUi;
+    std::unique_ptr<SynthVoicePanel> voiceUi;
+    std::unique_ptr<SynthPatternPanel> patternUi;
+    std::unique_ptr<TrackControls> trackControlsUi;
+    std::unique_ptr<DrumPanel> drumUi;
     Bank clipboard;
     Project saved, blank;
     juce::File currentFile;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::String message, exportError;
+    juce::String message;
     bool dirty = false;
     int tick = 0;
-    std::atomic<int> progress{0};
-    std::atomic<bool> complete{false}, cancel{false};
-    std::thread worker;
+    std::unique_ptr<ExportWorker> exporter;
     void showSettings();
     void showGuide();
     void globalFocusChanged(juce::Component*) override;
     void paintOverChildren(juce::Graphics&) override;
     void jump(bool backwards);
-    int group = -1;
-    juce::TextButton help{"Help  F1"};
     void togglePlayback();
-    void selectStep(int);
     void editStep(Step);
     void setupPattern();
     void updateHistory();
-    void setupVoice();
-    void addButton(juce::TextButton&, juce::Rectangle<int>, juce::Colour on);
-    void addSlider(juce::Slider&, juce::Rectangle<int>, const juce::String& name,
-                   int low, int high, int initial, const juce::String& unit, bool rotary = false,
-                   const juce::String& tooltipText = {});
-    struct Style final : juce::LookAndFeel_V4 {
-        void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&,
-                                  bool, bool) override;
-        void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
-        juce::Font getComboBoxFont(juce::ComboBox&) override;
-        void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float,
-                              juce::Slider&) override;
-        juce::Label* createSliderTextBox(juce::Slider&) override;
-    } style;
+    ui::Style look;
     Device& device;
     std::array<PatternEditor, 2> editors;
-    std::array<std::unique_ptr<DrumGrid>, 2> grids;
-    std::array<juce::TextButton, 4> tabs, trackMutes;
     std::array<int, 2> selections{};
     int track = 0;
-    juce::Slider length;
     void setupTracks();
-    void selectTrack(int, bool stay = false);
-    void refreshEditor();
-    bool isKit() const { return track >= 2; }
-    DrumGrid& grid() { return *grids[track - 2]; }
-    PatternEditor& editor() { return isKit() ? grid().editor() : editors[track]; }
-    Engine::Bass& bass() { return device.engine.bass[track]; }
-    juce::TextButton undo{"Undo"}, redo{"Redo"}, clear{"Clear"}, restore{"Starter"};
-    juce::TextButton play{"Play"}, stop{"Stop"}, mute{"Mute"}, settings{"Audio setup"};
-    juce::TextButton license{"License"};
-    juce::TextButton monitor{"440 Hz"}, saw{"Saw"}, square{"Square"};
-    juce::Slider tempo, gain, note, velocity, gate;
-    std::array<juce::Slider, acid::square> knobs;
-    struct Column { juce::TextButton pitch, on, accent, slide; };
-    std::array<Column, Clock::steps> columns;
     int selected = 0;
-    juce::TextButton showRack{"FX + Swing"}, showSong{"Song"};
     std::unique_ptr<TimelineView> timelineView;
-    std::array<juce::Slider, 4> tools;
-    std::array<juce::TextButton, 2> lockButtons;
-    std::array<int, 2> synthLockChoice{0, 1}, drumLockChoice{0, 1};
     std::unique_ptr<Performance> performance;
-    juce::TextButton soundButton{"Sound"};
     std::unique_ptr<SoundView> sound;
+    std::unique_ptr<ChipView> chip;
     juce::TooltipWindow tips{this, 500};
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     juce::String status;
-    float meter = 0;
 };
 }

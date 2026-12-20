@@ -1,25 +1,26 @@
 #pragma once
+#include "UiStyle.h"
 #include "audio/Engine.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace fb {
 class Panel;
-class SoundView final : public juce::Component {
+class SoundView final : public ui::Group {
 public:
     explicit SoundView(Panel&);
     void paint(juce::Graphics&) override;
     void sync();
     void poll();
-    void focusEditor() { voices[0].grabKeyboardFocus(); }
+    juce::Component& anchor();
     static juce::StringArray presets();
 private:
     Panel& panel;
     Engine& engine;
-    std::array<juce::TextButton, 2> voices, waves;
-    juce::TextButton bypass{"Bypass FX"}, undo{"Undo"}, redo{"Redo"};
+    std::array<ui::Button, 2> voices, waves;
+    ui::Button bypass{"Bypass FX"}, undo{"Undo"}, redo{"Redo"};
     juce::ComboBox patches, mode, character;
-    std::array<juce::Slider, acid::count - acid::sub> layer;
-    std::array<juce::Slider, fx::bus::shape> bus;
+    std::array<ui::Slider, acid::count - acid::sub> layer;
+    std::array<ui::Slider, fx::bus::shape> bus;
     juce::Label reduction;
     float meter = 0;
 };

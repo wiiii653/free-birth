@@ -1,4 +1,4 @@
-# FreeBirth user guide
+# Natterjack user guide
 
 This guide covers the instrument views beyond the [quick start](../README.md). For sending MIDI to other devices, see the [MIDI guide](MIDI.md).
 
@@ -24,11 +24,11 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 
 ![Sampler with a trimmed Ember kick](images/sampler.png)
 
-1. Check **Audio** at low volume. Press **B** for Sampler, or click **Sampler** in either drum grid. Choose **3** for Drum 08 or **4** for Drum 09. Use **Factory kits** to try Ember or Prism without changing the rhythm.
+1. Check **Audio** at low volume. Press **B** for Sampler, or click **Sampler** in either drum grid. Choose **3** for Drum 08 or **4** for Drum 09. Use **Factory kits** to try Ember, Prism or Pixel without changing the rhythm.
 2. Select a pad. **Folder** lists up to 4,096 WAV files in one directory. Type to filter, click to audition, then double-click or press **Assign** to replace the pad. **Star** saves a favorite locally. **Stars** recalls favorites across folders. Drop a WAV directly on a pad here or in **Keys**.
 3. Drag the orange markers to trim. Zoom with **+** and **−**. Pan with the wheel or focus the waveform and use Left and Right. Edit pitch, decay, gain, level, attack, fade and reverse. **Normalize** uses the full file peak. **Hear** auditions the edit through master volume and mute, outside the track mix and effects.
 4. Use **Undo** or **Redo** for up to 24 sampler changes. **Restore built-in** clears one assignment. **Save kit** writes a reusable `.fbkit` for the same Drum 08 or Drum 09 layout. The kit applies across every pattern on all four pattern pages.
-5. Keep **FreeBirth Samples** beside the project or kit when moving it. Use **Save as** in an empty folder to collect one song. A red pad indicates missing audio. **Relink** checks the original content and keeps edits. **Assign** replaces it with a different sound. Relink or restore missing pads before exporting audio.
+5. Keep **Natterjack Samples** beside the project or kit when moving it. Older songs may have a **FreeBirth Samples** folder instead. Keep that one too until you have saved the song and its kits again. Use **Save as** in an empty folder to collect one song. A red pad indicates missing audio. **Relink** checks the original content and keeps edits. **Assign** replaces it with a different sound. Relink or restore missing pads before exporting audio.
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
@@ -58,6 +58,24 @@ Extract the whole demo pack. Open **01 Glass Harbor.fbproj** for a 16-bar arrang
 5. **Bypass FX** compares the entire master rack, including the effects on **F**. **Clean** resets only distortion, chorus and compression in Sound. **Undo** restores the previous settings. Press **V** or **Esc** to return.
 
 All three Sound effect mixes start at zero. Sound changes are saved with the project. Automation and MIDI control still target the original eight effects controls.
+
+## Chip sound: Crunch, the chip voice and Pixel
+
+Press **C** or click **Chip** beside **Track length** to open the **Chip** view. The top four rows control **Crunch**, a stepped, lo-fi insert on each track. The two rows below control the **Chip voice** for Acid A and Acid B. Press **C**, **Back**, **Escape** or the **Chip** button to return to the steps. Opening Chip closes the other views, and it works from a synth or drum track without changing the selected track.
+
+**Crunch** sits before each track fader, so it is included in that track's stem. Each track has **Level steps** (8 bit, 4 bit or 16 steps 3 dB apart), **Rate** (Full or 50066 down to 6258 Hz), **Push** up to 24 dB, **Low** and **High** shelves by ±12 dB, a 7 kHz output **Filter**, and **Mix**. At Mix 0% Crunch is skipped exactly. Turn Mix up on one or more tracks to hear it; push, tone, filter and mix smooth over 5 ms, and rate or level changes step at the next latch.
+
+The **Chip voice** replaces a synth's usual oscillators when its **On** button is lit. Choose **Wave** (square, 25% or 12.5% pulse, short or long gritty shift-register loops, 17-bit noise, buzz saw or buzz triangle), **Clock** (fine or coarse), **Volume** (smooth or 15 stepped levels on a 20 ms frame), **Fade** (how far Decay pulls the volume down while held), **Arp** (off, octave, minor, major, fourth, seventh or chord), **Speed** (frames per arpeggio note) and **Filter**. Switching On or Off takes effect at the next fresh note; a held or slid note keeps its source. With **Filter Off** the waveform skips Drive, the low-pass, Sub, Saw II, Detune and the filter LFO; with **Filter On** it runs through them. In **Poly**, **Chord** plays the gated notes one at a time, lowest first, on one voice; in **Mono** it is off. Arpeggio notes are heard only and are never recorded or exported.
+
+![Chip view with Crunch on two tracks and the chip voice on](images/chip.png)
+
+The **Sound** and sidebar preset lists add six chip presets after the old eight: **Square lead**, **Thin pulse**, **Chord ladder**, **Grit bass**, **Buzz bass** and **Noise sweep**. A preset sets the synth and chip controls together in one undo step, leaves Mono/Poly and Crunch alone, and the old eight presets still reset the chip settings. **Pixel** is the third **Factory kit** in the Sampler, beside Ember and Prism. It is an original set of 13 one-shots made only from stepped square waves, shift-register noise and stepped volume, so it loads onto Drum 08 and the 11 rows of Drum 09 like any other kit.
+
+- **Crunchy drums:** press **B**, choose **Factory kits** and load **Pixel** on Drum 08 or Drum 09. Press **C**, set Drum 08 **Level steps** to 4 bit, **Rate** to 15700 Hz and **Mix** to 60%. Try a little **Push** and **High**.
+- **Arpeggio lead:** select Acid A, choose **Thin pulse** in the preset list, then press **C** and keep the chip voice **On** with **Arp** Octave and **Speed** 1 or 2. For chords, switch to **Poly** and try **Chord ladder** with **Arp** Chord.
+- **Buzz bass:** select Acid A or B, choose **Buzz bass** (or **Grit bass**), press **C** and keep **Filter On**. Lower **Cutoff** for weight or raise **Resonance** for edge.
+
+Crunch and chip settings save with the project in schema 9 only when used; **New** resets them. Stems include Crunch, while sends stay out of stems. Projects using Crunch or the chip voice need Natterjack 1.2: **1.1.0-beta.1 cannot open them**. See [ADR 033](ADR/033-track-crunch.md), [ADR 034](ADR/034-chip-voice.md) and [ADR 035](ADR/035-chip-drums.md).
 
 ## Perform a set
 
@@ -126,22 +144,41 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 **Export WAV** renders the mix from step one, including mutes, solos, track sends and the master rack. **Tail** keeps ringing delay, reverb, send and release tails, up to 30 seconds.
 
-**Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. A stem contains no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
+**Export stems** in Song writes four dry stereo 32-bit float WAV files to a new folder before the master rack. Each stem contains its track Crunch sound but no send signal, and the files are byte-identical whatever the sends are, with or without Tail. The mixed WAV contains Crunch and the send returns, and Tail includes their ring-out. Stems align to the longest tail when Tail is enabled.
+
+## Window sizes and display
+
+The main window resizes freely. At 1260 × 726 and larger it shows the full design scaled uniformly and centred. When the window is narrower, the right column folds away; click **Panels** in the header or press **I** to open it as a side panel. The panel shows the same Project, Pattern bank and Mixer controls. **Esc** closes an open side panel before it closes a view. **F6** opens the panel when it moves to one of its parts and closes it again when it moves out if F6 opened it. The closed button shows an amber dot for unsaved changes and a render percentage during export.
+
+When the window is short, the transport uses one slimmer row and the footer drops its status line. **Help** and **License** move to the header. The audio device status remains in the **Audio** tooltip, and an audio error is shown on the **Audio** button and in the header or footer. The smallest window is 880 × 600; text stays at least 11 logical pixels high and is never squeezed below 80% of its normal width. **Ctrl/Cmd +** and **−** step through scales, including the compact sizes, and **Ctrl/Cmd + 0** returns to 1260 × 726 when the display fits it. On a smaller display the app opens at the largest size that fits and picks the compact mode itself.
+
+![Compact layout at the minimum 880 x 600 window with the side panel closed](images/compact.png)
+
+![The side panel open at the minimum window size](images/compact-side.png)
+
+Dialogs fit the minimum display. On a HiDPI display the window icon and Sampler waveform are drawn at the physical resolution.
 
 ## Shortcuts and controls
 
 | Key | Action |
 | --- | --- |
 | F1 | Keyboard reference, device load, reported xruns and Copy diagnostics |
-| F6 / Shift + F6 | Jump forward or back between sections |
+| F6 / Shift + F6 | Header, Transport, editor or open view, Footer, Project, Pattern bank, Mixer |
+| I | Open or close the side panel in a narrow window |
 | Tab / Shift + Tab | Move between controls |
 | Enter / Backspace | Activate or type a value / reset the focused slider |
-| Arrow keys | Adjust a focused slider, or change drum rows with Up and Down |
-| Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the window |
+| Arrow keys | Adjust a focused slider. Left and Right move along a focused synth row or drum grid. Up and Down change drum rows. |
+| Enter / Shift+Enter on a song cell | Activate the cell / cycle a clip or duration backwards |
+| Ctrl/Cmd+Enter on a song clip | Open the clip for editing |
+| Ctrl/Cmd+Shift+M | Open Song and focus the MIDI output port |
+| Alt/Option+Up or Down in Roll | Pan the pitch view without moving notes |
+| Alt/Option+Enter in Roll | Audition the pitch at the cursor |
+| Ctrl/Cmd + plus, minus or 0 | Enlarge, shrink or restore the standard window |
 | 1 through 4 | Choose Acid A, Acid B, Drum 08 or Drum 09 |
 | , / . | Previous or next pattern page in the step editor and Live |
 | B | Sampler, browser and kits from the step editor |
 | V | Sound, voice presets and master dynamics |
+| C | Chip: per-track Crunch insert. In Live, C launches pattern C instead. |
 | R | Keys, pads, recording and MIDI files. The marked letters play notes in this view. |
 | Page Up / Page Down | Previous or next scene range in Song view |
 | L | Live launch pads, recording and groove tools |
@@ -163,7 +200,13 @@ Sound and Song share a 128-entry history for synth settings, scenes, MIDI assign
 
 Use **Clear** to start with rests or **Starter** to recall the opening pattern for the current synth or drum row. Both keep your synth settings. Undo covers the last 128 pattern edits, including clears. A continuous slider drag counts as one gesture.
 
-The white outline marks keyboard focus. Use **F6** to jump to tempo, the editor, Song, Save, the selected pattern and the track fader. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
+The light and dark outline marks keyboard focus. **Tab** visits the controls in each section and **F6** jumps to the next section, landing on the selected track, Tempo, the selected step or hit, Song, Save, the selected pattern or the track's gain. Use **Enter** to operate the focused button and **Space** to start or stop playback in the main window. An open menu or text box handles its own keys. In a file chooser, Ctrl/Cmd+L focuses the file name.
+
+Use **Left** and **Right** to move across a focused synth row. Each row has one Tab stop. The drum grid has one Tab stop. Enter toggles the hit, A accents it, and arrows move the cursor. Brackets still move steps. Arrow and bracket moves repeat when held.
+
+In Song, select a scene and use **Left** or **Right** buttons to replace dragging its number. In Sampler, focus **Start** or **End** to enter a trim percentage. Use the waveform arrows to pan. In the piano roll, arrows and Shift+Left/Right replace dragging and resizing notes, and **Gate** sets the final note length. Load a WAV through the **Load WAV** button in Sampler to assign it without dragging.
+
+JUCE 8.0.6 has no screen reader bridge on Linux. The Linux app says nothing to a screen reader. See [Accessibility](ACCESSIBILITY.md) for what the controls expose on Windows and macOS and what still needs testing. Open **Help** to see your audio output, buffer size, CPU load and reported overruns or underruns. **Copy diagnostics** puts that information on your clipboard. Review the device name before sharing.
 
 ![Keyboard shortcuts and audio diagnostics](images/help.png)
 

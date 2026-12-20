@@ -5,7 +5,7 @@
 #include <string.h>
 #include <time.h>
 int main(int argc, char **argv) {
-    const char *name = argc > 1 ? argv[1] : "FreeBirth capture";
+    const char *name = argc > 1 ? argv[1] : "Natterjack capture";
     snd_seq_t *seq = NULL;
     const char *opt = getenv("FB_LOOPBACK_TEST");
     const int loop = opt && strcmp(opt, "1") == 0;

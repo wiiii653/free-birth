@@ -35,10 +35,11 @@ struct Run {
     }
 };
 
-class TimingCheck final : public Component, private Timer {
+class TimingCheck final : public ui::Group, private Timer {
 public:
     TimingCheck(Engine& source, String controller, String settings, bool armed, std::function<bool(bool)> ready)
         : engine(source), setup(std::move(settings)), connected(std::move(ready)) {
+        setTitle("MIDI timing check");
         setSize(600,474);
         for (auto info : MidiInput::getAvailableDevices())
             if (info.identifier != controller) devices.add(info);
@@ -47,6 +48,7 @@ public:
             addAndMakeVisible(box);
             box.setBounds(136,91+i*43,442,34);
             box.setName("Clock return for output " + String(i+1));
+            box.setTitle(box.getName());
             box.setTextWhenNothingSelected("Choose a MIDI input");
             box.setColour(ComboBox::backgroundColourId,ink);
             box.setColour(ComboBox::outlineColourId,rim);
@@ -61,7 +63,9 @@ public:
             b.setColour(TextButton::textColourOffId,ink);
         };
         button(play,22,183,mint);
+        play.setTitle("Play and measure MIDI timing");
         button(copy,215,155,violet);
+        copy.setTitle("Copy timing report");
         button(close,452,126,dim);
         addAndMakeVisible(status);
         status.setBounds(17,365,566,40);
@@ -73,7 +77,7 @@ public:
         };
         copy.onClick = [this] {
             if (!result) return;
-            SystemClipboard::copyTextToClipboard("FreeBirth " FREEBIRTH_VERSION " MIDI loopback\n" + setup +
+            SystemClipboard::copyTextToClipboard("Natterjack " NATTERJACK_VERSION " MIDI loopback\n" + setup +
                 "\n" + String(tempo) + " BPM, 96 paired clock pulses\nReturn 2 minus return 1, median " +
                 signedMs(result->medianMs) + "\np95 absolute deviation " + String(result->jitterMs,2) + " ms");
             copy.setButtonText("Copied");
@@ -96,7 +100,7 @@ public:
         auto label = [&](String s,int x,int y,int w,Colour colour,int size=16) {
             g.setColour(colour);
             g.setFont(FontOptions(float(size),Font::bold));
-            g.drawText(s,x,y,w,30,Justification::centredLeft);
+            ui::drawText(g, s,x,y,w,30,Justification::centredLeft);
         };
         label("MIDI timing check",22,11,330,bright,23);
         label("96 clock pulses",439,13,142,dim);
@@ -223,8 +227,8 @@ private:
 }
 
 void TimelineView::showTiming() {
-    if (!canRoute() || panel.dialog || !output.dual()) return;
-    auto* audio=panel.device.manager.getCurrentAudioDevice();
+    if (!canRoute() || panel.hasDialog() || !output.dual()) return;
+    auto* audio=panel.audioDevice().manager.getCurrentAudioDevice();
     if (!audio) return;
     const auto split=output.split();
     const int first=routing.offsetMs();
@@ -236,12 +240,12 @@ void TimelineView::showTiming() {
     options.content.setOwned(new TimingCheck(engine,input ? input->getIdentifier() : String{},setup,
         split.clock==3 && (selection & midi::Output::clockBit),
         [safe=SafePointer<TimelineView>(this),first,split,rate,frames](bool checkDevices) {
-            if (!safe || !safe->panel.device.ready() || !safe->output.dual() || safe->engine.midiIn.external() ||
+            if (!safe || !safe->panel.audioDevice().ready() || !safe->output.dual() || safe->engine.midiIn.external() ||
                 !(safe->selection & midi::Output::clockBit) || safe->output.split().clock!=3 ||
                 safe->output.split().offsetMs!=split.offsetMs || safe->routing.offsetMs()!=first) return false;
             if (!checkDevices) return true;
             if (safe->output.overloaded() != 0) return false;
-            auto* device=safe->panel.device.manager.getCurrentAudioDevice();
+            auto* device=safe->panel.audioDevice().manager.getCurrentAudioDevice();
             return device && roundToInt(device->getCurrentSampleRate())==rate &&
                    device->getCurrentBufferSizeSamples()==frames && safe->output.available();
         }));
@@ -249,6 +253,6 @@ void TimelineView::showTiming() {
     options.dialogBackgroundColour=surface;
     options.componentToCentreAround=this;
     options.resizable=false;
-    panel.dialog=options.launchAsync();
+    panel.launchDialog(options);
 }
 }

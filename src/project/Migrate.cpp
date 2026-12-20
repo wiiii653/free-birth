@@ -252,15 +252,31 @@ Json migrateV7toV8(Json document) {
     document["schemaVersion"] = 8;
     return document;
 }
+
+// Version 8 adds optional per-track Crunch settings. Schema 9 keeps every
+// other schema 8 rule, so the decoder enforces them after migration; this step
+// removes later crunch and chip keys that schema 8 ignored and advances the version.
+Json migrateV8toV9(Json document) {
+    if (document.contains("mixer") && document["mixer"].is_object()) {
+        auto& mixer = document["mixer"];
+        if (mixer.contains("tracks") && mixer["tracks"].is_array())
+            for (auto& track : mixer["tracks"])
+                if (track.is_object()) track.erase("crunch");
+    }
+    if (document.contains("instruments") && document["instruments"].is_object())
+        document["instruments"].erase("chip");
+    document["schemaVersion"] = 9;
+    return document;
+}
 }
 
 Json migrateProject(Json document) {
     const auto& numberVersion = document.at("schemaVersion");
     const bool supported = numberVersion.is_number_unsigned()
-        ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 8
+        ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 9
         : numberVersion.is_number_integer() && numberVersion.get<int64_t>() >= 1
-            && numberVersion.get<int64_t>() <= 8;
-    check(supported, "Unsupported project version. Open this file with its original version of FreeBirth.");
+            && numberVersion.get<int64_t>() <= 9;
+    check(supported, "Unsupported project version. Open this file with its original version of Natterjack.");
     const int schema = numberVersion.get<int>();
     const auto& version = document.at("appVersion");
     check(version.is_string() && !version.get_ref<const std::string&>().empty()
@@ -293,6 +309,9 @@ Json migrateProject(Json document) {
             document = migrateV7toV8(std::move(document));
             [[fallthrough]];
         case 8:
+            document = migrateV8toV9(std::move(document));
+            [[fallthrough]];
+        case 9:
             break;
     }
     return document;

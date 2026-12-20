@@ -433,6 +433,14 @@ int main() {
                 t.resolution.store(int(next(rng) % 4));
                 t.delaySend.store(int(next(rng) % 101));
                 t.reverbSend.store(int(next(rng) % 101));
+                if (iteration % 53 == 0) {
+                    t.crunch.set(fx::Crunch::mix, int((iteration / 53) % 101));
+                    const int k = int((iteration / 53) % 5);
+                    const auto& spec = fx::Crunch::ranges[k];
+                    const auto span = unsigned(spec.high - spec.low + 1);
+                    t.crunch.set(fx::Crunch::Param(k),
+                                 spec.low + int((iteration / 53 + unsigned(track)) % span));
+                }
                 if (iteration % 15 == 0) engine.bass[track % 2].toggle();
             }
             if (iteration % 5 == 0) engine.setTempo(60 + int(next(rng) % 241));
@@ -472,7 +480,21 @@ int main() {
                 engine.bass[next(rng) % 2].synth.set(acid::Param(param),
                     range(rng, acid::ranges[param].low, acid::ranges[param].high));
             }
-            if (iteration % 41 == 0) {
+            if (iteration % 61 == 0) {
+                auto& chipControls = engine.bass[next(rng) % 2].chip;
+                chipControls.set(chip::on, int(next(rng) & 1u));
+                chipControls.set(chip::wave, int(next(rng) % 8));
+                chipControls.set(chip::clock, int(next(rng) & 1u));
+                chipControls.set(chip::volume, int(next(rng) & 1u));
+                chipControls.set(chip::fade, int(next(rng) % 101));
+                chipControls.set(chip::arp, int(next(rng) % 7));
+                chipControls.set(chip::speed, 1 + int(next(rng) % 6));
+                chipControls.set(chip::filter, int(next(rng) & 1u));
+            }
+            // Every route change empties the queues. Alternate bursts of changes
+            // with calm spells on full routing, so both devices must play.
+            const bool calm = (iteration / 400) % 2 != 0;
+            if (calm ? iteration % 400 == 0 : iteration % 41 == 0) {
                 midi::Routing setup;
                 setup.assign(int(next(rng) % 4), 1 + int(next(rng) % 16));
                 setup.setOffset(range(rng, midi::Routing::earliest, midi::Routing::latest));
@@ -480,7 +502,8 @@ int main() {
                                            midi::Output::all,
                                            midi::Output::all | midi::Output::clockBit,
                                            midi::Output::clockBit};
-                const unsigned selection = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
+                const unsigned changing = next(rng) % 11 == 0 ? 0u : masks[next(rng) % 4];
+                const unsigned selection = calm ? masks[0] : changing;
                 if (!ports.route(selection, setup)) failed.store(true);
             }
             if (iteration % 17 == 0) {

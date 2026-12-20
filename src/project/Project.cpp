@@ -69,6 +69,20 @@ bool usesSends(const Project& p) {
     return false;
 }
 
+bool usesCrunch(const Project& p) {
+    const fx::Crunch::Settings defaults;
+    for (const auto& track : p.tracks)
+        if (!(track.crunch == defaults)) return true;
+    return false;
+}
+
+bool usesChip(const Project& p) {
+    const chip::Settings defaults;
+    for (const auto& settings : p.chips)
+        if (!(settings == defaults)) return true;
+    return false;
+}
+
 bool hasReferences(const Project& p) {
     for (const auto& kit : p.samples)
         for (const auto& s : kit)
@@ -130,15 +144,18 @@ void readReferences(const Json& refs, drums::Samples* sets, int count, int rows 
 // Neither the display name nor a path from the document is used for file access.
 void resolve(const std::filesystem::path& file, drums::Samples& samples) {
     namespace fs = std::filesystem;
-    const auto dir = file.parent_path() / "FreeBirth Samples";
     for (auto& s : samples) {
         if (!s.assigned()) continue;
-        const auto path = dir / drums::Sample::filename(s.id);
-        try {
-            if (!fs::is_directory(fs::symlink_status(dir)) || !fs::is_regular_file(fs::symlink_status(path))) continue;
-            const auto wav = drums::Sample::load(path);
-            if (wav.id == s.id) s.audio = wav.audio;
-        } catch (const std::runtime_error&) {} // Missing or damaged. Keep assignment for relink.
+        for (const auto* folder : {samplesFolder, oldSamplesFolder}) {
+            if (s.audio) break;
+            const auto dir = file.parent_path() / folder;
+            const auto path = dir / drums::Sample::filename(s.id);
+            try {
+                if (!fs::is_directory(fs::symlink_status(dir)) || !fs::is_regular_file(fs::symlink_status(path))) continue;
+                const auto wav = drums::Sample::load(path);
+                if (wav.id == s.id) s.audio = wav.audio;
+            } catch (const std::runtime_error&) {} // Missing or damaged. Keep assignment for relink.
+        }
     }
 }
 
@@ -164,6 +181,11 @@ void validateProject(const Project& p) {
         for (int k = 0; k < acid::count; ++k) {
             const auto& range = acid::ranges[k];
             check(p.synths[i][k] >= range.low && p.synths[i][k] <= range.high, "Invalid synth control.");
+        }
+        for (int k = 0; k < chip::count; ++k) {
+            const auto& range = chip::ranges[k];
+            check(p.chips[i].values[k] >= range.low && p.chips[i].values[k] <= range.high,
+                  "Invalid chip control.");
         }
         check(p.kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
         for (const auto& tone : p.kits[i]) {
@@ -200,6 +222,11 @@ void validateProject(const Project& p) {
         check(t.gain >= -60 && t.gain <= 6 && t.pan >= -100 && t.pan <= 100
               && t.delaySend >= 0 && t.delaySend <= 100
               && t.reverbSend >= 0 && t.reverbSend <= 100, "Invalid mixer setting.");
+        for (int k = 0; k < fx::Crunch::count; ++k) {
+            const auto& range = fx::Crunch::ranges[size_t(k)];
+            check(t.crunch.values[size_t(k)] >= range.low && t.crunch.values[size_t(k)] <= range.high,
+                  "Invalid Crunch setting.");
+        }
         check(t.resolution >= 0 && t.resolution <= 3, "Invalid resolution.");
         check(t.voicing >= 0 && t.voicing <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
         check(t.selected >= 0 && t.selected < Pattern::slots, "Invalid selected bank.");
@@ -281,14 +308,18 @@ void appendSteps(std::string& out, const Pattern::Steps& steps, bool synth, bool
 }
 
 std::string encode(const Project& p) {
+    const bool crunchData = usesCrunch(p);
+    const bool chipData = usesChip(p);
+    const bool schema9 = crunchData || chipData;
     const bool sendData = usesSends(p);
-    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p) || sendData;
+    const bool pages = usesPatternPages(p) || usesSongExtension(p) || usesNewLocks(p)
+                       || sendData || schema9;
     const bool expanded = p.tracks[0].voicing || p.tracks[1].voicing;
-    const int schema = pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
+    const int schema = schema9 ? 9 : pages ? 8 : expanded ? 7 : hasReferences(p) ? 6 : 5;
     std::string out;
     out.reserve(128 * 1024);
     out.push_back('{');
-    appendKey(out, "appVersion"); out += Json(std::string(FREEBIRTH_VERSION)).dump(); out.push_back(',');
+    appendKey(out, "appVersion"); out += Json(std::string(NATTERJACK_VERSION)).dump(); out.push_back(',');
     appendKey(out, "assetReferences"); out.push_back('[');
     bool first = true;
     for (int kit = 0; kit < 2; ++kit)
@@ -347,7 +378,16 @@ std::string encode(const Project& p) {
         }
         out.push_back(']');
     }
-    out += "]},\"midiCC\":"; appendIntList(out, p.mapping.keys); out.push_back(',');
+    out += "]";
+    if (schema9 && chipData) {
+        out += ",\"chip\":[";
+        for (int i = 0; i < 2; ++i) {
+            if (i) out.push_back(',');
+            appendIntList(out, p.chips[i].values);
+        }
+        out.push_back(']');
+    }
+    out += "},\"midiCC\":"; appendIntList(out, p.mapping.keys); out.push_back(',');
     appendKey(out, "mixer");
     out += "{\"masterDb\":"; appendNumber(out, p.master);
     out += ",\"mute\":"; appendBool(out, p.mute);
@@ -362,6 +402,10 @@ std::string encode(const Project& p) {
         if (sendData) {
             out += ",\"delaySend\":"; appendNumber(out, t.delaySend);
             out += ",\"reverbSend\":"; appendNumber(out, t.reverbSend);
+        }
+        if (schema == 9 && !(t.crunch == fx::Crunch::Settings{})) {
+            out += ",\"crunch\":";
+            appendIntList(out, t.crunch.values);
         }
         out.push_back('}');
     }
@@ -525,6 +569,17 @@ Project decode(Json document) {
                                  number(t[2], 0, 100), number(t[3], 0, 90), t[4].get<bool>()});
         }
     }
+    if (instruments.contains("chip")) {
+        const auto& chipData = instruments.at("chip");
+        arraySize(chipData, 2);
+        for (int synth = 0; synth < 2; ++synth) {
+            arraySize(chipData[synth], chip::count);
+            for (int k = 0; k < chip::count; ++k) {
+                const auto& range = chip::ranges[k];
+                p.chips[synth].values[k] = number(chipData[synth][k], range.low, range.high);
+            }
+        }
+    }
     arraySize(mixer.at("tracks"), 4);
     arraySize(j.at("patterns"), 4);
     for (int i = 0; i < 4; ++i) {
@@ -536,6 +591,14 @@ Project decode(Json document) {
         t.solo = m.at("solo").get<bool>();
         if (m.contains("delaySend")) t.delaySend = number(m.at("delaySend"), 0, 100);
         if (m.contains("reverbSend")) t.reverbSend = number(m.at("reverbSend"), 0, 100);
+        if (m.contains("crunch")) {
+            const auto& c = m.at("crunch");
+            arraySize(c, fx::Crunch::count);
+            for (int k = 0; k < fx::Crunch::count; ++k) {
+                const auto& range = fx::Crunch::ranges[size_t(k)];
+                t.crunch.values[size_t(k)] = number(c[size_t(k)], range.low, range.high);
+            }
+        }
         const auto& pat = j.at("patterns")[i];
         t.voicing = number(pat.at("voicing"), 0, i < 2 ? Poly::solo : Poly::mono);
         t.resolution = number(pat.at("resolution"), 0, 3);
@@ -601,6 +664,7 @@ Project Project::capture(const Engine& e) {
     for (int i = 0; i < 2; ++i) {
         p.samples[i] = e.kits[i].custom();
         p.synths[i] = e.bass[i].synth.read();
+        p.chips[i] = e.bass[i].chip.read();
         check(e.kits[i].size() == laneCounts[i + 2], "Kit layout differs from the project schema.");
         for (int k = 0; k < e.kits[i].size(); ++k)
             p.kits[i].push_back(e.kits[i].lanes[k].tone());
@@ -617,6 +681,7 @@ Project Project::capture(const Engine& e) {
         c.solo = t.solo.load();
         c.delaySend = t.delaySend.load();
         c.reverbSend = t.reverbSend.load();
+        c.crunch = t.crunch.read();
         for (int b = 0; b < Pattern::slots; ++b) {
             auto& bank = c.banks[b];
             bank.length = t.lengths[b].load();
@@ -635,6 +700,12 @@ Project Project::capture(const Engine& e) {
 void Project::apply(Engine& e) const {
     for (int i = 0; i < 2; ++i)
         check(kits[i].size() == size_t(laneCounts[i + 2]), "Incomplete kit.");
+    for (int i = 0; i < 2; ++i)
+        for (int k = 0; k < chip::count; ++k) {
+            const auto& range = chip::ranges[k];
+            check(chips[i].values[k] >= range.low && chips[i].values[k] <= range.high,
+                  "Invalid chip control.");
+        }
     for (const auto& scene : song.scenes)
         for (int clip : scene.clips)
             check(clip == Scene::rest || (clip >= 0 && clip < Pattern::slots), "Invalid pattern clip.");
@@ -642,6 +713,11 @@ void Project::apply(Engine& e) const {
         check(tracks[i].selected >= 0 && tracks[i].selected < Pattern::slots, "Invalid selected bank.");
         const int mode = tracks[i].voicing;
         check(mode >= 0 && mode <= (i < 2 ? Poly::solo : Poly::mono), "Invalid voice mode.");
+        for (int k = 0; k < fx::Crunch::count; ++k) {
+            const auto& range = fx::Crunch::ranges[size_t(k)];
+            check(tracks[i].crunch.values[size_t(k)] >= range.low
+                  && tracks[i].crunch.values[size_t(k)] <= range.high, "Invalid Crunch setting.");
+        }
         for (auto& bank : tracks[i].banks) {
             check(bank.length >= 1 && bank.length <= Pattern::capacity, "Invalid pattern length.");
             check(bank.lanes.size() == size_t(mode ? Poly::count : laneCounts[i]), "Incomplete bank.");
@@ -658,6 +734,7 @@ void Project::apply(Engine& e) const {
     e.setGain(master);
     e.mute(mute);
     for (int i = 0; i < 2; ++i) {
+        e.bass[i].chip.apply(chips[i]);
         e.kits[i].assign(samples[i]);
         setPatch(e.bass[i].synth, synths[i]);
         for (int k = 0; k < e.kits[i].size(); ++k)
@@ -675,6 +752,7 @@ void Project::apply(Engine& e) const {
         t.solo.store(c.solo);
         t.delaySend.store(c.delaySend);
         t.reverbSend.store(c.reverbSend);
+        t.crunch.apply(c.crunch);
         for (int b = 0; b < Pattern::slots; ++b) {
             t.beginEdit(b);
             t.lengths[b].store(c.banks[b].length);
@@ -709,7 +787,7 @@ static Json readDocument(const std::filesystem::path& file, size_t limit, const 
             return true;
         });
     } catch (const Json::exception& error) {
-        throw std::runtime_error(std::string("Invalid FreeBirth project. ") + error.what());
+        throw std::runtime_error(std::string("Invalid Natterjack project. ") + error.what());
     }
 }
 
@@ -728,7 +806,7 @@ Project Project::load(const std::filesystem::path& file) {
         for (auto& kit : state.samples) resolve(file, kit);
         return state;
     } catch (const Json::exception& error) {
-        throw std::runtime_error(std::string("Invalid FreeBirth project. ") + error.what());
+        throw std::runtime_error(std::string("Invalid Natterjack project. ") + error.what());
     }
 }
 
@@ -743,7 +821,7 @@ void Project::save(const std::filesystem::path& file) const {
     const auto data = encode(*this);
     check(data.size() <= projectLimit, "Project exceeds 4 MiB.");
     for (const auto& kit : samples)
-        for (const auto& s : kit) s.collect(file.parent_path() / "FreeBirth Samples");
+        for (const auto& s : kit) s.collect(file.parent_path() / samplesFolder);
     AtomicFile output(file);
     output.write(data.data(), data.size());
     output.commit(true);
@@ -825,7 +903,7 @@ void DrumPreset::save(const std::filesystem::path& file) const {
     readPreset(doc, int(tones.size()));
     for (const auto& s : samples) {
         check(!s.missing(), "Relink missing samples before saving a kit.");
-        s.collect(file.parent_path() / "FreeBirth Samples");
+        s.collect(file.parent_path() / samplesFolder);
     }
     saveDocument(doc, file, kitLimit, "Kit exceeds 1 MiB.");
 }
@@ -879,11 +957,26 @@ void preset(Engine& e, int track, int index) {
         {230,45,46,325,72,89,0,23,82,1, 78,18,-6,39,7,18},
         {880,68,45,256,51,124,3,18,65,0, 21,90,13,50,18,37},
         {450,83,75,117,86,38,0,60,74,1, 24,27,-21,23,42,23},
-        {1200,47,19,400,43,145,0,22,55,1, 8,72,7,68,4,74}
+        {1200,47,19,400,43,145,0,22,55,1, 8,72,7,68,4,74},
+        {3200,35,30,260,60,90,0,25,85,0, 0,0,8,50,18,0},
+        {4800,45,40,200,65,60,0,20,88,0, 0,0,8,50,20,0},
+        {2200,50,55,300,60,80,0,30,88,0, 0,0,8,50,15,20},
+        {160,55,55,180,70,60,0,55,78,0, 0,0,8,50,16,0},
+        {220,60,50,220,65,70,3,40,96,0, 0,0,8,50,17,10},
+        {1500,75,85,260,50,125,0,60,75,0, 0,0,8,50,12,0}
     };
-    if (track < 0 || track >= 4 || index < 0 || index >= (track < 2 ? 8 : 4)) return;
+    static constexpr chip::Settings chipSounds[] = {
+        {{1, 0, 0, 0, 15, 0, 1, 0}},
+        {{1, 2, 0, 0, 25, 1, 1, 0}},
+        {{1, 1, 0, 0, 35, 6, 2, 1}},
+        {{1, 4, 1, 1, 35, 0, 1, 1}},
+        {{1, 6, 0, 1, 60, 0, 1, 1}},
+        {{1, 5, 0, 1, 80, 0, 1, 1}}
+    };
+    if (track < 0 || track >= 4 || index < 0 || index >= (track < 2 ? 14 : 4)) return;
     if (track < 2) {
         setPatch(e.bass[track].synth, sounds[index]);
+        e.bass[track].chip.apply(index < 8 ? chip::Settings{} : chipSounds[index - 8]);
     } else {
         auto& kit = e.kits[track - 2];
         constexpr int transpose[] = {0, 2, -3, 5}, decay[] = {100, 60, 150, 85};

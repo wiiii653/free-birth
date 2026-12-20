@@ -1,3 +1,4 @@
+#include "project/Settings.h"
 #include "Panel.h"
 #include <algorithm>
 #include <chrono>
@@ -23,38 +24,43 @@ void Panel::showSampler(bool visible) {
     if (!sampler || sampler->isVisible() == visible) return;
     if (visible) {
         showEffects(false);
+        showChip(false);
         if (!isKit()) selectTrack(2, true);
-        device.engine.monitor(false);
-        monitor.setToggleState(false, dontSendNotification);
+        transportPanel().setMonitor(false);
     } else sampler->leave();
-    monitor.setEnabled(!visible);
+    transportPanel().setMonitorEnabled(!visible);
+    if (visible) startView(*sampler);
     coverEditor(visible);
+    if (!visible) endView(*sampler, trackControlsUi->sampleOpener());
     sampler->setVisible(visible);
     if (visible) {
         sampler->toFront(false);
+        raiseSidePanel();
         sampler->sync(grid().selectedRow());
-        sampler->grabKeyboardFocus();
     } else refreshEditor();
+    footerPanel().setHint(visible ? "Drop a WAV on a pad. Drag the trim markers. Scroll the waveform to pan. B returns to steps." : String());
+    viewChanged(*sampler, visible, &trackControlsUi->sampleOpener());
     repaint();
 }
 
-Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
+Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Sampler");
     setOpaque(true);
-    setWantsKeyboardFocus(true);
     favoriteFile = File::getSpecialLocation(File::userApplicationDataDirectory)
-        .getChildFile("FreeBirth").getChildFile("Favorites.txt");
+        .getChildFile(settingsFolder).getChildFile("Favorites.txt");
     if (favoriteFile.getSize() < 1024 * 1024) favoriteFile.readLines(stars);
     banks[0] = drums::factory(0);
     banks[1] = drums::factory(1);
+    banks[2] = drums::factory(2);
     auto button = [&](Button& b, int x, int y, int w, String text, String hint, Colour c = mint) {
-        panel.addButton(b, {x,y,w,32}, c);
+        ui::addButton(panel.style(), *this, b, {x, y,w,32}, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
         b.setName(hint);
-        b.setTitle(hint);
+        b.setTitle(text);
         b.setTooltip(hint);
     };
-    button(library, 14, 53, 78, "Factory", "Browse Ember and Prism one-shots");
+    button(library, 14, 53, 78, "Factory", "Browse Ember, Prism and Pixel one-shots");
     button(folder, 94, 53, 83, "Folder", "Browse WAV files in a folder");
     button(favorites, 179, 53, 67, "Stars", "Show favorites from all folders", amber);
     library.onClick = [this] { factory = true; favorites.setToggleState(false, dontSendNotification); filter(); };
@@ -68,9 +74,10 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     search.setColour(TextEditor::backgroundColourId, ink);
     search.setColour(TextEditor::focusedOutlineColourId, mint);
     search.onTextChange = [this] { filter(); };
-    search.onEscapeKey = [this] { search.clear(); grabKeyboardFocus(); };
-    search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); list.grabKeyboardFocus(); } };
+    search.onEscapeKey = [this] { search.clear(); ui::focus(*this); };
+    search.onReturnKey = [this] { if (!items.empty()) { list.selectRow(0); ui::focus(list); } };
     addAndMakeVisible(list);
+    list.setTitle("Sample browser");
     list.setBounds(15, 126, 230, 252);
     list.setColour(ListBox::backgroundColourId, ink);
     list.setRowHeight(28);
@@ -96,6 +103,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     addAndMakeVisible(status);
     status.setTitle("Sampler status");
     status.setBounds(10, 419, 240, 60);
+    status.setMinimumHorizontalScale(0.8f);
     status.setColour(Label::textColourId, dim);
     status.setFont(FontOptions(14.f));
     addAndMakeVisible(packs);
@@ -104,14 +112,14 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     packs.setTitle(packs.getName());
     packs.setColour(ComboBox::backgroundColourId, ink);
     packs.setTextWhenNothingSelected("Factory kits...");
-    packs.addItemList({"Ember", "Prism", "Built-in drums"}, 1);
+    packs.addItemList({"Ember", "Prism", "Pixel", "Built-in drums"}, 1);
     packs.onChange = [this] {
         const int index = packs.getSelectedId() - 1;
         if (index < 0) return;
         auto p = DrumPreset::capture(machine());
         p.samples = {};
         for (int i = 0; i < machine().size(); ++i) {
-            if (index < 2) p.samples[i] = banks[index][i];
+            if (index < 3) p.samples[i] = banks[index][i];
             p.tones[i] = {0, 100, machine().sound(i).level};
         }
         commit(std::move(p));
@@ -130,22 +138,26 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     close.onClick = [this] { panel.showSampler(false); };
     for (int i = 0; i < drums::rows; ++i) {
         button(pads[i], 0, 0, 80, "", "Select drum");
+        pads[i].setChoice();
         pads[i].onClick = [this,i] { pad(i); };
     }
     button(minus, 822, 139, 40, "-", "Zoom out");
     button(plus, 864, 139, 40, "+", "Zoom into the selected start marker");
+    minus.setTitle("Waveform zoom out");
+    plus.setTitle("Waveform zoom in");
     minus.onClick = [this] { waveform.magnify(-1); };
     plus.onClick = [this] { waveform.magnify(1); };
     addAndMakeVisible(waveform);
     waveform.setWantsKeyboardFocus(true);
-    waveform.setTitle("Sample waveform. Pan with left and right when zoomed.");
+    waveform.setTitle("Sample waveform");
+    waveform.setDescription("Pan with Left and Right when zoomed. Edit trim with the Start and End controls.");
     waveform.setBounds(origin, 176, width, 121);
     for (int i = 0; i < 8; ++i) {
         auto& control = controls[i];
         const int lo[]{0, 1, 1, 1, -12, 20, -36, 0}, hi[]{9999,10000,500,1000,12,200,12,100};
         const int initial[]{0,10000,1,5,0,100,0,80};
         const char* units[]{"",""," ms"," ms"," st","%"," dB","%"};
-        panel.addSlider(control, {origin + (i % 4) * 161, 324 + 59 * (i / 4), 153, 30},
+        ui::addSlider(panel.style(), *this, control, {origin + (i % 4) * 161, 324 + 59 * (i / 4), 153, 30},
                         labels[i], lo[i], hi[i], initial[i], units[i]);
         addAndMakeVisible(control);
         if (i < 2) {
@@ -165,6 +177,8 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.device.engine) {
     button(reverse, 471, 434, 97, "Reverse", "Reverse playback inside the trim markers");
     button(normal, 571, 434, 111, "Normalize", "Scale the full source to peak before applying gain");
     button(clear, 690, 434, 215, "Restore built-in", "Restore the built-in voice and its original tone", amber);
+    for (auto* toggle : {&reverse, &normal}) toggle->setToggleable(true);
+    for (auto* choice : {&folder, &library, &favorites}) choice->setChoice();
     loadWav.setColour(TextButton::buttonColourId, Colour{0xff246457});
     listen.setColour(TextButton::buttonColourId, Colour{0xff554b7d});
     loadWav.onClick = [this] { choose(current().missing() ? Job::relink : Job::load); };
@@ -190,7 +204,7 @@ void Sampler::report(String text) {
 
 void Sampler::sync(int index) {
     cancelPreview();
-    kit = panel.track - 2;
+    kit = panel.trackIndex() - 2;
     row = index;
     waveform.magnify(0);
     update();
@@ -229,7 +243,8 @@ void Sampler::update() {
         b.setButtonText(machine().sound(i).name);
         b.setName(b.getButtonText() + "  " + (s.missing() ? "Missing " : "") + (s.assigned() ? title(s) : "Built-in"));
         b.setTooltip(b.getName());
-        b.setTitle(b.getName());
+        b.setTitle(ui::trackName(kit + 2) + " " + machine().sound(i).name + " sample pad");
+        b.readValue = [this, i] { return pads[i].getName(); };
         b.setColour(TextButton::buttonColourId, s.missing() ? Colour{0xff8f4042} :
                     s.assigned() ? Colour{0xff3f3962} : Colour{0xff343941});
         b.setToggleState(i == row, dontSendNotification);
@@ -295,6 +310,7 @@ void Sampler::history(bool forward) {
     panel.selectTrack(next + 2);
     pad(index);
     report(forward ? "Redid sampler edit" : "Undid sampler edit");
+    panel.announce(forward ? "Redid sampler edit" : "Undid sampler edit");
 }
 
 void Sampler::edit(int i) {
@@ -319,10 +335,10 @@ void Sampler::paintListBoxItem(int i, Graphics& g, int w, int h, bool selected) 
     const auto& item = items[i];
     g.setColour(stars.contains(item.key) ? amber : selected ? mint : dim);
     g.setFont(FontOptions(14.f, Font::bold));
-    if (stars.contains(item.key)) g.drawText("*", 4, 0, 18, h, Justification::centred);
+    if (stars.contains(item.key)) ui::drawText(g, "*", 4, 0, 18, h, Justification::centred);
     else g.fillEllipse(10, float(h / 2 - 2), 4, 4);
     g.setColour(selected ? mint : bright);
-    g.drawText(item.name, 24, 0, w - 29, h, Justification::centredLeft);
+    ui::drawText(g, item.name, 24, 0, w - 29, h, Justification::centredLeft);
 }
 void Sampler::filter() {
     items.clear();
@@ -336,7 +352,7 @@ void Sampler::filter() {
             items.push_back(std::move(item));
     };
     if (factory || starred)
-        for (int i = 0; i < drums::rows * 2; ++i) {
+        for (int i = 0; i < drums::rows * 3; ++i) {
             const auto name = title(banks[i / drums::rows][i % drums::rows]);
             add({"factory/" + name, name, i});
         }
@@ -416,6 +432,7 @@ void Sampler::choose(Job job) {
         }
         safe->run(job, file);
     });
+    ui::focusCurrentFileName();
 }
 
 void Sampler::run(Job job, File file) {
@@ -527,24 +544,32 @@ void Sampler::paint(Graphics& g) {
     g.drawVerticalLine(256, 12, 476);
     g.setFont(FontOptions(20.f, Font::bold));
     g.setColour(mint);
-    g.drawText("SAMPLER", 16, 13, 135, 32, Justification::centredLeft);
+    ui::drawText(g, "SAMPLER", 16, 13, 135, 32, Justification::centredLeft);
     g.setFont(FontOptions(15.f, Font::bold));
     g.setColour(dim);
-    g.drawText(kit ? "DRUM 09" : "DRUM 08", 141, 13, 103, 32, Justification::centredRight);
+    ui::drawText(g, kit ? "DRUM 09" : "DRUM 08", 141, 13, 103, 32, Justification::centredRight);
     const auto& s = current();
     g.setColour(s.missing() ? red : bright);
-    g.drawText(s.missing() ? "Missing  /  " + title(s) : s.assigned() ? title(s) :
+    ui::drawText(g, s.missing() ? "Missing  /  " + title(s) : s.assigned() ? title(s) :
                String(machine().sound(row).name) + "  /  Built-in", origin, 139, 310, 32, Justification::centredLeft);
     if (s.audio) {
         g.setColour(dim);
         const auto& a = *s.audio;
-        g.drawText(String(1000. * a.pcm.size() / a.rate, 1) + " ms    " + String(a.rate) + " Hz    " +
+        ui::drawText(g, String(1000. * a.pcm.size() / a.rate, 1) + " ms    " + String(a.rate) + " Hz    " +
                    String(waveform.zoom) + "x", 578, 139, 232, 32, Justification::centredRight);
     }
     for (int i = 0; i < 8; ++i) {
         g.setColour(i < 4 ? mint : violet);
-        g.drawText(labels[i], controls[i].getX() + 4, controls[i].getY() - 20, 140, 21, Justification::centredLeft);
+        ui::drawText(g, labels[i], controls[i].getX() + 4, controls[i].getY() - 20, 140, 21, Justification::centredLeft);
     }
+}
+
+String Sampler::Waveform::cursorValue() const {
+    const auto& sample = view.current();
+    if (!sample.audio) return sample.missing() ? "Sample source missing" : "No sample assigned";
+    return view.controls[0].getTextFromValue(sample.start) + " start, "
+        + view.controls[1].getTextFromValue(sample.end) + " end, "
+        + String(left / 100., 2) + "% left edge, " + String(zoom) + " times zoom";
 }
 
 void Sampler::Waveform::magnify(int direction) {
@@ -555,6 +580,7 @@ void Sampler::Waveform::magnify(int direction) {
 bool Sampler::Waveform::keyPressed(const KeyPress& key) {
     if (key != KeyPress::leftKey && key != KeyPress::rightKey) return false;
     left = jlimit(0, 10000 - 10000 / zoom, left + (key == KeyPress::leftKey ? -2000 : 2000) / zoom);
+    cursorChanged();
     repaint();
     return true;
 }
@@ -580,7 +606,7 @@ void Sampler::Waveform::paint(Graphics& g) {
     if (!s.audio) {
         g.setColour(s.missing() ? red : mint);
         g.setFont(FontOptions(18.f, Font::bold));
-        g.drawText(s.missing() ? "Relink the original WAV or assign another sound" :
+        ui::drawText(g, s.missing() ? "Relink the original WAV or assign another sound" :
                    "Drop a WAV here or double-click a browser sound", getLocalBounds(), Justification::centred);
         return;
     }
@@ -592,13 +618,24 @@ void Sampler::Waveform::paint(Graphics& g) {
     for (int i = 1; i < 8; ++i) g.drawVerticalLine(i * width / 8, 0, 121);
     g.drawHorizontalLine(60, 0, width);
     const auto& pcm = s.audio->pcm;
-    auto frame = [&](int x) { return int((left + x * 10000. / (width * zoom)) * pcm.size() / 10000.); };
-    for (int x = 0; x < width; ++x) {
+    auto* display = Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
+    const float desktopScale = display ? display->scale : 1.f;
+    const float pixelScale = desktopScale > 1.01f ? jmax(1.f, float(g.getInternalContext().getPhysicalPixelScaleFactor())) : 1.f;
+    const bool physical = pixelScale > 1.01f;
+    const int columns = physical ? jmax(1, roundToInt(width * pixelScale)) : width;
+    auto frame = [&](double localX) { return int((left + localX * 10000. / (width * zoom)) * pcm.size() / 10000.); };
+    for (int p = 0; p < columns; ++p) {
+        const double x = p / double(pixelScale);
         const int from = jlimit(0, int(pcm.size()) - 1, frame(x));
-        const int to = jlimit(from + 1, int(pcm.size()), frame(x + 1));
+        const int to = jlimit(from + 1, int(pcm.size()), frame(x + 1.0 / pixelScale));
         const auto [low, high] = std::minmax_element(pcm.begin() + from, pcm.begin() + to);
-        g.setColour(x >= x0 && x < x1 ? mint : dim.withAlpha(0.5f));
-        g.drawVerticalLine(x, 59 - 54 * *high, 61 - 54 * *low);
+        const bool inTrim = x >= x0 && x < x1;
+        g.setColour(inTrim ? mint : dim.withAlpha(0.5f));
+        if (physical) {
+            g.fillRect(float(x), 60 - 54 * *high, 1.f / pixelScale, 54 * (*high - *low) + 1.f);
+        } else {
+            g.drawVerticalLine(p, 59 - 54 * *high, 61 - 54 * *low);
+        }
     }
     g.setColour(amber);
     for (const int x : {x0, x1}) g.fillRect(x-1, 0, 2, getHeight());

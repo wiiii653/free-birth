@@ -1,4 +1,4 @@
-# JSON keys and literals for FreeBirth project documents.
+# JSON keys and literals for Natterjack project documents.
 "schemaVersion"
 "appVersion"
 "assetReferences"
@@ -28,6 +28,8 @@
 "pan"
 "solo"
 "delaySend"
+"crunch"
+"chip"
 "reverbSend"
 "instruments"
 "acid"

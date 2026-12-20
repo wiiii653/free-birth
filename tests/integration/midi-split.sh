@@ -12,7 +12,7 @@ sleep .4
 click 191 695
 sleep .7
 grep -qx "connected $pid" "$tmp/primary"
-"$tmp/receiver" "FreeBirth drums" >> "$tmp/secondary" &
+"$tmp/receiver" "Natterjack drums" >> "$tmp/secondary" &
 other=$!
 sleep .5
 grep -q '^destination ' "$tmp/secondary"
@@ -64,7 +64,7 @@ sleep .5
 grep -qx "connected $pid" "$tmp/secondary"
 # Stage a third candidate, then remove it before Apply. The working pair
 # must remain unchanged, and the dialog must stay open to report the error.
-"$tmp/receiver" "FreeBirth temporary" >> "$tmp/temporary" &
+"$tmp/receiver" "Natterjack temporary" >> "$tmp/temporary" &
 candidate=$!
 sleep .5
 grep -q '^destination ' "$tmp/temporary"
@@ -162,7 +162,9 @@ assert all(55<d<75 for d in deltas[:2]),deltas
 # The device buffer varies. 55 ms plus the difference between the base
 # lead (4–40 ms) and the minimum lead (1 ms) gives a 58–94 ms advance.
 assert -104<deltas[2]<-48 and abs(deltas[3])<5,deltas
-assert len(a[3])==len(b[3])
+# Each output has its own worker. A Stop between their sends of one pulse
+# leaves one output a pulse ahead; the next Play sends Start to both.
+assert abs(len(a[3])-len(b[3]))<=1,(list(map(len,a)),list(map(len,b)))
 print('Dual MIDI split, clock counts, remap, Panic and return to one device passed',
       list(map(len,a)),list(map(len,b)))
 PY

@@ -5,7 +5,7 @@
 namespace fb {
 class Device final : private juce::AudioIODeviceCallback {
 public:
-    Device();
+    explicit Device(bool openDefaultDevices = true);
     ~Device() override;
     bool ready() const noexcept { return state.load() == online; }
     bool updateStatus(juce::String& text); // message thread only

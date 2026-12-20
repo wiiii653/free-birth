@@ -5,7 +5,7 @@
 # FB_SMOKE_TIMEOUT sets the overall limit in seconds (default 350). FB_SMOKE_TRACE=1
 # writes a timestamped command trace to trace.log, kept with the failure artifacts.
 set -euo pipefail
-app=${1:?pass the path to the FreeBirth executable}
+app=${1:?pass the path to the Natterjack executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
     # Time out inside the display so the EXIT trap below can still collect artifacts.
@@ -19,7 +19,7 @@ if [[ ${FB_SMOKE_TRACE:-0} == 1 ]]; then
     PS4='+ ${SECONDS}s line ${LINENO}: '
     set -x
 fi
-sink=freebirth_test_$$
+sink=natterjack_test_$$
 module=$(pactl load-module module-null-sink sink_name="$sink" rate=48000 channels=2)
 cleanup() {
     local status=$?
@@ -51,7 +51,7 @@ cc "$(dirname "$0")/close-window.c" -lX11 -o "$tmp/close-window"
 evilwm >"$tmp/wm.log" 2>&1 &
 wm=$!
 sleep 0.3
-# Without a window manager FreeBirth never sees a close request, so later steps
+# Without a window manager Natterjack never sees a close request, so later steps
 # would hang. evilwm needs X core fonts (xfonts-base) to start.
 if ! kill -0 "$wm" 2>/dev/null; then
     echo "evilwm failed to start: $(cat "$tmp/wm.log")" >&2
@@ -96,7 +96,7 @@ wait_app() {
         if kill -0 "$pid" 2>/dev/null; then
             : >"$tmp/hung"
             # Record what is on screen before stopping the app: a dialog that is
-            # still open makes FreeBirth ignore the close request.
+            # still open makes Natterjack ignore the close request.
             snapshot "$tmp/hang"
             if command -v gdb >/dev/null; then
                 timeout 60 gdb -q -batch -p "$pid" -ex 'set pagination off' \
@@ -110,7 +110,7 @@ wait_app() {
     kill "$guard" 2>/dev/null || true
     wait "$guard" 2>/dev/null || true
     if [[ -e "$tmp/hung" ]]; then
-        echo "FreeBirth did not exit within $limit s after its window closed" >&2
+        echo "Natterjack did not exit within $limit s after its window closed" >&2
         return 1
     fi
     return "$status"
@@ -128,15 +128,22 @@ stop_rec() {
 launch() {
 HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" ALSA_CONFIG_PATH="$tmp/alsa.conf" PULSE_SINK="$sink" "$app" >"$tmp/app.log" 2>&1 &
 pid=$!
-# JUCE can replace its initial X11 window during startup, on a busy machine more than a
-# second later. Some Xvfb starts also leave it at a tiny size. Coordinate-driven tests need
-# the 1260 x 726 workspace, so wait until the same window keeps that size for 1.5 seconds.
-wait_for_window FreeBirth >/dev/null
-local attempt settled=0 found
+# JUCE always replaces its initial X11 window once during startup, normally after about
+# 0.1 seconds but seconds later on a busy machine. Poll quickly to catch the first window,
+# then wait until its replacement keeps the 1260 x 726 workspace for 1.5 seconds. If only
+# one window was ever seen, the first may have been missed: require six seconds instead.
+local attempt settled=0 needed=40 first= found
+for attempt in {1..400}; do
+    first=$(xdotool search --onlyvisible --name '^Natterjack$' 2>/dev/null | sed -n '1p') || first=
+    if [[ -n "$first" ]]; then break; fi
+    sleep .03
+done
+if [[ -z "$first" ]]; then echo "Missing test window: Natterjack" >&2; return 1; fi
 win=
-for attempt in {1..100}; do
+for attempt in {1..200}; do
     sleep .15
-    found=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || found=
+    found=$(xdotool search --onlyvisible --name '^Natterjack$' 2>/dev/null | sed -n '1p') || found=
+    if [[ -n "$found" && "$found" != "$first" ]]; then needed=10; fi
     if [[ -z "$found" ]]; then
         settled=0
     elif ! xdotool getwindowgeometry "$found" 2>/dev/null | grep -q 'Geometry: 1260x726'; then
@@ -148,9 +155,9 @@ for attempt in {1..100}; do
         settled=$((settled + 1))
     fi
     win=$found
-    if (( settled >= 10 )); then break; fi
+    if (( settled >= needed )); then break; fi
 done
-if (( settled < 10 )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
+if (( settled < needed )); then echo "The Natterjack window did not settle at 1260x726" >&2; return 1; fi
 xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys
@@ -163,7 +170,108 @@ if routes != [index]:
     sys.exit('Could not verify an isolated audio route')
 PY
 }
+# This pass uses the same isolated audio route and no pointer input.
+keyboard_pass() {
+    mkdir -p "$tmp/Documents"
+    launch
+    keyboard_file() {
+        local dialog
+        dialog=$(wait_for_window "$1")
+        xdotool windowfocus "$dialog"
+        sleep .4
+        xdotool key ctrl+l ctrl+a
+        xdotool type --delay 8 "$2"
+        for attempt in 1 2 3 4; do
+            xdotool key Return
+            sleep .5
+            if ! xdotool search --onlyvisible --name "^$1$" >/dev/null; then
+                return
+            fi
+        done
+        echo "Keyboard could not close $1" >&2
+        return 1
+    }
+    xdotool key ctrl+n
+    sleep .3
+    xdotool key Tab 2 bracketright g a s F6
+    # From Tempo, past the transport and the voice buttons to Cutoff.
+    xdotool key --repeat 11 Tab
+    xdotool key Up Up Return
+    sleep .2
+    xdotool key ctrl+a 6 1 0 Return
+    sleep .25
+    xdotool key BackSpace F6 F6 F6 shift+Tab shift+Tab shift+Tab Down
+    sleep .25
+    xdotool key 3 F6 F6 F6 F6 Down bracketright a
+    for view in p v c r b l f; do
+        xdotool key "$view"
+        sleep .15
+        xdotool key Escape
+    done
+    xdotool key t Tab Up Up Up Up Down
+    sleep .2
+    xdotool key shift+Tab Return
+    sleep .2
+    xdotool key Escape ctrl+alt+z ctrl+alt+shift+z
+    # From the drum editor, F6 reaches this track's gain in the mixer.
+    xdotool key bracketleft bracketright F6 F6 F6 F6 Left Left
+    xdotool key F6
+    xdotool key --repeat 5 Tab
+    xdotool key Return
+    local setup
+    setup=$(wait_for_window 'Audio setup')
+    xdotool windowfocus "$setup" key Tab Escape
+    sleep .4
+    xdotool windowfocus "$win"
+    xdotool key ctrl+shift+m Return
+    sleep .25
+    xdotool key Escape Escape
+    xdotool key ctrl+minus ctrl+minus ctrl+minus ctrl+minus i Escape ctrl+0
+    xdotool key space
+    sleep .35
+    xdotool key space ctrl+s
+    keyboard_file 'Save project' "Keyboard.fbproj"
+    test -s "$tmp/Documents/Keyboard.fbproj"
+    xdotool key ctrl+o
+    keyboard_file 'Open project' "Keyboard.fbproj"
+    xdotool key ctrl+e
+    keyboard_file 'Export WAV' "Keyboard.wav"
+    xdotool key F1
+    local guide
+    guide=$(wait_for_window 'Natterjack help')
+    xdotool windowfocus "$guide" key Escape
+    for attempt in {1..20}; do
+        [[ -s "$tmp/Documents/Keyboard.wav" ]] && break
+        sleep .25
+    done
+    python3 - "$tmp/Documents" <<'PYKEY'
+import json, sys, wave
+from pathlib import Path
+root = Path(sys.argv[1])
+project = json.loads((root / 'Keyboard.fbproj').read_bytes())
+assert project['patterns'][1]['banks'][0]['lanes'][0][1][3:6] == [True, True, True]
+assert project['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True, True]
+assert project['mixer']['tracks'][2]['gainDb'] == -2
+assert project['song']['length'] == 2
+with wave.open(str(root / 'Keyboard.wav')) as audio:
+    assert audio.getnchannels() == 2 and audio.getnframes() > 0
+print('Keyboard-only project creation, view navigation, save, reopen and WAV export passed')
+PYKEY
+    "$tmp/close-window" "$win"
+    wait_app
+    pid=
+}
+if [[ ${FB_SMOKE_KEYBOARD_ONLY:-0} == 1 ]]; then
+    keyboard_pass
+    exit
+fi
+
+# Settings saved under the earlier product name carry over on the first start.
+mkdir -p "$tmp/.config/FreeBirth"
+echo "/music/kick.wav" > "$tmp/.config/FreeBirth/Favorites.txt"
 launch
+cmp "$tmp/.config/FreeBirth/Favorites.txt" "$tmp/.config/Natterjack/Favorites.txt"
+echo "Settings from the earlier name carried over"
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/audio.raw" &
 rec=$!
 click() { xdotool mousemove --window "$win" "$1" "$2" click 1; }
@@ -418,7 +526,7 @@ xdotool keydown shift
 click 143 320
 click 192 357
 xdotool keyup shift
-copy="$tmp/.config/FreeBirth/Recovery.fbproj"
+copy="$tmp/.config/Natterjack/Recovery.fbproj"
 for i in {1..100}; do [[ -s "$copy" ]] && break; sleep 0.1; done
 test -s "$copy"
 click 287 437
@@ -467,16 +575,16 @@ launch
 xdotool windowfocus "$win" key ctrl+minus
 sleep 0.3
 xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1134$' >/dev/null
-xdotool key F6 Return
+xdotool key Tab F6 Return
 sleep 0.2
 xdotool key ctrl+a 1 4 5 F1
-guide=$(wait_for_window "FreeBirth help")
+guide=$(wait_for_window "Natterjack help")
 sleep 0.4
 xdotool windowfocus "$guide" key Escape
 sleep 0.35
 xdotool windowfocus "$win"
 sleep 0.3
-xdotool key 3 F6 F6 Down bracketright a
+xdotool key 3 F6 Down bracketright a
 sleep 0.4
 xdotool key ctrl+0
 sleep 0.5
@@ -485,9 +593,9 @@ xdotool key space
 sleep 1
 for i in 1 2; do
     xdotool windowfocus "$win" key F1
-    guide=$(wait_for_window "FreeBirth help")
+    guide=$(wait_for_window "Natterjack help")
     sleep 0.5
-    xdotool windowfocus "$guide" mousemove --window "$guide" 551 443 click 1
+    xdotool windowfocus "$guide" mousemove --window "$guide" 560 466 click 1
     sleep 0.4
     python3 - <<'PY'
 import os
@@ -496,9 +604,9 @@ root = tk.Tk()
 root.withdraw()
 info = root.clipboard_get()
 print(info)
-assert 'FreeBirth ' in info and 'frames' in info and 'Audio CPU' in info and 'xruns' in info
+assert 'Natterjack ' in info and 'frames' in info and 'Audio CPU' in info and 'xruns' in info
 if expected := os.environ.get('FB_EXPECT_VERSION'):
-    assert info.splitlines()[0] == f'FreeBirth {expected}', info
+    assert info.splitlines()[0] == f'Natterjack {expected}', info
 root.destroy()
 PY
     xdotool windowfocus "$guide" key Escape
@@ -511,7 +619,7 @@ choose_file 'Save project' "$tmp/keyboard.fbproj"
 python3 - "$tmp/keyboard.fbproj" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
-assert d['transport']['bpm']==145
+assert d['transport']['bpm']==145, d['transport']['bpm']
 assert d['patterns'][2]['banks'][0]['lanes'][1][1][3:5] == [True,True]
 print('Keyboard tempo, drum navigation, accent and scaled workspace passed')
 PY
@@ -758,7 +866,7 @@ hit=kit['assetReferences'][0]
 print('Sampler kit round trip',hit)
 assert hit['name']=='Test Hit.wav' and 6800<hit['end']<7200 and hit['normalize']
 assert kit['tones'][0][-1] and song['instruments']['kits'][0]==kit['tones']
-assert (path/'FreeBirth Samples'/(str(hit['id'])+'.wav')).is_file()
+assert (path/'Natterjack Samples'/(str(hit['id'])+'.wav')).is_file()
 (path/'Test Hit.wav').unlink()
 PY
 xdotool windowfocus "$win" key ctrl+o
@@ -1144,6 +1252,171 @@ PY
 wait_app
 pid=
 
+launch
+# Chip view: open from a drum track, change two mixes, return with Escape,
+# reopen by shortcut and close with Back, then verify the saved Crunch fields.
+xdotool windowfocus "$win" key 3
+sleep .35
+click 643 184 # Chip button.
+sleep .5
+click 892 245 # Acid A Crunch mix text box.
+sleep .3
+xdotool key ctrl+a 6 5 Return
+sleep .35
+click 892 357 # Drum 08 Crunch mix text box.
+sleep .3
+xdotool key ctrl+a 4 0 Return
+sleep .35
+click 125 499 # Acid A chip voice on.
+sleep .25
+click 520 499 # Acid A chip fade text box.
+sleep .25
+xdotool key ctrl+a 2 5 Return
+sleep .25
+click 823 499 # Acid A chip filter on.
+sleep .25
+click 125 551 # Acid B chip voice on.
+sleep .3
+xdotool windowfocus "$win" key Escape
+sleep .45
+xdotool windowfocus "$win" key c
+sleep .45
+click 890 182 # Chip Back control.
+sleep .45
+click 643 184 # Chip button again.
+sleep .4
+click 643 184 # Same button returns to steps.
+sleep .45
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/chip.fbproj"
+python3 - "$tmp/chip.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_bytes())
+assert d['schemaVersion'] == 9, d['schemaVersion']
+tracks = d['mixer']['tracks']
+assert tracks[0].get('crunch') == [0, 2, 0, 0, 0, 1, 65], tracks[0]
+assert tracks[2].get('crunch') == [0, 2, 0, 0, 0, 1, 40], tracks[2]
+assert 'crunch' not in tracks[1] and 'crunch' not in tracks[3]
+assert d['instruments'].get('chip') == [[1, 0, 0, 1, 25, 0, 1, 1], [1, 0, 0, 1, 0, 0, 1, 0]], d['instruments']
+print('Chip view opened, Crunch mixes and chip voices changed, Escape/Back/toggle returned and schema 9 saved')
+PY
+click 994 57 # New resets the project and Crunch settings.
+sleep .5
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/chip-new.fbproj"
+python3 - "$tmp/chip-new.fbproj" <<'PY'
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_bytes())
+assert d['schemaVersion'] == 5, d['schemaVersion']
+for track in d['mixer']['tracks']:
+    assert 'crunch' not in track, track
+assert 'chip' not in d['instruments'], d['instruments']
+print('New reset Crunch and chip voices back to defaults and schema 5')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
+launch
+# Load the Pixel kit, try a chip voice preset, save, reopen and export.
+xdotool windowfocus "$win" key b
+sleep .75
+click 340 187 # Factory kits: Ember, Prism, Pixel.
+sleep .3
+xdotool key Down Down Down Return
+sleep .5
+xdotool windowfocus "$win" key Escape
+sleep .35
+xdotool windowfocus "$win" key 1
+sleep .25
+click 1100 187 # Voice preset list.
+sleep .35
+for _ in {1..10}; do xdotool key Down; done
+xdotool key Return
+sleep .5
+xdotool windowfocus "$win" key ctrl+shift+s
+choose_file 'Save project' "$tmp/pixelchip.fbproj"
+xdotool windowfocus "$win" key ctrl+o
+choose_file 'Open project' "$tmp/pixelchip.fbproj"
+xdotool windowfocus "$win" key ctrl+e
+choose_file 'Export WAV' "$tmp/pixelchip.wav"
+for i in {1..100}; do [[ -s "$tmp/pixelchip.wav" ]] && break; sleep .1; done
+python3 - "$tmp" <<'PY'
+import json, sys
+from pathlib import Path
+folder = Path(sys.argv[1])
+doc = json.loads((folder / 'pixelchip.fbproj').read_bytes())
+refs = doc['assetReferences']
+assert len(refs) == 13, len(refs)
+assert all(ref['name'].startswith('Pixel ') for ref in refs), [ref['name'] for ref in refs]
+assert doc['schemaVersion'] == 9, doc['schemaVersion']
+assert doc['instruments']['chip'][0] == [1, 2, 0, 0, 25, 1, 1, 0], doc['instruments']
+wav = (folder / 'pixelchip.wav').read_bytes()
+assert wav.startswith(b'RIFF') and any(wav[44:]), len(wav)
+samples = folder / 'Natterjack Samples'
+assert all((samples / f"{ref['id']}.wav").is_file() for ref in refs), sorted(samples.glob('*.wav'))
+print('Pixel kit, Thin pulse chip preset, save, reopen and export passed')
+PY
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
+launch
+# Shrink to the minimum window, use the side panel by mouse and key, change a
+# mixer value, save, visit tracks and views, play and return to standard size.
+xdotool windowsize "$win" 880 600
+sleep .5
+xdotool windowfocus "$win"
+xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=880$' >/dev/null
+xdotool getwindowgeometry --shell "$win" | grep '^HEIGHT=600$' >/dev/null
+click 31 30 # Panels button in the header opens the side panel.
+sleep .45
+xdotool windowfocus "$win" key Escape # Esc closes the panel without closing anything else.
+sleep .45
+xdotool windowfocus "$win" key i
+sleep .45
+click 656 394 # Acid A gain slider inside the open side panel.
+sleep .45
+xdotool windowfocus "$win" key i
+sleep .45
+xdotool windowfocus "$win" key ctrl+s
+choose_file 'Save project' "$tmp/minimum.fbproj"
+python3 - "$tmp/minimum.fbproj" <<'PY'
+import json,sys
+d=json.loads(open(sys.argv[1],'rb').read())
+gain=d['mixer']['tracks'][0]['gainDb']
+assert gain != 0, gain
+print('Minimum window side panel and mixer gain saved', gain)
+PY
+xdotool windowfocus "$win" key 2 p
+sleep .25
+xdotool key Escape
+xdotool key 3 b
+sleep .35
+xdotool key Escape
+xdotool key 4 t
+sleep .3
+xdotool key Escape
+xdotool key 1 c
+sleep .3
+xdotool key Escape
+sleep .25
+xdotool key space
+sleep .6
+xdotool key space
+sleep .35
+xdotool windowfocus "$win" key ctrl+0
+sleep .6
+xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1260$' >/dev/null
+xdotool getwindowgeometry --shell "$win" | grep '^HEIGHT=726$' >/dev/null
+"$tmp/close-window" "$win"
+wait_app
+pid=
+
+keyboard_pass
+
 # Optional, requires ALSA sequencer with only MIDI Through and this test sink.
 if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     command -v aconnect >/dev/null
@@ -1182,7 +1455,7 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     preset_name "Stage B"
     xdotool mousemove --window "$dialog" 508 244 click 1
     sleep .55
-    python3 - "$tmp/.config/FreeBirth" <<'PY'
+    python3 - "$tmp/.config/Natterjack" <<'PY'
 import json,sys
 from pathlib import Path
 folder=Path(sys.argv[1])
@@ -1200,7 +1473,7 @@ PY
         sleep .4
     }
     route_file 235 Export Stage
-    library="$tmp/.config/FreeBirth/MidiRoutes.json"
+    library="$tmp/.config/Natterjack/MidiRoutes.json"
     cmp "$library" "$tmp/Stage.fbroutes"
     # Fill an incoming file to capacity, with the exported setup in row one.
     python3 - "$tmp" <<'PY'

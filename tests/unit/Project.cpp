@@ -14,7 +14,7 @@ using namespace fb;
 namespace fs = std::filesystem;
 namespace {
 struct Folder {
-    fs::path dir = fs::temp_directory_path() / ("freebirth-" + std::to_string(std::random_device{}()));
+    fs::path dir = fs::temp_directory_path() / ("natterjack-" + std::to_string(std::random_device{}()));
     Folder() { REQUIRE(fs::create_directory(dir)); }
     ~Folder() { std::error_code ec; fs::remove_all(dir, ec); }
 };
@@ -64,7 +64,7 @@ std::string normalisedAppVersion(std::string text) {
 }
 
 fs::path fixturePath(const char* name) {
-    return fs::path(FREEBIRTH_FIXTURE_DIR) / name;
+    return fs::path(NATTERJACK_FIXTURE_DIR) / name;
 }
 
 Project defaultProject() {
@@ -501,7 +501,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
         text.replace(start, key.size(), replacement);
     };
     replace("\"schemaVersion\":5", "\"schemaVersion\":1");
-    replace("\"appVersion\":\"" FREEBIRTH_VERSION "\"", "\"appVersion\":\"0.3.0\"");
+    replace("\"appVersion\":\"" NATTERJACK_VERSION "\"", "\"appVersion\":\"0.3.0\"");
     replace(",\"seed\":338,\"swing\":50", "");
     const auto start = text.find("\"automation\":");
     const auto end = text.find("\"instruments\":");
@@ -1423,6 +1423,8 @@ TEST_CASE("golden fixtures from every schema load unchanged and save their recor
         {"schema7.fbproj", 7, 7, true},
         {"schema7-rc1.fbproj", 7, 7, true},
         {"schema8.fbproj", 8, 8, true},
+        {"schema9.fbproj", 9, 9, true},
+        {"schema9-chip.fbproj", 9, 9, true},
     };
     for (const auto& fixture : fixtures) {
         CAPTURE(fixture.name);
@@ -1564,12 +1566,12 @@ TEST_CASE("older schema fixtures ignore later fields and reject their own malfor
     CHECK_FALSE(empty7.samples[0][0].assigned());
 
     // Unsupported versions include zero, negatives, fractions, strings and huge numbers.
-    for (const auto& version : {nlohmann::json(0), nlohmann::json(9), nlohmann::json(-1),
+    for (const auto& version : {nlohmann::json(0), nlohmann::json(10), nlohmann::json(-1),
                                 nlohmann::json(1.5), nlohmann::json("5"), nlohmann::json(true),
                                 nlohmann::json(18446744073709551615ull)}) {
         doc = fixtureDoc("schema5.fbproj");
         doc["schemaVersion"] = version;
-        loadFailure(doc, "Unsupported project version. Open this file with its original version of FreeBirth.");
+        loadFailure(doc, "Unsupported project version. Open this file with its original version of Natterjack.");
     }
     doc = fixtureDoc("schema5.fbproj");
     doc["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
@@ -1884,6 +1886,21 @@ TEST_CASE("project and kit field limits accept boundaries and reject adjacent va
     tooManyProjectRefs["assetReferences"] = allRefs;
     CHECK_FALSE(projectLoadsJson(projectFile, tooManyProjectRefs));
 
+    auto base9 = base8;
+    base9["schemaVersion"] = 9;
+    for (auto& track : base9["mixer"]["tracks"])
+        track["crunch"] = LimitJson::array({0, 2, 0, 0, 0, 1, 0});
+    REQUIRE(projectLoadsJson(projectFile, base9));
+    static constexpr int crunchLimits[7][2]{{0, 2}, {0, 5}, {0, 24}, {-12, 12},
+                                            {-12, 12}, {0, 1}, {0, 100}};
+    for (int track = 0; track < 4; ++track) {
+        const auto crunch = "/mixer/tracks/" + std::to_string(track) + "/crunch";
+        checkProjectArray(projectFile, base9, crunch, 7);
+        for (int index = 0; index < 7; ++index)
+            checkProjectRange(projectFile, base9, crunch + "/" + std::to_string(index),
+                              crunchLimits[index][0], crunchLimits[index][1]);
+    }
+
     auto longSong = base8;
     longSong["song"]["length"] = 1;
     while (longSong["song"]["scenes"].size() < 64)
@@ -1957,7 +1974,7 @@ TEST_CASE("project and kit field limits accept boundaries and reject adjacent va
 
     for (int schema = 1; schema <= 7; ++schema) {
         CAPTURE(schema);
-        const auto fixtureFile = fs::path(FREEBIRTH_FIXTURE_DIR) / ("schema" + std::to_string(schema) + ".fbproj");
+        const auto fixtureFile = fs::path(NATTERJACK_FIXTURE_DIR) / ("schema" + std::to_string(schema) + ".fbproj");
         const auto base = LimitJson::parse(bytes(fixtureFile));
         REQUIRE(projectLoadsJson(projectFile, base));
         checkProjectArray(projectFile, base, "/patterns", 4);
@@ -2068,9 +2085,454 @@ TEST_CASE("sample display names never choose paths outside the project folder") 
     const auto id = project.samples[0][0].id;
     const auto file = nested / "names.fbproj";
     project.save(file);
-    CHECK(fs::is_regular_file(nested / "FreeBirth Samples" / drums::Sample::filename(id)));
+    CHECK(fs::is_regular_file(nested / "Natterjack Samples" / drums::Sample::filename(id)));
     CHECK_FALSE(fs::exists(folder.dir / "outside.wav"));
     const auto loaded = Project::load(file);
     CHECK(loaded == project);
     CHECK(loaded.samples[0][0].audio);
+}
+
+TEST_CASE("schema 9 round trips Crunch settings and selects the lowest fitting schema") {
+    Folder folder;
+    auto file = folder.dir / "crunch.fbproj";
+    auto p = defaultProject();
+    p.save(file);
+    const auto clean5 = bytes(file);
+    REQUIRE(schemaVersion(clean5) == 5);
+
+    const auto varied = [] {
+        fx::Crunch::Settings s;
+        s.values = {2, 4, 17, -9, 11, 0, 63};
+        return s;
+    }();
+    p.tracks[0].crunch = varied;
+    p.tracks[1].crunch.values = {1, 5, 24, 12, -12, 1, 0}; // Mix stays zero.
+    p.save(file);
+    const auto text = bytes(file);
+    CHECK(schemaVersion(text) == 9);
+    const auto doc = nlohmann::json::parse(text);
+    CHECK(doc.at("mixer").at("tracks")[0].at("crunch") == nlohmann::json::array({2, 4, 17, -9, 11, 0, 63}));
+    CHECK(doc.at("mixer").at("tracks")[1].at("crunch") == nlohmann::json::array({1, 5, 24, 12, -12, 1, 0}));
+    CHECK_FALSE(doc.at("mixer").at("tracks")[2].contains("crunch"));
+    CHECK_FALSE(doc.at("mixer").at("tracks")[3].contains("crunch"));
+    const auto loaded = Project::load(file);
+    CHECK(loaded == p);
+    CHECK(loaded.tracks[0].crunch == varied);
+    CHECK(loaded.tracks[1].crunch.values[6] == 0);
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
+    loaded.apply(engine);
+    CHECK(Project::capture(engine) == p);
+    CHECK(engine.tracks[0].crunch.read() == varied);
+
+    auto changed = p;
+    changed.tracks[0].crunch.values[6] = 0;
+    CHECK_FALSE(changed == p);
+    changed = p;
+    changed.tracks[2].crunch.values[2] = 1;
+    changed.save(file);
+    CHECK(schemaVersion(bytes(file)) == 9);
+    CHECK(nlohmann::json::parse(bytes(file)).at("mixer").at("tracks")[2].at("crunch")
+          == nlohmann::json::array({0, 2, 1, 0, 0, 1, 0}));
+    CHECK(Project::load(file).tracks[2].crunch.values[2] == 1);
+
+    p.tracks[0].crunch = fx::Crunch::Settings{};
+    p.tracks[1].crunch = fx::Crunch::Settings{};
+    p.tracks[2].crunch = fx::Crunch::Settings{};
+    p.save(file);
+    CHECK(bytes(file) == clean5);
+    CHECK(schemaVersion(bytes(file)) == 5);
+
+    // Valid boundary values save, reopen and validate.
+    for (int edge = 0; edge < 2; ++edge) {
+        auto bounds = defaultProject();
+        for (int k = 0; k < fx::Crunch::count; ++k)
+            bounds.tracks[0].crunch.values[size_t(k)] = edge == 0
+                ? fx::Crunch::ranges[size_t(k)].low : fx::Crunch::ranges[size_t(k)].high;
+        bounds.save(file);
+        CHECK(schemaVersion(bytes(file)) == 9);
+        CHECK(Project::load(file) == bounds);
+    }
+
+    // A schema 9 file with no Crunch keys loads defaults, and a missing key is
+    // equivalent to the default array.
+    auto defaults = defaultProject();
+    auto withCrunch = defaults;
+    withCrunch.tracks[3].crunch = varied;
+    withCrunch.save(file);
+    auto stripped = nlohmann::json::parse(bytes(file));
+    stripped["mixer"]["tracks"][3].erase("crunch");
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << stripped.dump();
+    }
+    const auto loadedDefault = Project::load(file);
+    CHECK(loadedDefault == defaults);
+    CHECK(loadedDefault.tracks[3].crunch == fx::Crunch::Settings{});
+    auto invalid = withCrunch;
+    invalid.tracks[3].crunch.values[2] = 25;
+    CHECK_THROWS(invalid.save(file));
+    CHECK_THROWS(invalid.apply(engine));
+    invalid = withCrunch;
+    invalid.tracks[3].crunch.values[1] = -1;
+    CHECK_THROWS(invalid.save(file));
+
+    // Recovery keeps Crunch settings.
+    auto recovery = std::make_unique<Engine>();
+    withCrunch.apply(*recovery);
+    withCrunch.save(folder.dir / "Recovery.fbproj");
+    CHECK(loadRecovery(folder.dir) == withCrunch);
+}
+
+TEST_CASE("schema 9 rejects malformed Crunch arrays and schemas 1-8 ignore stray crunch keys") {
+    Folder folder;
+    auto file = folder.dir / "bad-crunch.fbproj";
+    auto p = defaultProject();
+    p.tracks[0].crunch.values = {2, 4, 17, -9, 11, 0, 63};
+    p.save(file);
+    const auto base = bytes(file);
+    REQUIRE(schemaVersion(base) == 9);
+    const auto doc = nlohmann::json::parse(base);
+    const char* sizeMessage = "Wrong number of tracks, patterns, rows or steps.";
+    const char* rangeMessage = "Out of range project integer.";
+    const char* invalidMessage = "Invalid project parameter.";
+    auto reject = [&](const nlohmann::json& bad, const char* message) {
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << bad.dump();
+        }
+        try {
+            (void)Project::load(file);
+            FAIL("expected Crunch rejection: " << message);
+        } catch (const std::exception& error) {
+            CHECK(std::string(error.what()) == message);
+        }
+    };
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(3), nlohmann::json("0"),
+                              nlohmann::json(true), nlohmann::json(nullptr), nlohmann::json(1.5)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][0] = value;
+        const bool high = value.is_number_integer() && value.get<int>() == 3;
+        reject(bad, high ? rangeMessage : invalidMessage);
+    }
+    for (const auto& value : {nlohmann::json(-13), nlohmann::json(13)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][3] = value;
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
+        bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][4] = value;
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
+    }
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(25)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][2] = value;
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
+    }
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(6)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][1] = value;
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
+    }
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(2)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][5] = value;
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
+    }
+    for (const auto& value : {nlohmann::json(-1), nlohmann::json(101)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"][6] = value;
+        reject(bad, value.get<int>() < 0 ? invalidMessage : rangeMessage);
+    }
+    for (size_t size : {size_t(0), size_t(6), size_t(8)}) {
+        auto bad = doc;
+        auto& array = bad["mixer"]["tracks"][0]["crunch"];
+        while (array.size() > size) array.erase(array.size() - 1);
+        while (array.size() < size) array.push_back(0);
+        reject(bad, sizeMessage);
+    }
+    for (const auto& value : {nlohmann::json("crunch"), nlohmann::json(7), nlohmann::json(nullptr)}) {
+        auto bad = doc;
+        bad["mixer"]["tracks"][0]["crunch"] = value;
+        reject(bad, sizeMessage);
+    }
+    auto missingTrack = doc;
+    missingTrack["mixer"]["tracks"][1]["crunch"] = "ignored"; // Still schema 9: rejects it.
+    reject(missingTrack, sizeMessage);
+
+    // A valid boundary array loads where each rejected sibling does not.
+    auto boundary = doc;
+    boundary["mixer"]["tracks"][0]["crunch"] = nlohmann::json::array({2, 5, 24, 12, -12, 1, 100});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << boundary.dump();
+    }
+    const auto loadedBoundary = Project::load(file);
+    CHECK(loadedBoundary.tracks[0].crunch.values == (std::array<int, 7>{2, 5, 24, 12, -12, 1, 100}));
+
+    fs::create_directory(folder.dir / "FreeBirth Samples");
+    fs::copy(fixturePath("FreeBirth Samples"), folder.dir / "FreeBirth Samples",
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    const char* fixtures[]{"schema1.fbproj", "schema2.fbproj", "schema3.fbproj", "schema4.fbproj",
+                           "schema5.fbproj", "schema6.fbproj", "schema7.fbproj", "schema8.fbproj"};
+    for (const auto* name : fixtures) {
+        CAPTURE(std::string(name));
+        const auto original = Project::load(fixturePath(name));
+        auto legacy = nlohmann::json::parse(bytes(fixturePath(name)));
+        for (auto& track : legacy["mixer"]["tracks"]) {
+            track["crunch"] = nlohmann::json::array({99, "ignored", true});
+        }
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << legacy.dump();
+        }
+        const auto loaded = Project::load(file);
+        CHECK(loaded == original);
+        CHECK(loaded.tracks[0].crunch == fx::Crunch::Settings{});
+    }
+    // Even a syntactically valid crunch array is a later-version key in
+    // schema 8 and must be ignored, not applied to the project.
+    const auto schema8Original = Project::load(fixturePath("schema8.fbproj"));
+    auto validKey = nlohmann::json::parse(bytes(fixturePath("schema8.fbproj")));
+    validKey["mixer"]["tracks"][0]["crunch"] = nlohmann::json::array({2, 5, 24, 12, -12, 0, 100});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << validKey.dump();
+    }
+    const auto loadedValidKey = Project::load(file);
+    CHECK(loadedValidKey == schema8Original);
+    CHECK(loadedValidKey.tracks[0].crunch == fx::Crunch::Settings{});
+}
+
+TEST_CASE("schema 9 round trips chip voice settings and selects schema 9 only when non-default") {
+    Folder folder;
+    auto file = folder.dir / "chip.fbproj";
+    auto p = defaultProject();
+    p.save(file);
+    const auto clean5 = bytes(file);
+    REQUIRE(schemaVersion(clean5) == 5);
+    CHECK(clean5.find("\"chip\"") == std::string::npos);
+
+    p.chips[0].values = {1, 5, 1, 1, 73, 4, 3, 1};
+    p.chips[1].values = {0, 0, 0, 0, 0, 0, 1, 0};
+    p.save(file);
+    const auto text = bytes(file);
+    CHECK(schemaVersion(text) == 9);
+    const auto doc = nlohmann::json::parse(text);
+    REQUIRE(doc.at("instruments").contains("chip"));
+    CHECK(doc.at("instruments").at("chip")
+          == nlohmann::json::array({nlohmann::json::array({1, 5, 1, 1, 73, 4, 3, 1}),
+                                    nlohmann::json::array({0, 0, 0, 0, 0, 0, 1, 0})}));
+    for (const auto& track : doc.at("mixer").at("tracks"))
+        CHECK_FALSE(track.contains("crunch"));
+    const auto loaded = Project::load(file);
+    CHECK(loaded == p);
+    CHECK(loaded.chips[0].values[chip::wave] == 5);
+    CHECK(loaded.chips[1].values[chip::filter] == 0);
+
+    auto engineStorage = std::make_unique<Engine>();
+    Engine& engine = *engineStorage;
+    loaded.apply(engine);
+    CHECK(engine.bass[0].chip.read() == p.chips[0]);
+    CHECK(engine.bass[1].chip.read() == p.chips[1]);
+    CHECK(Project::capture(engine) == p);
+    CHECK_FALSE(engine.bass[0].chip.read() == chip::Settings{});
+
+    // New resets the chip voice controls through the blank project.
+    auto blank = defaultProject();
+    blank.apply(engine);
+    CHECK(engine.bass[0].chip.read() == chip::Settings{});
+    CHECK(engine.bass[1].chip.read() == chip::Settings{});
+    CHECK(Project::capture(engine) == blank);
+
+    // Only non-default chip settings select schema 9; Crunch-only projects keep
+    // the E1 bytes and no chip key.
+    auto crunchOnly = defaultProject();
+    crunchOnly.tracks[0].crunch.values[0] = 1;
+    crunchOnly.save(file);
+    const auto crunchText = bytes(file);
+    CHECK(schemaVersion(crunchText) == 9);
+    const auto crunchDoc = nlohmann::json::parse(crunchText);
+    CHECK_FALSE(crunchDoc.at("instruments").contains("chip"));
+    auto onlyChip = defaultProject();
+    onlyChip.chips[1].values[chip::filter] = 1;
+    onlyChip.save(file);
+    CHECK(schemaVersion(bytes(file)) == 9);
+    CHECK(nlohmann::json::parse(bytes(file)).at("instruments").at("chip")
+          == nlohmann::json::array({nlohmann::json::array({0, 0, 0, 1, 0, 0, 1, 0}),
+                                    nlohmann::json::array({0, 0, 0, 1, 0, 0, 1, 1})}));
+
+    // Boundary values save, reopen and validate.
+    for (int edge = 0; edge < 2; ++edge) {
+        auto bounds = defaultProject();
+        for (int k = 0; k < chip::count; ++k)
+            bounds.chips[0].values[k] = edge == 0 ? chip::ranges[k].low : chip::ranges[k].high;
+        bounds.save(file);
+        CHECK(schemaVersion(bytes(file)) == 9);
+        CHECK(Project::load(file) == bounds);
+    }
+
+    // Recovery preserves chip settings.
+    loaded.save(folder.dir / "Recovery.fbproj");
+    CHECK(loadRecovery(folder.dir) == loaded);
+}
+
+TEST_CASE("schema 9 rejects malformed chip arrays and schemas 1-8 ignore stray chip keys") {
+    Folder folder;
+    auto file = folder.dir / "bad-chip.fbproj";
+    auto p = defaultProject();
+    p.chips[0].values = {1, 3, 0, 1, 25, 2, 4, 0};
+    p.save(file);
+    const auto base = bytes(file);
+    REQUIRE(schemaVersion(base) == 9);
+    const auto doc = nlohmann::json::parse(base);
+    auto reject = [&](const nlohmann::json& bad, const char* message) {
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << bad.dump();
+        }
+        try {
+            (void)Project::load(file);
+            FAIL("expected chip rejection: " << message);
+        } catch (const std::exception& error) {
+            CHECK(std::string(error.what()) == message);
+        }
+    };
+    const char* sizeMessage = "Wrong number of tracks, patterns, rows or steps.";
+    const char* rangeMessage = "Out of range project integer.";
+    const char* invalidMessage = "Invalid project parameter.";
+
+    for (const auto& wrong : {nlohmann::json::object(), nlohmann::json("chip"),
+                              nlohmann::json(7), nlohmann::json(nullptr), nlohmann::json(true)}) {
+        auto bad = doc;
+        bad["instruments"]["chip"] = wrong;
+        reject(bad, sizeMessage);
+    }
+    for (size_t size : {size_t(0), size_t(1), size_t(3)}) {
+        auto bad = doc;
+        auto& chipArray = bad["instruments"]["chip"];
+        while (chipArray.size() > size) chipArray.erase(chipArray.size() - 1);
+        while (chipArray.size() < size) chipArray.push_back(chipArray[0]);
+        reject(bad, sizeMessage);
+    }
+    for (int synth = 0; synth < 2; ++synth)
+        for (size_t size : {size_t(0), size_t(7), size_t(9)}) {
+            auto bad = doc;
+            auto& row = bad["instruments"]["chip"][synth];
+            while (row.size() > size) row.erase(row.size() - 1);
+            while (row.size() < size) row.push_back(0);
+            reject(bad, sizeMessage);
+        }
+    for (int k = 0; k < chip::count; ++k) {
+        auto high = doc;
+        high["instruments"]["chip"][0][k] = chip::ranges[k].high + 1;
+        reject(high, rangeMessage);
+        auto low = doc;
+        low["instruments"]["chip"][1][k] = chip::ranges[k].low - 1;
+        reject(low, invalidMessage);
+    }
+    for (const auto& wrong : {nlohmann::json("0"), nlohmann::json(false),
+                              nlohmann::json(nullptr), nlohmann::json(1.5)}) {
+        auto bad = doc;
+        bad["instruments"]["chip"][0][1] = wrong;
+        reject(bad, invalidMessage);
+        bad = doc;
+        bad["instruments"]["chip"][1][4] = wrong;
+        reject(bad, invalidMessage);
+    }
+
+    // Valid array boundaries load where a rejected sibling does not.
+    auto boundary = doc;
+    boundary["instruments"]["chip"][0] = nlohmann::json::array({1, 7, 1, 1, 100, 6, 6, 1});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << boundary.dump();
+    }
+    const auto loadedBoundary = Project::load(file);
+    CHECK(loadedBoundary.chips[0].values == (std::array<int, chip::count>{1, 7, 1, 1, 100, 6, 6, 1}));
+
+    fs::create_directory(folder.dir / "FreeBirth Samples");
+    fs::copy(fixturePath("FreeBirth Samples"), folder.dir / "FreeBirth Samples",
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    const char* fixtures[]{"schema1.fbproj", "schema2.fbproj", "schema3.fbproj", "schema4.fbproj",
+                           "schema5.fbproj", "schema6.fbproj", "schema7.fbproj", "schema8.fbproj"};
+    for (const auto* name : fixtures) {
+        CAPTURE(std::string(name));
+        const auto original = Project::load(fixturePath(name));
+        auto legacy = nlohmann::json::parse(bytes(fixturePath(name)));
+        legacy["instruments"]["chip"] = nlohmann::json::array(
+            {nlohmann::json::array({99, "ignored", true, -5, 1000, 9, 0, 7}),
+             nlohmann::json::value_t::null});
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << legacy.dump();
+        }
+        const auto loaded = Project::load(file);
+        CHECK(loaded == original);
+        CHECK(loaded.chips[0] == chip::Settings{});
+        CHECK(loaded.chips[1] == chip::Settings{});
+    }
+    const auto schema8Original = Project::load(fixturePath("schema8.fbproj"));
+    auto validKey = nlohmann::json::parse(bytes(fixturePath("schema8.fbproj")));
+    validKey["instruments"]["chip"] = nlohmann::json::array(
+        {nlohmann::json::array({1, 5, 1, 1, 75, 4, 3, 1}),
+         nlohmann::json::array({1, 7, 1, 1, 100, 6, 6, 1})});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << validKey.dump();
+    }
+    const auto loadedValidKey = Project::load(file);
+    CHECK(loadedValidKey == schema8Original);
+    CHECK(loadedValidKey.chips[0] == chip::Settings{});
+    CHECK(loadedValidKey.chips[1] == chip::Settings{});
+
+    // Schema 9 with the chip key missing defaults; malformed validation still
+    // refuses to save or apply out-of-range controls.
+    auto missing = nlohmann::json::parse(base);
+    missing["instruments"].erase("chip");
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << missing.dump();
+    }
+    const auto defaults = Project::load(file);
+    CHECK(defaults.chips[0] == chip::Settings{});
+    CHECK(defaults.chips[1] == chip::Settings{});
+    auto invalid = p;
+    invalid.chips[0].values[chip::wave] = 8;
+    CHECK_THROWS(invalid.save(file));
+    auto engineStorage = std::make_unique<Engine>();
+    CHECK_THROWS(invalid.apply(*engineStorage));
+    CHECK(defaults == Project::load(file));
+}
+
+TEST_CASE("Songs saved under the earlier product name keep their samples") {
+    Folder folder;
+    const auto old = folder.dir / "FreeBirth Samples", now = folder.dir / "Natterjack Samples";
+    fs::copy(fixturePath("FreeBirth Samples"), old, fs::copy_options::recursive);
+    const auto count = [](const fs::path& dir) {
+        return std::distance(fs::directory_iterator(dir), fs::directory_iterator{});
+    };
+    const auto before = count(old);
+    const auto file = folder.dir / "song.fbproj";
+    fs::copy_file(fixturePath("schema8.fbproj"), file);
+    const auto song = Project::load(file);
+    size_t assigned = 0;
+    for (const auto& rows : song.samples)
+        for (const auto& s : rows) assigned += s.assigned();
+    REQUIRE(assigned > 0);
+    CHECK_FALSE(song.missing());
+
+    // Saving collects into the new folder and leaves the old one alone.
+    song.save(file);
+    CHECK(count(now) > 0);
+    CHECK(count(old) == before);
+    fs::remove_all(old);
+    CHECK(Project::load(file) == song);
+    CHECK_FALSE(Project::load(file).missing());
+
+    // A damaged new copy does not hide an intact old one.
+    fs::rename(now, old);
+    fs::create_directory(now);
+    for (const auto& entry : fs::directory_iterator(old))
+        std::ofstream(now / entry.path().filename()) << "damaged";
+    CHECK_FALSE(Project::load(file).missing());
 }

@@ -1,9 +1,11 @@
 #pragma once
 #include "sequencer/Pattern.h"
+#include "Chip.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 
 namespace fb::acid {
 enum Param { cutoff, resonance, depth, decay, accent, slideTime, tune, drive, level, square,
@@ -65,20 +67,33 @@ private:
 
 class Voice {
 public:
-    void prepare(int sampleRate, const Patch&) noexcept;
-    void reset(const Patch&) noexcept;
+    void prepare(int sampleRate, const Patch&, const chip::Settings& chipPatch = {}) noexcept;
+    void reset(const Patch&, const chip::Settings& chipPatch = {}) noexcept;
     void setPatch(const Patch& patch) noexcept { target = patch; }
+    void setChip(const chip::Settings& settings) noexcept { targetChip = settings; }
     void trigger(Step step) noexcept;
+    void chordChange(Step step) noexcept;
     void release() noexcept { gated = tie = accented = false; }
     float next() noexcept;
     bool silent() const noexcept { return !gated && amp == 0; }
     double pitch() const noexcept { return note; }
     double envelope() const noexcept { return env; }
+    bool chipMode() const noexcept { return chipActive; }
+    double chipFrequency() const noexcept { return chipHz; }
 
 private:
     Oscillator osc, second;
+    chip::Oscillator chipOsc;
+    chip::Settings targetChip{};
+    bool chipActive = false;
+    double chipHz = 0.0, lastChipIncrement = 0.0;
+    int lastChipWave = 0;
+    std::int64_t noteAge = 0, volumeFrame = -1;
+    double heldVolume = 1.0;
     double subPhase = 0, lfoPhase = 0, secondIncrement = 0;
     void idle() noexcept;
+    float nextChip() noexcept;
+    double arpOffset() const noexcept;
     LowPass filter;
     Patch target{}, params{};
     double rate = 48000, smooth = 0, attack = 0, fall = 0;

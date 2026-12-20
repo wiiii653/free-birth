@@ -14,7 +14,7 @@ Round the start down and the exclusive end down to source frames, keeping at lea
 
 Normalize scales by the full source peak above a silence floor, before dB gain. Multiply by the lesser of attack progress, remaining fade time fraction and unity. The additional exponential amplitude at fraction t of the hit is exp(−t × (200 − decay) / 100). At 200% this leaves the natural decay intact. Tone controls and locks latch on trigger. Replacement ends the previous voice with the existing one-millisecond de-click. Preview has its own reader, passes through master gain and mute and never enters tracks, capture or export. Stopped Keys audition extends its three-second window to cover long hits.
 
-Ember and Prism bake original hit waveforms from pitched phase sweeps, decaying phase modulation, inharmonic partials and seeded filtered noise at startup. The first uses stronger saturation and shorter bodies. The second uses higher pitch and longer tails. Each provides 13 one-shots. The 909 loads the first 11.
+Ember and Prism bake original hit waveforms from pitched phase sweeps, decaying phase modulation, inharmonic partials and seeded filtered noise at startup. The first uses stronger saturation and shorter bodies. The second uses higher pitch and longer tails. Each provides 13 one-shots. The 909 loads the first 11. The third kit, Pixel, arrives in 1.2; see [ADR 035](035-chip-drums.md).
 
 ## Ownership and timing
 

@@ -3,10 +3,12 @@
 #include "project/Project.h"
 
 namespace fb {
-Device::Device() {
+Device::Device(bool openDefaultDevices) {
     loadLaunchBanks(engine);
-    startupError = manager.initialiseWithDefaultDevices(0, 2);
-    manager.addAudioCallback(this);
+    if (openDefaultDevices) {
+        startupError = manager.initialiseWithDefaultDevices(0, 2);
+        manager.addAudioCallback(this);
+    }
 }
 
 void Device::replace(const Project& project) {

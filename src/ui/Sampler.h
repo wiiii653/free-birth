@@ -1,4 +1,5 @@
 #pragma once
+#include "UiStyle.h"
 #include "project/Project.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
@@ -11,7 +12,7 @@
 
 namespace fb {
 class Panel;
-class Sampler final : public juce::Component, private juce::ListBoxModel, public juce::FileDragAndDropTarget {
+class Sampler final : public ui::Group, private juce::ListBoxModel, public juce::FileDragAndDropTarget {
 public:
     explicit Sampler(Panel&);
     ~Sampler() override;
@@ -23,19 +24,20 @@ public:
     void leave();
     void reset();
     void history(bool forward);
-    void focusEditor() { search.grabKeyboardFocus(); }
+    juce::Component& anchor() { return pads[size_t(row)]; }
     void drop(const juce::File&, int index);
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
 
 private:
-    struct Waveform final : juce::Component {
+    struct Waveform final : ui::CursorSurface {
         explicit Waveform(Sampler& owner) : view(owner) {}
         Sampler& view;
         int zoom = 1, left = 0;
         bool start = false;
         void magnify(int);
         bool keyPressed(const juce::KeyPress&) override;
+        juce::String cursorValue() const override;
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
         void mouseDrag(const juce::MouseEvent&) override;
@@ -50,7 +52,7 @@ private:
         drums::Sample sample;
         DrumPreset preset;
     };
-    using Button = juce::TextButton;
+    using Button = ui::Button;
     Panel& panel;
     Engine& engine;
     int kit = 0, row = 0;
@@ -58,7 +60,7 @@ private:
     const drums::Sample& current() { return machine().custom()[row]; }
     Waveform waveform{*this};
     std::array<Button, drums::rows> pads;
-    std::array<juce::Slider, 8> controls;
+    std::array<ui::Slider, 8> controls;
     Button folder, library, mark, favorites, preview, use, loadWav, open, save, undo, redo, close;
     Button listen, reverse, normal, clear, plus, minus;
     juce::ComboBox packs;
@@ -67,7 +69,7 @@ private:
     juce::File favoriteFile, directory;
     juce::StringArray stars;
     juce::Array<juce::File> files;
-    std::array<drums::Samples, 2> banks;
+    std::array<drums::Samples, 3> banks;
     std::vector<Item> items;
     juce::ListBox list{"Sample browser", this};
     bool factory = true;

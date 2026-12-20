@@ -23,33 +23,44 @@ void tenths(Slider& s) {
 }
 
 StringArray SoundView::presets() {
-    return {"Acid A", "Acid B", "Deep pulse", "Bright wire", "Sub cellar", "Twin saw", "Needle", "Slow tide"};
+    return {"Acid A", "Acid B", "Deep pulse", "Bright wire", "Sub cellar", "Twin saw", "Needle",
+            "Slow tide", "Square lead", "Thin pulse", "Chord ladder", "Grit bass", "Buzz bass",
+            "Noise sweep"};
 }
 
 void Panel::showSound(bool visible) {
     if (!sound || visible == sound->isVisible()) return;
     if (visible) {
         showEffects(false);
+        showChip(false);
         if (isKit()) selectTrack(0, true);
     }
+    if (visible) startView(*sound);
     coverEditor(visible);
-    soundButton.setButtonText(visible ? "Back" : "Sound");
-    soundButton.setToggleState(visible, dontSendNotification);
+    if (!visible) endView(*sound, footerUi->soundOpener());
     sound->setVisible(visible);
     if (visible) {
         sound->toFront(false);
+        raiseSidePanel();
         sound->sync();
     } else refreshEditor();
+    footerPanel().setSoundActive(visible);
+    footerPanel().setHint(visible ? "Raise the mix for each effect to hear it. Pulse width needs Pulse. V returns to steps." : String());
+    viewChanged(*sound, visible, &footerUi->soundOpener());
     repaint();
 }
 
-SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine) {
+SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.engine()) {
+    setTitle("Sound");
     setOpaque(true);
+    for (auto& choice : voices) choice.setChoice();
+    for (auto& choice : waves) choice.setChoice();
+    bypass.setToggleable(true);
     auto button = [&](TextButton& b, int x, int y, int w, Colour c, String text, String hint) {
-        panel.addButton(b, {x, y, w, 32}, c);
+        ui::addButton(panel.style(), *this, b, {x, y, w, 32}, c);
         addAndMakeVisible(b);
         b.setButtonText(text);
-        b.setTitle(hint);
+        b.setTitle(text);
         b.setTooltip(hint);
     };
     auto combo = [&](ComboBox& b, int y, String hint, StringArray items) {
@@ -63,7 +74,7 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
         b.addItemList(items, 1);
     };
     auto knob = [&](Slider& s, int i, int y, const auto& spec, Colour c) {
-        panel.addSlider(s, {211 + 116 * i, y, 108, 108}, spec.name,
+        ui::addSlider(panel.style(), *this, s, {211 + 116 * i, y, 108, 108}, spec.name,
                         spec.low, spec.high, spec.initial, spec.unit, true);
         s.setColour(Slider::thumbColourId, c);
         addAndMakeVisible(s);
@@ -82,7 +93,7 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
     combo(patches, 114, "Voice preset...", presets());
     patches.onChange = [this] {
         if (patches.getSelectedId() < 1) return;
-        preset(engine, panel.track, patches.getSelectedId() - 1);
+        preset(engine, panel.trackIndex(), patches.getSelectedId() - 1);
         panel.syncVoice();
         sync();
     };
@@ -110,7 +121,7 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
     button(bypass, 16, 278, 178, amber, "Bypass FX", "Bypass the entire master effects rack, including EQ, delay and reverb.");
     bypass.onClick = [this] {
         engine.effects.bypass.store(!engine.effects.bypass.load());
-        panel.performance->syncKnobs();
+        panel.performancePanel().syncKnobs();
         sync();
     };
     for (int i = 0; i < int(bus.size()); ++i) {
@@ -127,25 +138,28 @@ SoundView::SoundView(Panel& parent) : panel(parent), engine(parent.device.engine
     }
     button(undo, 16, 439, 87, amber, "Undo", "Undo the last sound, mix or song edit");
     button(redo, 106, 439, 87, amber, "Redo", "Redo a sound, mix or song edit");
-    undo.onClick = [this] { panel.timelineView->history(false); };
-    redo.onClick = [this] { panel.timelineView->history(true); };
+    undo.onClick = [this] { panel.timelinePanel().history(false); };
+    redo.onClick = [this] { panel.timelinePanel().history(true); };
     addAndMakeVisible(reduction);
     reduction.setBounds(12, 386, 184, 30);
     reduction.setColour(Label::textColourId, amber);
     reduction.setFont(FontOptions(16.f, Font::bold));
-    reduction.setTitle("Stereo compressor gain reduction before makeup and blend");
+    reduction.setAccessible(false);
 }
+
+Component& SoundView::anchor() { return voices[panel.trackIndex() == 1 ? 1 : 0]; }
 
 void SoundView::sync() {
     if (!isVisible() || panel.isKit()) return;
     const auto patch = panel.bass().synth.read();
     for (int i = 0; i < 2; ++i) {
-        voices[i].setToggleState(i == panel.track, dontSendNotification);
+        voices[i].setTitle(ui::trackName(i) + " sound track");
+        voices[i].setToggleState(i == panel.trackIndex(), dontSendNotification);
         waves[i].setToggleState(patch[acid::square] == i, dontSendNotification);
     }
     for (int i = 0; i < int(layer.size()); ++i) {
         layer[i].setValue(patch[i + acid::sub], dontSendNotification);
-        layer[i].setTitle(voices[panel.track].getButtonText() + " " + layer[i].getName());
+        layer[i].setTitle(voices[panel.trackIndex()].getButtonText() + " " + layer[i].getName());
     }
     layer[acid::width - acid::sub].setEnabled(patch[acid::square] != 0);
     const auto controls = engine.effects.sound.read();
@@ -159,8 +173,8 @@ void SoundView::sync() {
 }
 
 void SoundView::poll() {
-    undo.setEnabled(panel.timelineView->canUndo());
-    redo.setEnabled(panel.timelineView->canRedo());
+    undo.setEnabled(panel.timelinePanel().canUndo());
+    redo.setEnabled(panel.timelinePanel().canRedo());
     const float db = engine.playing() ? engine.reductionDb.load() : 0;
     meter = jmax(db, meter * 0.88f);
     if (meter < 0.05f) meter = 0;
@@ -179,7 +193,7 @@ void SoundView::paint(Graphics& g) {
     auto label = [&](String s, int x, int y, Colour c) {
         g.setColour(c);
         g.setFont(FontOptions(16.f, Font::bold));
-        g.drawText(s, x, y, 185, 28, Justification::centredLeft);
+        ui::drawText(g, s, x, y, 185, 28, Justification::centredLeft);
     };
     label("VOICE LAYERS", 18, 5, mint);
     label("MASTER  /  COLOUR", 18, 169, violet);
@@ -190,12 +204,12 @@ void SoundView::paint(Graphics& g) {
             g.setColour(row == 0 ? mint : row == 1 && i >= 3 ? violet : amber);
             g.setFont(FontOptions(15.f, Font::bold));
             const auto name = row == 0 ? acid::ranges[acid::sub + i].name : fx::bus::specs[i + (row - 1) * 6].name;
-            g.drawText(name, x, 9 + 164 * row, 108, 24, Justification::centred);
+            ui::drawText(g, name, x, 9 + 164 * row, 108, 24, Justification::centred);
         }
     }
     g.setColour(dim);
     g.setFont(FontOptions(14.f, Font::bold));
-    g.drawText("Stereo linked", 18, 362, 176, 25, Justification::centredLeft);
+    ui::drawText(g, "Stereo linked", 18, 362, 176, 25, Justification::centredLeft);
     for (int i = 0; i < 22; ++i) {
         g.setColour(meter > i ? (i > 12 ? Colour{0xffff8279} : amber) : rim);
         g.fillRoundedRectangle(18.f + i * 8.f, 418, 6, 10, 1);

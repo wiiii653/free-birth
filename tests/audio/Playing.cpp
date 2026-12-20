@@ -11,7 +11,7 @@ using namespace fb;
 namespace {
 struct Folder {
     std::filesystem::path dir = std::filesystem::temp_directory_path() /
-        ("freebirth-notes-" + std::to_string(std::random_device{}()));
+        ("natterjack-notes-" + std::to_string(std::random_device{}()));
     Folder() { REQUIRE(std::filesystem::create_directory(dir)); }
     ~Folder() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
 };

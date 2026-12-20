@@ -2,6 +2,7 @@
 #include "instruments/acid/Acid.h"
 #include "instruments/drums/Drums.h"
 #include <atomic>
+#include "effects/Crunch.h"
 #include "effects/Rack.h"
 #include "effects/Sends.h"
 #include "sequencer/Live.h"
@@ -79,6 +80,7 @@ public:
     void mute(bool value) noexcept { muted.store(value); }
     struct Bass : Poly {
         acid::Controls synth;
+        chip::Controls chip;
     };
     struct Track {
         static constexpr int slotBits = 4, slotMask = (1 << slotBits) - 1;
@@ -94,6 +96,7 @@ public:
         std::array<std::atomic<int>, Pattern::slots> lengths{};
         Pattern::Publisher publication;
         std::atomic<int> gain{0}, pan{0}, solo{0}, delaySend{0}, reverbSend{0};
+        fx::Crunch::Controls crunch;
         std::atomic<float> peak{0};
         int selected() const noexcept { return slot.load() & slotMask; }
         int steps() const noexcept { return lengths[selected()].load(); }
@@ -150,6 +153,23 @@ private:
     std::array<float,2> trim{1.f,1.f};
     float synthSample(size_t track) noexcept;
     std::array<std::array<Step, Poly::count>, 2> active{};
+    struct Chord {
+        bool engaged = false;
+        std::array<bool, Poly::count> gated{};
+        std::array<Step, Poly::count> notes{};
+        std::int64_t age = 0;
+        int lastRow = -1;  // sounding row, -1 when nothing is gated
+        int patchRow = 0;  // row whose step locks the shared voice uses, kept for the release tail
+    };
+    std::array<Chord, 2> chords{};
+    std::array<chip::Settings, 2> manualChip{};
+    bool chordMode(size_t track) const noexcept;
+    bool chordRoute(size_t track) noexcept;
+    void releaseRow(size_t index, int row) noexcept;
+    void chordAdd(size_t track, int row, const Step& step) noexcept;
+    void chordRemove(size_t track, int row) noexcept;
+    void chordSelect(size_t track, bool force, bool retrigger = false) noexcept;
+    acid::Patch patched(size_t index, int row) const noexcept;
     struct Sequence {
         std::array<Groove::Lane, drums::rows> lanes{};
         Groove::Time next = 0, nominal = 0, preview = 0;
@@ -179,6 +199,7 @@ private:
     std::array<acid::Patch, 2> manual{};
     fx::Rack rack;
     fx::Sends sends;
+    std::array<fx::Crunch, 4> crunches{};
     std::uint64_t edge = 0, origin = 0;
     void updatePatch(size_t index, int row) noexcept;
     std::array<int, 4> cursor{}, playingSlot{};

@@ -1,6 +1,6 @@
-# FreeBirth licensing notice
+# Natterjack licensing notice
 
-Copyright © 2026 Ognjen. The [MIT license](LICENSE) applies to the original FreeBirth source and documentation. Keep that copyright and license notice with copies or substantial portions.
+Copyright © 2026 Ognjen. The [MIT license](LICENSE) applies to the original Natterjack source and documentation. Keep that copyright and license notice with copies or substantial portions.
 
 ## JUCE desktop application
 
@@ -13,8 +13,8 @@ The portable engine builds without JUCE using `-DBUILD_APP=OFF`. Project files u
 
 ## Official desktop archives
 
-The combined FreeBirth 1.2.0-dev desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
+The combined Natterjack 1.2.0-dev desktop binaries are distributed under GNU AGPL version 3, without warranty. The complete terms are in AGPL-3.0.txt inside each desktop archive. Each archive contains corresponding source, build instructions and third-party notices. The MIT grant on original code remains in effect.
 
 ## Components bundled by JUCE
 
-This software is based in part on the work of the Independent JPEG Group. The desktop packages include the IJG README, PNG and zlib notices, the HarfBuzz copyright and license, and SheenBidi's Apache 2.0 terms and JUCE changes in `notices/`. `notices/Additional.txt` holds the notices that single files in HarfBuzz and JSON for Modern C++ carry themselves. The full JUCE source tree, including upstream component licenses and change records, is in `source/juce.tar.gz`. FreeBirth does not modify that upstream tree. All third-party components retain their own terms.
+This software is based in part on the work of the Independent JPEG Group. The desktop packages include the IJG README, PNG and zlib notices, the HarfBuzz copyright and license, and SheenBidi's Apache 2.0 terms and JUCE changes in `notices/`. `notices/Additional.txt` holds the notices that single files in HarfBuzz and JSON for Modern C++ carry themselves. The full JUCE source tree, including upstream component licenses and change records, is in `source/juce.tar.gz`. Natterjack does not modify that upstream tree. All third-party components retain their own terms.

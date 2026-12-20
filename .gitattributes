@@ -1,6 +1,6 @@
 # Golden project fixtures and expected saves are compared byte for byte.
 tests/fixtures/projects/*.fbproj -text
 tests/fixtures/projects/*.expected -text
-"tests/fixtures/projects/FreeBirth Samples/*.wav" binary
+"tests/fixtures/projects/Natterjack Samples/*.wav" binary
 # Fuzz corpus files are replayed byte for byte on every platform.
 tests/fuzz/corpus/** binary

@@ -7,6 +7,11 @@
 #include <string>
 
 namespace fb {
+// Collected samples live beside a project or kit. Files saved under the
+// product's earlier name keep them in the old folder, which is only read.
+inline constexpr const char* samplesFolder = "Natterjack Samples";
+inline constexpr const char* oldSamplesFolder = "FreeBirth Samples";
+
 struct Bank {
     int length = 16;
     std::vector<Pattern::Steps> lanes;
@@ -16,6 +21,7 @@ struct Bank {
 struct Channel {
     int voicing = Poly::mono;
     int selected = 0, gain = 0, pan = 0, resolution = 0, delaySend = 0, reverbSend = 0;
+    fx::Crunch::Settings crunch;
     bool mute = false, solo = false;
     std::array<Bank, Pattern::slots> banks;
     bool operator==(const Channel&) const = default;
@@ -39,6 +45,7 @@ struct Project {
     Song song;
     midi::Mapping mapping;
     std::array<acid::Patch, 2> synths{};
+    std::array<chip::Settings, 2> chips{};
     std::array<std::vector<drums::Tone>, 2> kits;
     std::array<drums::Samples, 2> samples;
     bool missing() const;

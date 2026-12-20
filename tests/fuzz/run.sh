@@ -1,8 +1,8 @@
 #!/bin/sh
-# Run the five libFuzzer targets from a Clang FREEBIRTH_FUZZ build.
+# Run the five libFuzzer targets from a Clang NATTERJACK_FUZZ build.
 # Usage: tests/fuzz/run.sh [build-dir] [seconds] [work-dir]
 # FB_FUZZ_WORK can set the default work directory instead of the third argument.
-# Project schemas 1-8 run in parallel, one isolated process per schema, each for
+# Project schemas 1-9 run in parallel, one isolated process per schema, each for
 # the selected number of seconds; the remaining four targets run sequentially.
 set -eu
 
@@ -12,7 +12,7 @@ build=${1:-build-fuzz}
 seconds=${2:-120}
 work=${3:-${FB_FUZZ_WORK:-$build/fuzz-work}}
 
-# Keep these limits in sync with FREEBIRTH_FUZZ_MAX_LEN_* in CMakeLists.txt.
+# Keep these limits in sync with NATTERJACK_FUZZ_MAX_LEN_* in CMakeLists.txt.
 project_max=524288
 kit_max=65536
 wav_max=131072
@@ -24,7 +24,7 @@ case "$build" in
     *) build="$(pwd)/$build" ;;
 esac
 [ -x "$build/fuzz_project" ] || {
-    echo "No fuzz targets in $build. Configure with -DFREEBIRTH_FUZZ=ON." >&2
+    echo "No fuzz targets in $build. Configure with -DNATTERJACK_FUZZ=ON." >&2
     exit 2
 }
 mkdir -p "$work"
@@ -81,7 +81,7 @@ copy_seeds() {
 }
 
 project_schema() {
-    for number in 1 2 3 4 5 6 7 8; do
+    for number in 1 2 3 4 5 6 7 8 9; do
         if grep -Eq "\"schemaVersion\"[[:space:]]*:[[:space:]]*$number[,}]" "$1"; then
             echo "$number"
             return
@@ -100,18 +100,19 @@ fixtures_for_schema() {
         6) echo schema6.fbproj ;;
         7) echo "schema7.fbproj schema7-rc1.fbproj" ;;
         8) echo schema8.fbproj ;;
+        9) echo "schema9.fbproj schema9-chip.fbproj" ;;
     esac
 }
 
 targets=${FB_FUZZ_TARGETS:-project kit wav midi routing}
 
-# Project: eight parallel schema-isolated runs, so every schema is loaded and
+# Project: nine parallel schema-isolated runs, so every schema is loaded and
 # mutated and inputs can be attributed to their original fixture schema.
 case " $targets " in
 *" project "*)
-echo "== fuzz_project (schemas 1-8 in parallel, ${seconds}s each)"
+echo "== fuzz_project (schemas 1-9 in parallel, ${seconds}s each)"
 project_pids=
-for schema in 1 2 3 4 5 6 7 8; do
+for schema in 1 2 3 4 5 6 7 8 9; do
     corpus_dir="$work/corpus/project-$schema"
     seed_dir="$work/seeds/project-$schema"
     artifact_dir="$work/artifacts/fuzz_project-schema$schema"
@@ -145,7 +146,7 @@ for pid in $project_pids; do
     wait "$pid" || true
 done
 project_status=0
-for schema in 1 2 3 4 5 6 7 8; do
+for schema in 1 2 3 4 5 6 7 8 9; do
     log="$work/logs/project-$schema.log"
     exit_file="$work/logs/project-$schema.exit"
     code=$(cat "$exit_file" 2>/dev/null || echo 1)

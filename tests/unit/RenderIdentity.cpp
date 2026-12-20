@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 namespace {
 struct Folder {
     fs::path dir = fs::temp_directory_path()
-        / ("freebirth-render-" + std::to_string(std::random_device{}()));
+        / ("natterjack-render-" + std::to_string(std::random_device{}()));
     Folder() { REQUIRE(fs::create_directory(dir)); }
     ~Folder() {
         std::error_code ec;
@@ -100,7 +100,7 @@ TEST_CASE("golden fixtures keep their recorded stream, stem and MIDI hashes") {
     const std::vector<int> uneven{37, 511, 128, 1024, 97, 239, 64, 333};
     for (const auto& fixture : recordedFixtures) {
         CAPTURE(fixture.name);
-        const auto loaded = Project::load(fs::path(FREEBIRTH_FIXTURE_DIR) / fixture.name);
+        const auto loaded = Project::load(fs::path(NATTERJACK_FIXTURE_DIR) / fixture.name);
         Folder folder;
         const auto midiPath = folder.dir / "song.mid";
         midi::exportSequence(midiPath, loaded, 4);
@@ -134,7 +134,7 @@ TEST_CASE("unedited golden fixtures render identically at fixed and uneven block
     const std::vector<int> uneven{37, 511, 128, 1024, 97, 239, 64, 333};
     for (const auto& fixture : recordedFixtures) {
         CAPTURE(fixture.name);
-        const auto project = Project::load(fs::path(FREEBIRTH_FIXTURE_DIR) / fixture.name);
+        const auto project = Project::load(fs::path(NATTERJACK_FIXTURE_DIR) / fixture.name);
         for (int rate : {44100, 48000, 96000}) {
             CAPTURE(rate);
             CHECK(windowHash(project, rate, fixed, -1, rate / 4)

@@ -1,18 +1,19 @@
 #pragma once
+#include "UiStyle.h"
 #include "effects/Rack.h"
 #include <deque>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace fb {
 class Panel;
-class Performance final : public juce::Component {
+class Performance final : public ui::Group {
 public:
     explicit Performance(Panel&);
     void paint(juce::Graphics&) override;
     void poll();
     void reset();
     void syncKnobs();
-    void focusEditor() { swing.grabKeyboardFocus(); }
+    juce::Component& anchor() { return lanes[size_t(lane)]; }
     void history(bool redo);
 private:
     void sync();
@@ -23,13 +24,13 @@ private:
     void remember();
     Panel& panel;
     fx::Controls& effects;
-    juce::Slider swing, seed;
-    juce::TextButton bypass{"Bypass"}, clear{"Clear lane"}, undo{"Undo"}, redo{"Redo"};
+    ui::Slider swing, seed;
+    ui::Button bypass{"Bypass"}, clear{"Clear lane"}, undo{"Undo"}, redo{"Redo"};
     juce::ComboBox division;
-    std::array<juce::Slider, fx::count> knobs;
-    std::array<juce::TextButton, fx::count> lanes;
-    std::array<juce::Slider, Clock::steps> points;
-    std::array<juce::TextButton, Clock::steps> switches;
+    std::array<ui::Slider, fx::count> knobs;
+    std::array<ui::Button, fx::count> lanes;
+    std::array<ui::Slider, Clock::steps> points;
+    std::array<ui::Button, Clock::steps> switches;
     int lane = fx::delay, position = -1;
     bool dragging = false, grouped = false;
     std::deque<Edit> past, future;

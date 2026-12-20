@@ -1,3 +1,4 @@
+#include "project/Settings.h"
 #include "Panel.h"
 #include "TimelineView.h"
 #include "midi/Presets.h"
@@ -17,15 +18,17 @@ std::filesystem::path pathOf(const File& f) {
 #endif
 }
 
-class RouteLibrary final : public Component {
+class RouteLibrary final : public ui::Group {
 public:
     using Apply = std::function<bool(const midi::RoutePreset&)>;
     RouteLibrary(midi::RoutePreset live, Apply callback)
         : current(std::move(live)), apply(std::move(callback)) {
+        setTitle("MIDI routing presets");
         setSize(680,414);
         addAndMakeVisible(choices);
         choices.setBounds(20,54,324,34);
         choices.setName("Saved MIDI routing preset");
+        choices.setTitle(choices.getName());
         choices.setTextWhenNothingSelected("No saved presets");
         choices.setColour(ComboBox::backgroundColourId,ink);
         choices.setColour(ComboBox::outlineColourId,rim);
@@ -44,7 +47,7 @@ public:
             b.setColour(TextButton::buttonColourId,colour);
             b.setColour(TextButton::textColourOffId,ink);
             b.setTooltip(tip);
-            b.setTitle(tip);
+            b.setTitle(b.getButtonText());
         };
         button(recall,356,54,99,mint,"Apply the selected preset and close");
         button(update,462,54,95,amber,"Replace the selected preset with the current routing");
@@ -108,7 +111,7 @@ public:
     }
 
     void open() {
-        if (!lock.enter(0)) throw std::runtime_error("MIDI presets are open in another FreeBirth window.");
+        if (!lock.enter(0)) throw std::runtime_error("MIDI presets are open in another Natterjack window.");
         locked = true;
         presets = midi::loadPresets(file);
         refresh(0);
@@ -120,7 +123,7 @@ public:
         auto text = [&](String s,int x,int y,int w,Colour colour,float size = 15.f) {
             g.setColour(colour);
             g.setFont(FontOptions(size,Font::bold));
-            g.drawText(s,x,y,w,26,Justification::centredLeft);
+            ui::drawText(g, s,x,y,w,26,Justification::centredLeft);
         };
         text(reviewing() ? "Review import" : "Routing presets",20,15,300,bright,22);
         text(String(int(presets.size())) + " / " + String(int(midi::presetLimit)) + " saved",560,15,104,dim);
@@ -211,7 +214,8 @@ private:
             for (int track = 0; track < 4; ++track)
                 title += String(", ") + labels[track] + ((row.tracks & (1u << track)) ? " on " : " off ")
                          + String(row.channels[track]);
-            box.setTitle(title + ", offset " + String(row.offsetMs) + " ms");
+            box.setTitle("Import setup " + String(int(idx) + 1) + " " + box.getButtonText());
+            box.setDescription(title + ", offset " + String(row.offsetMs) + " ms");
             box.setToggleState(plan.included.test(idx),dontSendNotification);
         }
         const auto count = plan.included.count();
@@ -276,6 +280,7 @@ private:
                 safe->report(String::fromUTF8(e.what()),amber);
             }
         });
+        ui::focusCurrentFileName();
     }
     void write(const File& target, Transfer type, const midi::Presets* previous) {
         if (reviewing() || !selected()) return;
@@ -297,7 +302,7 @@ private:
             savedIndex = choices.getSelectedItemIndex();
             page = 0;
             refresh(0);
-            checks.front().grabKeyboardFocus();
+            ui::focus(checks.front());
         } catch (const std::exception& e) {
             report(String::fromUTF8(e.what()),amber);
         }
@@ -305,7 +310,7 @@ private:
     void finishPreview(int index) {
         plan = {};
         refresh(index);
-        choices.grabKeyboardFocus();
+        ui::focus(choices);
     }
     void commit(midi::Presets next) {
         std::filesystem::create_directories(file.parent_path());
@@ -363,8 +368,8 @@ private:
     const midi::RoutePreset current;
     Apply apply;
     const std::filesystem::path file = pathOf(File::getSpecialLocation(File::userApplicationDataDirectory)
-        .getChildFile("FreeBirth").getChildFile("MidiRoutes.json"));
-    InterProcessLock lock{"FreeBirth-MidiRoutes-1"};
+        .getChildFile(settingsFolder).getChildFile("MidiRoutes.json"));
+    InterProcessLock lock{"Natterjack-MidiRoutes-1"};
     bool locked{};
     midi::Presets presets;
     midi::PresetImport plan;
@@ -384,7 +389,7 @@ private:
 }
 
 void TimelineView::showPresets() {
-    if (!canRoute() || panel.dialog) return;
+    if (!canRoute() || panel.hasDialog()) return;
     try {
         auto library = std::make_unique<RouteLibrary>(midi::RoutePreset::capture({},routing,selection),
             [safe = SafePointer<TimelineView>(this)](const midi::RoutePreset& p) {
@@ -400,7 +405,7 @@ void TimelineView::showPresets() {
         options.dialogBackgroundColour = surface;
         options.componentToCentreAround = this;
         options.resizable = false;
-        panel.dialog = options.launchAsync();
+        panel.launchDialog(options);
     } catch (const std::exception& e) {
         panel.showError(String::fromUTF8(e.what()));
     }

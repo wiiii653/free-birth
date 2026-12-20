@@ -9,8 +9,10 @@ struct Session {
     Song song;
     midi::Mapping mapping;
     std::array<int, 4> gain{}, pan{}, mute{}, solo{}, delaySend{}, reverbSend{};
+    std::array<fx::Crunch::Settings, 4> crunch{};
     std::array<int, fx::count> knobs{};
     std::array<acid::Patch, 2> synths{};
+    std::array<chip::Settings, 2> chips{};
     fx::bus::Patch sound = fx::bus::defaults;
     int master{}, tempo{}, swing{}, seed{}, division{}, bypass{};
     bool operator==(const Session&) const = default;
@@ -19,7 +21,10 @@ struct Session {
         s.song = e.timeline.read();
         s.mapping = e.mapping;
         s.sound = e.effects.sound.read();
-        for (int i = 0; i < 2; ++i) s.synths[i] = e.bass[i].synth.read();
+        for (int i = 0; i < 2; ++i) {
+            s.synths[i] = e.bass[i].synth.read();
+            s.chips[i] = e.bass[i].chip.read();
+        }
         for (int i = 0; i < 4; ++i) {
             s.gain[i] = e.tracks[i].gain.load();
             s.pan[i] = e.tracks[i].pan.load();
@@ -27,6 +32,7 @@ struct Session {
             s.solo[i] = e.tracks[i].solo.load();
             s.delaySend[i] = e.tracks[i].delaySend.load();
             s.reverbSend[i] = e.tracks[i].reverbSend.load();
+            s.crunch[i] = e.tracks[i].crunch.read();
         }
         for (int i = 0; i < fx::count; ++i) s.knobs[i] = e.effects.values[i].load();
         s.master = e.gainDb();
@@ -41,9 +47,11 @@ struct Session {
         e.timeline.apply(song);
         e.mapping = mapping;
         e.effects.sound.apply(sound);
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < 2; ++i) {
             for (int j = 0; j < acid::count; ++j)
                 e.bass[i].synth.set(acid::Param(j), int(synths[i][j]));
+            e.bass[i].chip.apply(chips[i]);
+        }
         for (int i = 0; i < 4; ++i) {
             e.tracks[i].gain.store(gain[i]);
             e.tracks[i].pan.store(pan[i]);
@@ -51,6 +59,7 @@ struct Session {
             e.tracks[i].solo.store(solo[i]);
             e.tracks[i].delaySend.store(delaySend[i]);
             e.tracks[i].reverbSend.store(reverbSend[i]);
+            e.tracks[i].crunch.apply(crunch[i]);
         }
         for (int i = 0; i < fx::count; ++i) e.effects.values[i].store(knobs[i]);
         e.setGain(master);
