@@ -1,3 +1,4 @@
+#include "project/Settings.h"
 #include "Panel.h"
 #include <algorithm>
 #include <chrono>
@@ -46,7 +47,7 @@ Sampler::Sampler(Panel& parent) : panel(parent), engine(parent.engine()) {
     setTitle("Sampler");
     setOpaque(true);
     favoriteFile = File::getSpecialLocation(File::userApplicationDataDirectory)
-        .getChildFile("FreeBirth").getChildFile("Favorites.txt");
+        .getChildFile(settingsFolder).getChildFile("Favorites.txt");
     if (favoriteFile.getSize() < 1024 * 1024) favoriteFile.readLines(stars);
     banks[0] = drums::factory(0);
     banks[1] = drums::factory(1);

@@ -590,7 +590,7 @@ TEST_CASE("Crunch renders deterministically across blocks, restart and export") 
     }
 
     std::filesystem::path folder = std::filesystem::temp_directory_path()
-        / ("freebirth-crunch-" + std::to_string(std::random_device{}()));
+        / ("natterjack-crunch-" + std::to_string(std::random_device{}()));
     REQUIRE(std::filesystem::create_directory(folder));
     struct Cleanup {
         std::filesystem::path dir;

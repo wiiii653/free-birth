@@ -95,7 +95,7 @@ std::string Sample::filename(std::uint64_t key) { return std::to_string(key) + "
 void Sample::collect(const fs::path& dir) const {
     if (!audio) return;
     if (!fs::exists(dir)) fs::create_directory(dir);
-    require(fs::is_directory(fs::symlink_status(dir)), "Use a regular FreeBirth Samples folder.");
+    require(fs::is_directory(fs::symlink_status(dir)), "Use a regular Natterjack Samples folder.");
     const auto path = dir / filename(id);
     const auto status = fs::symlink_status(path);
     if (fs::exists(status)) {

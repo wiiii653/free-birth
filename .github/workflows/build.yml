@@ -31,10 +31,10 @@ jobs:
           sudo apt-get install -y pkg-config libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig-dev
       - name: Configure macOS universal2
         if: runner.os == 'macOS'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DNATTERJACK_WERROR=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
       - name: Configure
         if: runner.os != 'macOS'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DNATTERJACK_WERROR=ON
       - name: Build
         run: cmake --build build --config Release
       - name: Test the engine and profile render configurations
@@ -46,11 +46,11 @@ jobs:
         run: |
           set -euo pipefail
           extract=$(mktemp -d)
-          bundle=$(basename build/downloads/FreeBirth-*-macOS-universal.tar.gz .tar.gz)
+          bundle=$(basename build/downloads/Natterjack-*-macOS-universal.tar.gz .tar.gz)
           tar -xzf "build/downloads/$bundle.tar.gz" -C "$extract"
-          app="$extract/$bundle/FreeBirth.app"
+          app="$extract/$bundle/Natterjack.app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          archs=$(lipo -archs "$app/Contents/MacOS/FreeBirth")
+          archs=$(lipo -archs "$app/Contents/MacOS/Natterjack")
           echo "Architectures: $archs"
           [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
       - name: Check that the packaged macOS app starts
@@ -58,28 +58,28 @@ jobs:
         run: |
           set -euo pipefail
           extract=$(mktemp -d)
-          bundle=$(basename build/downloads/FreeBirth-*-macOS-universal.tar.gz .tar.gz)
+          bundle=$(basename build/downloads/Natterjack-*-macOS-universal.tar.gz .tar.gz)
           tar -xzf "build/downloads/$bundle.tar.gz" -C "$extract"
-          app="$extract/$bundle/FreeBirth.app"
+          app="$extract/$bundle/Natterjack.app"
           open -n "$app"
           for attempt in {1..15}; do
-            pid=$(pgrep -x FreeBirth || true)
+            pid=$(pgrep -x Natterjack || true)
             if [[ "$pid" =~ ^[0-9]+$ ]]; then
               sleep 3
               kill -0 "$pid"
               kill -TERM "$pid"
-              echo "FreeBirth launched and stayed running on macOS"
+              echo "Natterjack launched and stayed running on macOS"
               exit 0
             fi
             sleep 1
           done
-          echo "FreeBirth exited or never started" >&2
+          echo "Natterjack exited or never started" >&2
           exit 1
       - name: Upload desktop
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: FreeBirth-${{ matrix.os }}
-          path: build/downloads/FreeBirth-*
+          name: Natterjack-${{ matrix.os }}
+          path: build/downloads/Natterjack-*
           if-no-files-found: error
           compression-level: 0
 
@@ -95,15 +95,15 @@ jobs:
       - name: Download the desktop archives exactly as uploaded
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          pattern: FreeBirth-*
+          pattern: Natterjack-*
           path: archives
           merge-multiple: true
       - name: Check licenses, notices, sources, manifests and release notes
         run: >-
           python3 packaging/license_gate.py --release --notes docs/releases
-          --write-notes "$GITHUB_STEP_SUMMARY" archives/FreeBirth-*
+          --write-notes "$GITHUB_STEP_SUMMARY" archives/Natterjack-*
       - name: Prove that the gate rejects incomplete archives
-        run: python3 packaging/test_license_gate.py archives/FreeBirth-*-Linux-x64.tar.gz
+        run: python3 packaging/test_license_gate.py archives/Natterjack-*-Linux-x64.tar.gz
 
   asan-ubsan:
     name: Linux Debug / ASan + UBSan
@@ -118,7 +118,7 @@ jobs:
       - name: Configure engine with AddressSanitizer and UndefinedBehaviorSanitizer
         run: |
           cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF \
-            -DFREEBIRTH_SANITIZE=address,undefined -DFREEBIRTH_WERROR=ON
+            -DNATTERJACK_SANITIZE=address,undefined -DNATTERJACK_WERROR=ON
       - name: Build engine and tests
         run: cmake --build build-asan --config Debug
       - name: Run engine tests
@@ -137,7 +137,7 @@ jobs:
       - name: Configure engine with ThreadSanitizer
         run: |
           cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF \
-            -DFREEBIRTH_SANITIZE=thread -DFREEBIRTH_WERROR=ON
+            -DNATTERJACK_SANITIZE=thread -DNATTERJACK_WERROR=ON
       - name: Build thread stress test
         run: cmake --build build-tsan --config Debug --target engine_threads
       - name: Run thread stress test
@@ -162,8 +162,8 @@ jobs:
       - name: Configure Clang fuzz build
         run: |
           cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_APP=OFF -DBUILD_TESTING=OFF -DFREEBIRTH_FUZZ=ON \
-            -DFREEBIRTH_WERROR=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+            -DBUILD_APP=OFF -DBUILD_TESTING=OFF -DNATTERJACK_FUZZ=ON \
+            -DNATTERJACK_WERROR=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
       - name: Build fuzz targets
         run: cmake --build build-fuzz --config RelWithDebInfo
       - name: Run fuzz targets for a bounded time
@@ -203,7 +203,7 @@ jobs:
           sudo sysctl -w kernel.yama.ptrace_scope=0
       - name: Configure and build Release app
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DFREEBIRTH_WERROR=ON
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_APP=ON -DNATTERJACK_WERROR=ON
           cmake --build build --config Release
       - name: Start PulseAudio for the test sink
         run: |
@@ -223,7 +223,7 @@ jobs:
         run: |
           mkdir -p "$FB_SMOKE_ARTIFACTS"
           set -o pipefail
-          tests/integration/linux-smoke.sh build/FreeBirth_artefacts/Release/FreeBirth 2>&1 | tee "$FB_SMOKE_ARTIFACTS/smoke.log"
+          tests/integration/linux-smoke.sh build/Natterjack_artefacts/Release/Natterjack 2>&1 | tee "$FB_SMOKE_ARTIFACTS/smoke.log"
       - name: Collect PulseAudio log
         if: failure()
         run: |

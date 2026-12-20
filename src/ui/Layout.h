@@ -4,7 +4,7 @@
 
 namespace fb::ui {
 
-// Pure window layout for the main FreeBirth window. No GUI objects live here:
+// Pure window layout for the main Natterjack window. No GUI objects live here:
 // the window size and side panel state go in, and the mode, uniform scale,
 // centring offset and design-space rectangle of every part come out.
 struct Rect {

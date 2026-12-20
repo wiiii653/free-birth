@@ -7,6 +7,11 @@
 #include <string>
 
 namespace fb {
+// Collected samples live beside a project or kit. Files saved under the
+// product's earlier name keep them in the old folder, which is only read.
+inline constexpr const char* samplesFolder = "Natterjack Samples";
+inline constexpr const char* oldSamplesFolder = "FreeBirth Samples";
+
 struct Bank {
     int length = 16;
     std::vector<Pattern::Steps> lanes;

@@ -1,4 +1,5 @@
 #include "ui/Panel.h"
+#include "project/Settings.h"
 
 namespace fb {
 using namespace juce;
@@ -45,7 +46,7 @@ public:
 class Window final : public DocumentWindow {
 public:
     explicit Window(Device& device)
-        : DocumentWindow("FreeBirth", Colour(0xff121417), allButtons), frame(new Frame(device)) {
+        : DocumentWindow("Natterjack", Colour(0xff121417), allButtons), frame(new Frame(device)) {
         setUsingNativeTitleBar(true);
         setResizable(true, false);
         setResizeLimits(ui::minimumWindowWidth, ui::minimumWindowHeight, 4096, 2400);
@@ -110,9 +111,15 @@ private:
 
 class Application final : public JUCEApplication {
 public:
-    const String getApplicationName() override { return "FreeBirth"; }
-    const String getApplicationVersion() override { return FREEBIRTH_VERSION; }
+    const String getApplicationName() override { return "Natterjack"; }
+    const String getApplicationVersion() override { return NATTERJACK_VERSION; }
     void initialise(const String&) override {
+        const auto data = File::getSpecialLocation(File::userApplicationDataDirectory).getFullPathName();
+#if JUCE_WINDOWS
+        adoptOldSettings(std::filesystem::path(data.toWideCharPointer()));
+#else
+        adoptOldSettings(std::filesystem::path(data.toRawUTF8()));
+#endif
         device = std::make_unique<Device>();
         window = std::make_unique<Window>(*device);
     }

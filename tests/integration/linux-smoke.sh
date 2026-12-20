@@ -5,7 +5,7 @@
 # FB_SMOKE_TIMEOUT sets the overall limit in seconds (default 350). FB_SMOKE_TRACE=1
 # writes a timestamped command trace to trace.log, kept with the failure artifacts.
 set -euo pipefail
-app=${1:?pass the path to the FreeBirth executable}
+app=${1:?pass the path to the Natterjack executable}
 for cmd in xvfb-run evilwm xdotool pactl parec python3; do command -v "$cmd" >/dev/null; done
 if [[ ${2:-} != --inside-xvfb ]]; then
     # Time out inside the display so the EXIT trap below can still collect artifacts.
@@ -19,7 +19,7 @@ if [[ ${FB_SMOKE_TRACE:-0} == 1 ]]; then
     PS4='+ ${SECONDS}s line ${LINENO}: '
     set -x
 fi
-sink=freebirth_test_$$
+sink=natterjack_test_$$
 module=$(pactl load-module module-null-sink sink_name="$sink" rate=48000 channels=2)
 cleanup() {
     local status=$?
@@ -51,7 +51,7 @@ cc "$(dirname "$0")/close-window.c" -lX11 -o "$tmp/close-window"
 evilwm >"$tmp/wm.log" 2>&1 &
 wm=$!
 sleep 0.3
-# Without a window manager FreeBirth never sees a close request, so later steps
+# Without a window manager Natterjack never sees a close request, so later steps
 # would hang. evilwm needs X core fonts (xfonts-base) to start.
 if ! kill -0 "$wm" 2>/dev/null; then
     echo "evilwm failed to start: $(cat "$tmp/wm.log")" >&2
@@ -96,7 +96,7 @@ wait_app() {
         if kill -0 "$pid" 2>/dev/null; then
             : >"$tmp/hung"
             # Record what is on screen before stopping the app: a dialog that is
-            # still open makes FreeBirth ignore the close request.
+            # still open makes Natterjack ignore the close request.
             snapshot "$tmp/hang"
             if command -v gdb >/dev/null; then
                 timeout 60 gdb -q -batch -p "$pid" -ex 'set pagination off' \
@@ -110,7 +110,7 @@ wait_app() {
     kill "$guard" 2>/dev/null || true
     wait "$guard" 2>/dev/null || true
     if [[ -e "$tmp/hung" ]]; then
-        echo "FreeBirth did not exit within $limit s after its window closed" >&2
+        echo "Natterjack did not exit within $limit s after its window closed" >&2
         return 1
     fi
     return "$status"
@@ -134,15 +134,15 @@ pid=$!
 # one window was ever seen, the first may have been missed: require six seconds instead.
 local attempt settled=0 needed=40 first= found
 for attempt in {1..400}; do
-    first=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || first=
+    first=$(xdotool search --onlyvisible --name '^Natterjack$' 2>/dev/null | sed -n '1p') || first=
     if [[ -n "$first" ]]; then break; fi
     sleep .03
 done
-if [[ -z "$first" ]]; then echo "Missing test window: FreeBirth" >&2; return 1; fi
+if [[ -z "$first" ]]; then echo "Missing test window: Natterjack" >&2; return 1; fi
 win=
 for attempt in {1..200}; do
     sleep .15
-    found=$(xdotool search --onlyvisible --name '^FreeBirth$' 2>/dev/null | sed -n '1p') || found=
+    found=$(xdotool search --onlyvisible --name '^Natterjack$' 2>/dev/null | sed -n '1p') || found=
     if [[ -n "$found" && "$found" != "$first" ]]; then needed=10; fi
     if [[ -z "$found" ]]; then
         settled=0
@@ -157,7 +157,7 @@ for attempt in {1..200}; do
     win=$found
     if (( settled >= needed )); then break; fi
 done
-if (( settled < needed )); then echo "The FreeBirth window did not settle at 1260x726" >&2; return 1; fi
+if (( settled < needed )); then echo "The Natterjack window did not settle at 1260x726" >&2; return 1; fi
 xdotool windowfocus "$win"
 python3 - "$sink" "$pid" <<'PY'
 import json, subprocess, sys
@@ -238,7 +238,7 @@ keyboard_pass() {
     keyboard_file 'Export WAV' "Keyboard.wav"
     xdotool key F1
     local guide
-    guide=$(wait_for_window 'FreeBirth help')
+    guide=$(wait_for_window 'Natterjack help')
     xdotool windowfocus "$guide" key Escape
     for attempt in {1..20}; do
         [[ -s "$tmp/Documents/Keyboard.wav" ]] && break
@@ -266,7 +266,12 @@ if [[ ${FB_SMOKE_KEYBOARD_ONLY:-0} == 1 ]]; then
     exit
 fi
 
+# Settings saved under the earlier product name carry over on the first start.
+mkdir -p "$tmp/.config/FreeBirth"
+echo "/music/kick.wav" > "$tmp/.config/FreeBirth/Favorites.txt"
 launch
+cmp "$tmp/.config/FreeBirth/Favorites.txt" "$tmp/.config/Natterjack/Favorites.txt"
+echo "Settings from the earlier name carried over"
 parec --latency-msec=20 --device="$sink.monitor" --rate=48000 --channels=2 --format=float32le >"$tmp/audio.raw" &
 rec=$!
 click() { xdotool mousemove --window "$win" "$1" "$2" click 1; }
@@ -521,7 +526,7 @@ xdotool keydown shift
 click 143 320
 click 192 357
 xdotool keyup shift
-copy="$tmp/.config/FreeBirth/Recovery.fbproj"
+copy="$tmp/.config/Natterjack/Recovery.fbproj"
 for i in {1..100}; do [[ -s "$copy" ]] && break; sleep 0.1; done
 test -s "$copy"
 click 287 437
@@ -573,7 +578,7 @@ xdotool getwindowgeometry --shell "$win" | grep '^WIDTH=1134$' >/dev/null
 xdotool key Tab F6 Return
 sleep 0.2
 xdotool key ctrl+a 1 4 5 F1
-guide=$(wait_for_window "FreeBirth help")
+guide=$(wait_for_window "Natterjack help")
 sleep 0.4
 xdotool windowfocus "$guide" key Escape
 sleep 0.35
@@ -588,7 +593,7 @@ xdotool key space
 sleep 1
 for i in 1 2; do
     xdotool windowfocus "$win" key F1
-    guide=$(wait_for_window "FreeBirth help")
+    guide=$(wait_for_window "Natterjack help")
     sleep 0.5
     xdotool windowfocus "$guide" mousemove --window "$guide" 560 466 click 1
     sleep 0.4
@@ -599,9 +604,9 @@ root = tk.Tk()
 root.withdraw()
 info = root.clipboard_get()
 print(info)
-assert 'FreeBirth ' in info and 'frames' in info and 'Audio CPU' in info and 'xruns' in info
+assert 'Natterjack ' in info and 'frames' in info and 'Audio CPU' in info and 'xruns' in info
 if expected := os.environ.get('FB_EXPECT_VERSION'):
-    assert info.splitlines()[0] == f'FreeBirth {expected}', info
+    assert info.splitlines()[0] == f'Natterjack {expected}', info
 root.destroy()
 PY
     xdotool windowfocus "$guide" key Escape
@@ -861,7 +866,7 @@ hit=kit['assetReferences'][0]
 print('Sampler kit round trip',hit)
 assert hit['name']=='Test Hit.wav' and 6800<hit['end']<7200 and hit['normalize']
 assert kit['tones'][0][-1] and song['instruments']['kits'][0]==kit['tones']
-assert (path/'FreeBirth Samples'/(str(hit['id'])+'.wav')).is_file()
+assert (path/'Natterjack Samples'/(str(hit['id'])+'.wav')).is_file()
 (path/'Test Hit.wav').unlink()
 PY
 xdotool windowfocus "$win" key ctrl+o
@@ -1350,7 +1355,7 @@ assert doc['schemaVersion'] == 9, doc['schemaVersion']
 assert doc['instruments']['chip'][0] == [1, 2, 0, 0, 25, 1, 1, 0], doc['instruments']
 wav = (folder / 'pixelchip.wav').read_bytes()
 assert wav.startswith(b'RIFF') and any(wav[44:]), len(wav)
-samples = folder / 'FreeBirth Samples'
+samples = folder / 'Natterjack Samples'
 assert all((samples / f"{ref['id']}.wav").is_file() for ref in refs), sorted(samples.glob('*.wav'))
 print('Pixel kit, Thin pulse chip preset, save, reopen and export passed')
 PY
@@ -1450,7 +1455,7 @@ if [[ ${FB_MIDI_TEST:-0} == 1 ]]; then
     preset_name "Stage B"
     xdotool mousemove --window "$dialog" 508 244 click 1
     sleep .55
-    python3 - "$tmp/.config/FreeBirth" <<'PY'
+    python3 - "$tmp/.config/Natterjack" <<'PY'
 import json,sys
 from pathlib import Path
 folder=Path(sys.argv[1])
@@ -1468,7 +1473,7 @@ PY
         sleep .4
     }
     route_file 235 Export Stage
-    library="$tmp/.config/FreeBirth/MidiRoutes.json"
+    library="$tmp/.config/Natterjack/MidiRoutes.json"
     cmp "$library" "$tmp/Stage.fbroutes"
     # Fill an incoming file to capacity, with the exported setup in row one.
     python3 - "$tmp" <<'PY'

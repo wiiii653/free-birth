@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retake the documentation screenshots from the current Release build.
-# Usage: packaging/screenshots.sh <FreeBirth executable> <Glass Harbor .fbproj> <output directory>
-# The project must be the converted Glass Harbor demo with FreeBirth Samples beside it.
+# Usage: packaging/screenshots.sh <Natterjack executable> <Glass Harbor .fbproj> <output directory>
+# The project must be the converted Glass Harbor demo with Natterjack Samples beside it.
 # Runs under a private Xvfb display, a private HOME and XDG directories, and a
 # temporary PulseAudio-compatible null sink. Never touches the real audio device.
 # Exit status: 0 when all 19 images were captured; 3 when the 14 non-MIDI images
@@ -9,7 +9,7 @@
 # virtual receivers are unavailable; 1 on error.
 set -euo pipefail
 if [[ $# -ne 3 ]]; then
-    echo "Usage: $0 <FreeBirth executable> <Glass Harbor .fbproj> <output directory>" >&2
+    echo "Usage: $0 <Natterjack executable> <Glass Harbor .fbproj> <output directory>" >&2
     exit 1
 fi
 script=$(realpath -- "${BASH_SOURCE[0]}")
@@ -22,7 +22,7 @@ if [[ -d "$project" ]]; then
 fi
 project=$(realpath -- "$project" 2>/dev/null) || { echo "Demo project not found: $2" >&2; exit 1; }
 [[ -f "$project" ]] || { echo "Demo project not found: $project" >&2; exit 1; }
-[[ -x "$app" ]] || { echo "FreeBirth executable not found or not executable: $1" >&2; exit 1; }
+[[ -x "$app" ]] || { echo "Natterjack executable not found or not executable: $1" >&2; exit 1; }
 out=$(realpath -m -- "$3")
 for cmd in xvfb-run Xvfb xauth evilwm xdotool pactl import identify; do
     command -v "$cmd" >/dev/null || { echo "Missing required command: $cmd" >&2; exit 1; }
@@ -33,9 +33,9 @@ if [[ ${FB_SCREENSHOTS_INSIDE:-0} != 1 ]]; then
         bash "$script" "$app" "$project" "$out"
 fi
 
-work=$(mktemp -d /tmp/freebirth-screenshots.XXXXXX)
+work=$(mktemp -d /tmp/natterjack-screenshots.XXXXXX)
 mkdir -p "$work/shots"
-sink=freebirth_shots_$$
+sink=natterjack_shots_$$
 if ! pactl info >/dev/null 2>&1; then
     echo "A PulseAudio-compatible server is required for the virtual output." >&2
     rm -rf "$work"
@@ -98,16 +98,16 @@ start_app() {
     fi
     env "${env_args[@]}" "$app" >"$work/$slot-app.log" 2>&1 &
     pid=$!
-    wait_for_window FreeBirth >/dev/null
+    wait_for_window Natterjack >/dev/null
     sleep 1.2
-    win=$(wait_for_window "FreeBirth")
+    win=$(wait_for_window "Natterjack")
     # Some Xvfb starts leave the peer at its initial tiny geometry.
     if ! xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'; then
         xdotool windowsize "$win" 1260 726
         sleep .3
-        win=$(wait_for_window "FreeBirth")
+        win=$(wait_for_window "Natterjack")
         if ! xdotool getwindowgeometry "$win" | grep -q 'Geometry: 1260x726'; then
-            echo "Could not size the FreeBirth window to 1260x726" >&2
+            echo "Could not size the Natterjack window to 1260x726" >&2
             exit 1
         fi
     fi
@@ -182,7 +182,7 @@ xdotool mousemove 1279 1023
 sleep .3
 xdotool windowfocus "$win" key space
 sleep .75
-capture_win freebirth
+capture_win natterjack
 xdotool windowfocus "$win" key space
 sleep .3
 # Drum 09 step editor.
@@ -243,15 +243,15 @@ sleep .3
 xdotool windowfocus "$win" key space
 sleep .6
 xdotool windowfocus "$win" key F1
-help=$(wait_for_window 'FreeBirth help')
+help=$(wait_for_window 'Natterjack help')
 sleep .7
 capture_dialog "$help" help
 xdotool windowfocus "$help" key Escape
 for attempt in {1..30}; do
-    xdotool search --onlyvisible --name '^FreeBirth help$' >/dev/null || break
+    xdotool search --onlyvisible --name '^Natterjack help$' >/dev/null || break
     sleep .1
 done
-if xdotool search --onlyvisible --name '^FreeBirth help$' >/dev/null; then
+if xdotool search --onlyvisible --name '^Natterjack help$' >/dev/null; then
     echo "Help did not close with Escape" >&2
     exit 1
 fi
@@ -350,9 +350,9 @@ if command -v aconnect >/dev/null 2>&1 && command -v cc >/dev/null 2>&1 \
         && [[ $(aconnect -o 2>/dev/null | grep -c '^client ') == 1 ]] \
         && aconnect -o 2>/dev/null | grep -q "^client 14: 'Midi Through'"; then
     if cc "$repo/tests/integration/midi-receiver.c" -lasound -o "$work/receiver" 2>"$work/cc.log"; then
-        FB_LOOPBACK_TEST=1 "$work/receiver" "FreeBirth capture" >"$work/primary.log" &
+        FB_LOOPBACK_TEST=1 "$work/receiver" "Natterjack capture" >"$work/primary.log" &
         r1=$!
-        FB_LOOPBACK_TEST=1 "$work/receiver" "FreeBirth drums" >"$work/secondary.log" &
+        FB_LOOPBACK_TEST=1 "$work/receiver" "Natterjack drums" >"$work/secondary.log" &
         r2=$!
         sleep .6
         if grep -q '^destination ' "$work/primary.log" && grep -q '^destination ' "$work/secondary.log"; then
@@ -503,7 +503,7 @@ fi
 
 # Verify sizes and copy the captured images into the requested output folder.
 expected=(
-    freebirth:1260x726 kit:1260x726 keys:1260x726 pads:1260x726 sampler:1260x726
+    natterjack:1260x726 kit:1260x726 keys:1260x726 pads:1260x726 sampler:1260x726
     sound:1260x726 live:1260x726 roll:1260x726 effects:1260x726 sends:1260x726 chip:1260x726
     compact:880x600 compact-side:880x600 help:672x544
 )

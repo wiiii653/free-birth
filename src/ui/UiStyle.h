@@ -239,12 +239,12 @@ inline void label(juce::Graphics& g, juce::String text, int x, int y, int w, int
 
 inline void showLicense() {
     juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
-        "FreeBirth " FREEBIRTH_VERSION,
-        "Copyright (c) 2026 Ognjen. Original FreeBirth source is MIT licensed.\n\n"
+        "Natterjack " NATTERJACK_VERSION,
+        "Copyright (c) 2026 Ognjen. Original Natterjack source is MIT licensed.\n\n"
         "This application includes JUCE and is distributed under GNU AGPL version 3, "
         "without warranty. You may redistribute and modify it under those terms. "
         "See AGPL-3.0.txt, NOTICE.md and the source directory in the download.\n\n"
-        "https://github.com/wiiii653/free-birth");
+        "https://github.com/wiiii653/natterjack");
 }
 
 inline void box(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour fill,

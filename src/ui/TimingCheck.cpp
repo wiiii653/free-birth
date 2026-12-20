@@ -77,7 +77,7 @@ public:
         };
         copy.onClick = [this] {
             if (!result) return;
-            SystemClipboard::copyTextToClipboard("FreeBirth " FREEBIRTH_VERSION " MIDI loopback\n" + setup +
+            SystemClipboard::copyTextToClipboard("Natterjack " NATTERJACK_VERSION " MIDI loopback\n" + setup +
                 "\n" + String(tempo) + " BPM, 96 paired clock pulses\nReturn 2 minus return 1, median " +
                 signedMs(result->medianMs) + "\np95 absolute deviation " + String(result->jitterMs,2) + " ms");
             copy.setButtonText("Copied");

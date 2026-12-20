@@ -3,7 +3,7 @@
 #include "JsonMutator.h"
 #undef FB_FUZZ_PROJECT_MUTATOR
 
-#ifdef FREEBIRTH_FUZZ
+#ifdef NATTERJACK_FUZZ
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -21,7 +21,7 @@ inline const fbfuzz::Json& cachedFixture(int schema, unsigned variant) {
     const int slot = schema == 9 && (variant & 1u) ? 1 : 0;
     if (!loaded[size_t(schema)][size_t(slot)]) {
         const char* name = slot ? "schema9-chip.fbproj" : names[schema];
-        const auto path = std::filesystem::path(FREEBIRTH_FIXTURE_DIR) / name;
+        const auto path = std::filesystem::path(NATTERJACK_FIXTURE_DIR) / name;
         std::ifstream input(path, std::ios::binary);
         const std::string bytes{std::istreambuf_iterator<char>(input),
                                 std::istreambuf_iterator<char>()};

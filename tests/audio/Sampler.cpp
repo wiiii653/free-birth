@@ -18,7 +18,7 @@ using namespace fb;
 namespace fs = std::filesystem;
 namespace {
 struct Temp {
-    fs::path dir = fs::temp_directory_path() / ("freebirth-samples-" + std::to_string(std::random_device{}()));
+    fs::path dir = fs::temp_directory_path() / ("natterjack-samples-" + std::to_string(std::random_device{}()));
     Temp() { REQUIRE(fs::create_directory(dir)); }
     ~Temp() { std::error_code ec; fs::remove_all(dir, ec); }
 };
@@ -168,7 +168,7 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
     CHECK(DrumPreset::load(kit, 13) == preset);
     CHECK_THROWS(DrumPreset::load(kit, 11));
     project.save(file);
-    CHECK(std::distance(fs::directory_iterator(folder / "FreeBirth Samples"), fs::directory_iterator{}) == 13);
+    CHECK(std::distance(fs::directory_iterator(folder / "Natterjack Samples"), fs::directory_iterator{}) == 13);
     auto updated = project;
     updated.tempo = 143;
     updated.samples[0][0] = testSound();
@@ -188,7 +188,7 @@ TEST_CASE("factory kit and project collect, move, back up, relink and reproduce 
     REQUIRE(wave.stems(old,t.dir / "builtin"));
     for (const auto* f : {"01-Acid-A.wav","02-Acid-B.wav","03-Drum-08.wav"})
         CHECK((bytes(t.dir / "stems" / f) == bytes(t.dir / "builtin" / f)) == (f[1] != '3'));
-    const auto asset = folder / "FreeBirth Samples" / drums::Sample::filename(updated.samples[0][0].id);
+    const auto asset = folder / "Natterjack Samples" / drums::Sample::filename(updated.samples[0][0].id);
     fs::rename(asset, t.dir / "away.wav");
     auto missing = Project::load(file);
     CHECK(missing.missing());
@@ -598,7 +598,7 @@ TEST_CASE("Pixel, chip voice and Crunch round trip, play and export in pattern a
     CHECK(saved.find("\"schemaVersion\":9") != std::string::npos);
     CHECK(saved.find("\"chip\"") != std::string::npos);
     CHECK(saved.find("\"crunch\"") != std::string::npos);
-    CHECK(std::distance(fs::directory_iterator(folder / "FreeBirth Samples"), fs::directory_iterator{}) == 13);
+    CHECK(std::distance(fs::directory_iterator(folder / "Natterjack Samples"), fs::directory_iterator{}) == 13);
     const auto loaded = Project::load(file);
     CHECK(loaded == p);
     CHECK_FALSE(loaded.missing());

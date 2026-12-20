@@ -276,7 +276,7 @@ Json migrateProject(Json document) {
         ? numberVersion.get<uint64_t>() >= 1 && numberVersion.get<uint64_t>() <= 9
         : numberVersion.is_number_integer() && numberVersion.get<int64_t>() >= 1
             && numberVersion.get<int64_t>() <= 9;
-    check(supported, "Unsupported project version. Open this file with its original version of FreeBirth.");
+    check(supported, "Unsupported project version. Open this file with its original version of Natterjack.");
     const int schema = numberVersion.get<int>();
     const auto& version = document.at("appVersion");
     check(version.is_string() && !version.get_ref<const std::string&>().empty()

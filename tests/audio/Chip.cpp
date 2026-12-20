@@ -917,7 +917,7 @@ TEST_CASE("chip pattern renders are block invariant with uneven blocks") {
 TEST_CASE("chip arpeggio leaves patterns and MIDI exports unchanged") {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() /
-        ("freebirth-chip-midi-" + std::to_string(std::random_device{}()));
+        ("natterjack-chip-midi-" + std::to_string(std::random_device{}()));
     REQUIRE(fs::create_directory(dir));
     struct Cleanup {
         fs::path path;

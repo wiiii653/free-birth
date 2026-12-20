@@ -1,4 +1,4 @@
-"""Sign an existing FreeBirth macOS archive and optionally notarize it."""
+"""Sign an existing Natterjack macOS archive and optionally notarize it."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,15 @@ import tarfile
 import tempfile
 
 sys.dont_write_bytecode = True
+import check as package_check
 from check import ROOT, check, digest, release_version
+
+# The community workflow runs this file with the checks of the release it repackages.
+# Releases up to 1.1.0-beta.1 use the earlier name.
+PRODUCT = "Natterjack" if "Natterjack" in package_check.PROGRAM["macOS-universal"] else "FreeBirth"
+
+# Kept from the earlier name so one command verifies every published file.
+SIGNATURE_NAMESPACE = "freebirth-release"
 
 
 def run(*args, **kwargs):
@@ -64,7 +72,7 @@ def sign_archive(archive, output, identity, profile, ad_hoc):
     if sys.version_info < (3, 12):
         raise SystemExit("Python 3.12 or newer is required for filtered archive extraction.")
 
-    prefix = f"FreeBirth-{release_version()}-macOS-"
+    prefix = f"{PRODUCT}-{release_version()}-macOS-"
     suffix = archive.name.removeprefix(prefix).removesuffix(".tar.gz")
     if not archive.name.startswith(prefix) or not archive.name.endswith(".tar.gz") \
             or suffix not in ("universal", "arm64"):
@@ -78,7 +86,7 @@ def sign_archive(archive, output, identity, profile, ad_hoc):
     signature = archive.with_name(archive.name + ".sig")
     with archive.open("rb") as stream:
         run("ssh-keygen", "-Y", "verify", "-f", ROOT / "packaging/allowed_signers",
-            "-I", "ognjen", "-n", "freebirth-release", "-s", signature, stdin=stream)
+            "-I", "ognjen", "-n", SIGNATURE_NAMESPACE, "-s", signature, stdin=stream)
     check(archive)
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -87,7 +95,7 @@ def sign_archive(archive, output, identity, profile, ad_hoc):
         with tarfile.open(archive, "r:gz") as source:
             source.extractall(work, filter="data")
         package = work / name
-        app = package / "FreeBirth.app"
+        app = package / f"{PRODUCT}.app"
         if ad_hoc:
             sign_app(app, ad_hoc=True)
             signing_note = (
@@ -136,7 +144,7 @@ def sign_archive(archive, output, identity, profile, ad_hoc):
         unpacked = work / "verification"
         with tarfile.open(candidate, "r:gz") as bundle:
             bundle.extractall(unpacked, filter="data")
-        installed = unpacked / name / "FreeBirth.app"
+        installed = unpacked / name / f"{PRODUCT}.app"
         if ad_hoc:
             verify_signature(installed, ad_hoc=True)
         else:

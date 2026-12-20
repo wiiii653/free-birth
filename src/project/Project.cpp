@@ -144,15 +144,18 @@ void readReferences(const Json& refs, drums::Samples* sets, int count, int rows 
 // Neither the display name nor a path from the document is used for file access.
 void resolve(const std::filesystem::path& file, drums::Samples& samples) {
     namespace fs = std::filesystem;
-    const auto dir = file.parent_path() / "FreeBirth Samples";
     for (auto& s : samples) {
         if (!s.assigned()) continue;
-        const auto path = dir / drums::Sample::filename(s.id);
-        try {
-            if (!fs::is_directory(fs::symlink_status(dir)) || !fs::is_regular_file(fs::symlink_status(path))) continue;
-            const auto wav = drums::Sample::load(path);
-            if (wav.id == s.id) s.audio = wav.audio;
-        } catch (const std::runtime_error&) {} // Missing or damaged. Keep assignment for relink.
+        for (const auto* folder : {samplesFolder, oldSamplesFolder}) {
+            if (s.audio) break;
+            const auto dir = file.parent_path() / folder;
+            const auto path = dir / drums::Sample::filename(s.id);
+            try {
+                if (!fs::is_directory(fs::symlink_status(dir)) || !fs::is_regular_file(fs::symlink_status(path))) continue;
+                const auto wav = drums::Sample::load(path);
+                if (wav.id == s.id) s.audio = wav.audio;
+            } catch (const std::runtime_error&) {} // Missing or damaged. Keep assignment for relink.
+        }
     }
 }
 
@@ -316,7 +319,7 @@ std::string encode(const Project& p) {
     std::string out;
     out.reserve(128 * 1024);
     out.push_back('{');
-    appendKey(out, "appVersion"); out += Json(std::string(FREEBIRTH_VERSION)).dump(); out.push_back(',');
+    appendKey(out, "appVersion"); out += Json(std::string(NATTERJACK_VERSION)).dump(); out.push_back(',');
     appendKey(out, "assetReferences"); out.push_back('[');
     bool first = true;
     for (int kit = 0; kit < 2; ++kit)
@@ -784,7 +787,7 @@ static Json readDocument(const std::filesystem::path& file, size_t limit, const 
             return true;
         });
     } catch (const Json::exception& error) {
-        throw std::runtime_error(std::string("Invalid FreeBirth project. ") + error.what());
+        throw std::runtime_error(std::string("Invalid Natterjack project. ") + error.what());
     }
 }
 
@@ -803,7 +806,7 @@ Project Project::load(const std::filesystem::path& file) {
         for (auto& kit : state.samples) resolve(file, kit);
         return state;
     } catch (const Json::exception& error) {
-        throw std::runtime_error(std::string("Invalid FreeBirth project. ") + error.what());
+        throw std::runtime_error(std::string("Invalid Natterjack project. ") + error.what());
     }
 }
 
@@ -818,7 +821,7 @@ void Project::save(const std::filesystem::path& file) const {
     const auto data = encode(*this);
     check(data.size() <= projectLimit, "Project exceeds 4 MiB.");
     for (const auto& kit : samples)
-        for (const auto& s : kit) s.collect(file.parent_path() / "FreeBirth Samples");
+        for (const auto& s : kit) s.collect(file.parent_path() / samplesFolder);
     AtomicFile output(file);
     output.write(data.data(), data.size());
     output.commit(true);
@@ -900,7 +903,7 @@ void DrumPreset::save(const std::filesystem::path& file) const {
     readPreset(doc, int(tones.size()));
     for (const auto& s : samples) {
         check(!s.missing(), "Relink missing samples before saving a kit.");
-        s.collect(file.parent_path() / "FreeBirth Samples");
+        s.collect(file.parent_path() / samplesFolder);
     }
     saveDocument(doc, file, kitLimit, "Kit exceeds 1 MiB.");
 }

@@ -197,7 +197,7 @@ void HeaderPanel::paint(Graphics& g) {
             g.setColour(ui::mint);
             g.fillRoundedRectangle(26.f + 7 * i, 39 - h / 2, 4.f, h, 2.f);
         }
-        ui::label(g, "FreeBirth", 70, 18, 188, 42, 30, ui::bright);
+        ui::label(g, "Natterjack", 70, 18, 152, 42, 28, ui::bright);
         return;
     }
     for (int i = 0; i < 5; ++i) {
@@ -209,7 +209,7 @@ void HeaderPanel::paint(Graphics& g) {
         if (shortMode && !audioReady)
             ui::label(g, "Audio error", compactLogoTextX, 18, compactLogoTextW, 38, 13, ui::amber);
         else
-            ui::label(g, "FreeBirth", compactLogoTextX, 18, compactLogoTextW, 38, 18, ui::bright);
+            ui::label(g, "Natterjack", compactLogoTextX, 18, compactLogoTextW, 38, 18, ui::bright);
     }
 }
 

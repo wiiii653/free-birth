@@ -19,7 +19,7 @@ using namespace fb;
 namespace fs = std::filesystem;
 namespace {
 struct Folder {
-    fs::path dir = fs::temp_directory_path() / ("freebirth-export-" + std::to_string(std::random_device{}()));
+    fs::path dir = fs::temp_directory_path() / ("natterjack-export-" + std::to_string(std::random_device{}()));
     Folder() { REQUIRE(fs::create_directory(dir)); }
     ~Folder() {
         std::error_code ec;

@@ -193,7 +193,7 @@ void FooterPanel::paint(Graphics& g) {
         fitted(statusText, 24, 34, 320, 34, 14.f, readyState ? ui::dim : ui::amber);
         ui::label(g, "Vibecoded by Ognjen. December 2026.", 345, 34, 265, 34, 14, ui::dim,
                   Justification::centred);
-        ui::label(g, FREEBIRTH_VERSION "  /  AGPLv3", 611, 34, 143, 34, 14, ui::dim,
+        ui::label(g, NATTERJACK_VERSION "  /  AGPLv3", 611, 34, 143, 34, 14, ui::dim,
                   Justification::centredRight);
         return;
     }

@@ -14,7 +14,7 @@ using namespace fb;
 namespace fs = std::filesystem;
 namespace {
 struct Folder {
-    fs::path dir = fs::temp_directory_path() / ("freebirth-" + std::to_string(std::random_device{}()));
+    fs::path dir = fs::temp_directory_path() / ("natterjack-" + std::to_string(std::random_device{}()));
     Folder() { REQUIRE(fs::create_directory(dir)); }
     ~Folder() { std::error_code ec; fs::remove_all(dir, ec); }
 };
@@ -64,7 +64,7 @@ std::string normalisedAppVersion(std::string text) {
 }
 
 fs::path fixturePath(const char* name) {
-    return fs::path(FREEBIRTH_FIXTURE_DIR) / name;
+    return fs::path(NATTERJACK_FIXTURE_DIR) / name;
 }
 
 Project defaultProject() {
@@ -501,7 +501,7 @@ TEST_CASE("schema 1 projects upgrade with a dry mix and unmodified timing") {
         text.replace(start, key.size(), replacement);
     };
     replace("\"schemaVersion\":5", "\"schemaVersion\":1");
-    replace("\"appVersion\":\"" FREEBIRTH_VERSION "\"", "\"appVersion\":\"0.3.0\"");
+    replace("\"appVersion\":\"" NATTERJACK_VERSION "\"", "\"appVersion\":\"0.3.0\"");
     replace(",\"seed\":338,\"swing\":50", "");
     const auto start = text.find("\"automation\":");
     const auto end = text.find("\"instruments\":");
@@ -1571,7 +1571,7 @@ TEST_CASE("older schema fixtures ignore later fields and reject their own malfor
                                 nlohmann::json(18446744073709551615ull)}) {
         doc = fixtureDoc("schema5.fbproj");
         doc["schemaVersion"] = version;
-        loadFailure(doc, "Unsupported project version. Open this file with its original version of FreeBirth.");
+        loadFailure(doc, "Unsupported project version. Open this file with its original version of Natterjack.");
     }
     doc = fixtureDoc("schema5.fbproj");
     doc["song"]["scenes"].push_back(doc["song"]["scenes"][0]);
@@ -1974,7 +1974,7 @@ TEST_CASE("project and kit field limits accept boundaries and reject adjacent va
 
     for (int schema = 1; schema <= 7; ++schema) {
         CAPTURE(schema);
-        const auto fixtureFile = fs::path(FREEBIRTH_FIXTURE_DIR) / ("schema" + std::to_string(schema) + ".fbproj");
+        const auto fixtureFile = fs::path(NATTERJACK_FIXTURE_DIR) / ("schema" + std::to_string(schema) + ".fbproj");
         const auto base = LimitJson::parse(bytes(fixtureFile));
         REQUIRE(projectLoadsJson(projectFile, base));
         checkProjectArray(projectFile, base, "/patterns", 4);
@@ -2085,7 +2085,7 @@ TEST_CASE("sample display names never choose paths outside the project folder") 
     const auto id = project.samples[0][0].id;
     const auto file = nested / "names.fbproj";
     project.save(file);
-    CHECK(fs::is_regular_file(nested / "FreeBirth Samples" / drums::Sample::filename(id)));
+    CHECK(fs::is_regular_file(nested / "Natterjack Samples" / drums::Sample::filename(id)));
     CHECK_FALSE(fs::exists(folder.dir / "outside.wav"));
     const auto loaded = Project::load(file);
     CHECK(loaded == project);
@@ -2502,4 +2502,37 @@ TEST_CASE("schema 9 rejects malformed chip arrays and schemas 1-8 ignore stray c
     auto engineStorage = std::make_unique<Engine>();
     CHECK_THROWS(invalid.apply(*engineStorage));
     CHECK(defaults == Project::load(file));
+}
+
+TEST_CASE("Songs saved under the earlier product name keep their samples") {
+    Folder folder;
+    const auto old = folder.dir / "FreeBirth Samples", now = folder.dir / "Natterjack Samples";
+    fs::copy(fixturePath("FreeBirth Samples"), old, fs::copy_options::recursive);
+    const auto count = [](const fs::path& dir) {
+        return std::distance(fs::directory_iterator(dir), fs::directory_iterator{});
+    };
+    const auto before = count(old);
+    const auto file = folder.dir / "song.fbproj";
+    fs::copy_file(fixturePath("schema8.fbproj"), file);
+    const auto song = Project::load(file);
+    size_t assigned = 0;
+    for (const auto& rows : song.samples)
+        for (const auto& s : rows) assigned += s.assigned();
+    REQUIRE(assigned > 0);
+    CHECK_FALSE(song.missing());
+
+    // Saving collects into the new folder and leaves the old one alone.
+    song.save(file);
+    CHECK(count(now) > 0);
+    CHECK(count(old) == before);
+    fs::remove_all(old);
+    CHECK(Project::load(file) == song);
+    CHECK_FALSE(Project::load(file).missing());
+
+    // A damaged new copy does not hide an intact old one.
+    fs::rename(now, old);
+    fs::create_directory(now);
+    for (const auto& entry : fs::directory_iterator(old))
+        std::ofstream(now / entry.path().filename()) << "damaged";
+    CHECK_FALSE(Project::load(file).missing());
 }

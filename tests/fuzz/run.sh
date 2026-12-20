@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the five libFuzzer targets from a Clang FREEBIRTH_FUZZ build.
+# Run the five libFuzzer targets from a Clang NATTERJACK_FUZZ build.
 # Usage: tests/fuzz/run.sh [build-dir] [seconds] [work-dir]
 # FB_FUZZ_WORK can set the default work directory instead of the third argument.
 # Project schemas 1-9 run in parallel, one isolated process per schema, each for
@@ -12,7 +12,7 @@ build=${1:-build-fuzz}
 seconds=${2:-120}
 work=${3:-${FB_FUZZ_WORK:-$build/fuzz-work}}
 
-# Keep these limits in sync with FREEBIRTH_FUZZ_MAX_LEN_* in CMakeLists.txt.
+# Keep these limits in sync with NATTERJACK_FUZZ_MAX_LEN_* in CMakeLists.txt.
 project_max=524288
 kit_max=65536
 wav_max=131072
@@ -24,7 +24,7 @@ case "$build" in
     *) build="$(pwd)/$build" ;;
 esac
 [ -x "$build/fuzz_project" ] || {
-    echo "No fuzz targets in $build. Configure with -DFREEBIRTH_FUZZ=ON." >&2
+    echo "No fuzz targets in $build. Configure with -DNATTERJACK_FUZZ=ON." >&2
     exit 2
 }
 mkdir -p "$work"

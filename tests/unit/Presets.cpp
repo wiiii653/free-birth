@@ -7,7 +7,7 @@ using namespace fb::midi;
 namespace fs = std::filesystem;
 namespace {
 struct Library {
-    fs::path dir = fs::temp_directory_path() / ("freebirth-midi-" + std::to_string(std::random_device{}()));
+    fs::path dir = fs::temp_directory_path() / ("natterjack-midi-" + std::to_string(std::random_device{}()));
     fs::path file = dir / "MidiRoutes.json";
     fs::path backup = dir / "MidiRoutes.json.bak";
     Library() { REQUIRE(fs::create_directory(dir)); }

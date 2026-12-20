@@ -1,3 +1,4 @@
+#include "project/Settings.h"
 #include "Panel.h"
 #include "TimelineView.h"
 #include "midi/Presets.h"
@@ -110,7 +111,7 @@ public:
     }
 
     void open() {
-        if (!lock.enter(0)) throw std::runtime_error("MIDI presets are open in another FreeBirth window.");
+        if (!lock.enter(0)) throw std::runtime_error("MIDI presets are open in another Natterjack window.");
         locked = true;
         presets = midi::loadPresets(file);
         refresh(0);
@@ -367,8 +368,8 @@ private:
     const midi::RoutePreset current;
     Apply apply;
     const std::filesystem::path file = pathOf(File::getSpecialLocation(File::userApplicationDataDirectory)
-        .getChildFile("FreeBirth").getChildFile("MidiRoutes.json"));
-    InterProcessLock lock{"FreeBirth-MidiRoutes-1"};
+        .getChildFile(settingsFolder).getChildFile("MidiRoutes.json"));
+    InterProcessLock lock{"Natterjack-MidiRoutes-1"};
     bool locked{};
     midi::Presets presets;
     midi::PresetImport plan;

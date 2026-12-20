@@ -1,4 +1,4 @@
-# FreeBirth user guide
+# Natterjack user guide
 
 This guide covers the instrument views beyond the [quick start](../README.md). For sending MIDI to other devices, see the [MIDI guide](MIDI.md).
 
@@ -28,7 +28,7 @@ With focus on the roll, **[** and **]** navigate, **Q** adds or removes a note f
 2. Select a pad. **Folder** lists up to 4,096 WAV files in one directory. Type to filter, click to audition, then double-click or press **Assign** to replace the pad. **Star** saves a favorite locally. **Stars** recalls favorites across folders. Drop a WAV directly on a pad here or in **Keys**.
 3. Drag the orange markers to trim. Zoom with **+** and **−**. Pan with the wheel or focus the waveform and use Left and Right. Edit pitch, decay, gain, level, attack, fade and reverse. **Normalize** uses the full file peak. **Hear** auditions the edit through master volume and mute, outside the track mix and effects.
 4. Use **Undo** or **Redo** for up to 24 sampler changes. **Restore built-in** clears one assignment. **Save kit** writes a reusable `.fbkit` for the same Drum 08 or Drum 09 layout. The kit applies across every pattern on all four pattern pages.
-5. Keep **FreeBirth Samples** beside the project or kit when moving it. Use **Save as** in an empty folder to collect one song. A red pad indicates missing audio. **Relink** checks the original content and keeps edits. **Assign** replaces it with a different sound. Relink or restore missing pads before exporting audio.
+5. Keep **Natterjack Samples** beside the project or kit when moving it. Older songs may have a **FreeBirth Samples** folder instead. Keep that one too until you have saved the song and its kits again. Use **Save as** in an empty folder to collect one song. A red pad indicates missing audio. **Relink** checks the original content and keeps edits. **Assign** replaces it with a different sound. Relink or restore missing pads before exporting audio.
 
 Use little-endian RIFF WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float at 8–192 kHz. Each hit may contain up to 10 seconds, 960,000 frames and 16 MiB. Stereo files are averaged to mono for the drum voice. Rendering and stems remain stereo.
 
@@ -75,7 +75,7 @@ The **Sound** and sidebar preset lists add six chip presets after the old eight:
 - **Arpeggio lead:** select Acid A, choose **Thin pulse** in the preset list, then press **C** and keep the chip voice **On** with **Arp** Octave and **Speed** 1 or 2. For chords, switch to **Poly** and try **Chord ladder** with **Arp** Chord.
 - **Buzz bass:** select Acid A or B, choose **Buzz bass** (or **Grit bass**), press **C** and keep **Filter On**. Lower **Cutoff** for weight or raise **Resonance** for edge.
 
-Crunch and chip settings save with the project in schema 9 only when used; **New** resets them. Stems include Crunch, while sends stay out of stems. Projects using Crunch or the chip voice need FreeBirth 1.2: **1.1.0-beta.1 cannot open them**. See [ADR 033](ADR/033-track-crunch.md), [ADR 034](ADR/034-chip-voice.md) and [ADR 035](ADR/035-chip-drums.md).
+Crunch and chip settings save with the project in schema 9 only when used; **New** resets them. Stems include Crunch, while sends stay out of stems. Projects using Crunch or the chip voice need Natterjack 1.2: **1.1.0-beta.1 cannot open them**. See [ADR 033](ADR/033-track-crunch.md), [ADR 034](ADR/034-chip-voice.md) and [ADR 035](ADR/035-chip-drums.md).
 
 ## Perform a set
 

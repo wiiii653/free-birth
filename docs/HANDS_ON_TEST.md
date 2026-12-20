@@ -6,7 +6,7 @@ Mark each line **pass**, **fail** or **skipped**. For a failure, note what you d
 
 ## Get ready
 
-- [ ] On each test computer, open the [1.1.0-beta.1 release](https://github.com/wiiii653/free-birth/releases/tag/1.1.0-beta.1) in a browser and download the archive for that system, its `.sig` file and the demo pack. Copying them from a USB stick or network share can skip the security warnings you want to see.
+- [ ] On each test computer, open the [1.1.0-beta.1 release](https://github.com/wiiii653/natterjack/releases/tag/1.1.0-beta.1) in a browser and download the archive for that system, its `.sig` file and the demo pack. Copying them from a USB stick or network share can skip the security warnings you want to see.
 - [ ] [Verify the signature](../packaging/README.md) and extract the whole archive and the whole demo pack.
 - [ ] Write down the commit from `BUILD.txt`.
 
@@ -29,7 +29,7 @@ Use speakers or headphones you know well. **Start with the volume low.**
 
 ## 2. Windows
 
-- [ ] Open `FreeBirth.exe`. If SmartScreen appears, choose **More info**, then **Run anyway**. Note the wording.
+- [ ] Open `FreeBirth.exe` (the name of the published test version). If SmartScreen appears, choose **More info**, then **Run anyway**. Note the wording.
 - [ ] If Windows says `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, record a **fail** and stop. Current builds should not need them.
 - [ ] Run the checks under [Both systems](#both-systems).
 
@@ -38,7 +38,7 @@ Use a PC without developer tools or many games installed if you can. Those often
 ## 3. macOS
 
 - [ ] Note the macOS version and whether the Mac is Apple Silicon or Intel. One of each is ideal.
-- [ ] Open `FreeBirth.app`. If macOS blocks it, go to **System Settings → Privacy & Security**, choose **Open Anyway** and confirm. Note the wording.
+- [ ] Open `FreeBirth.app` (the name of the published test version). If macOS blocks it, go to **System Settings → Privacy & Security**, choose **Open Anyway** and confirm. Note the wording.
 - [ ] If macOS says the app is **damaged**, stop and record a **fail**. Do not work around it.
 - [ ] Quit and open it again. There is no second warning.
 - [ ] Run the checks under [Both systems](#both-systems).
@@ -49,7 +49,7 @@ Use a PC without developer tools or many games installed if you can. Those often
 - [ ] Open the Glass Harbor project with **Open** and play it. You hear sound from the chosen device.
 - [ ] Change a note, then **Save as** with a new name in a new folder. Close the app, reopen it and open that file. The change and all drum sounds are there.
 - [ ] Save again over the same file. The earlier version appears beside it as `.fbproj.bak`.
-- [ ] Download the old [1.0.0-rc.1 demo pack](https://github.com/wiiii653/free-birth/releases/download/1.0.0-rc.1/FreeBirth-1.0.0-rc.1-DemoPack.zip). Open a `.rbnext` song and press **Save**. A new `.fbproj` appears and the `.rbnext` file is still there.
+- [ ] Download the old [1.0.0-rc.1 demo pack](https://github.com/wiiii653/natterjack/releases/download/1.0.0-rc.1/FreeBirth-1.0.0-rc.1-DemoPack.zip). Open a `.rbnext` song and press **Save**. A new `.fbproj` appears and the `.rbnext` file is still there.
 - [ ] Use **Export WAV**, **Export stems** (in Song) and **Export MIDI** (in Keys). Each file appears where you chose.
 - [ ] Try to export over an existing WAV. The app asks before replacing it.
 - [ ] Change something and close the window. The app asks about unsaved changes.

@@ -90,5 +90,5 @@ json/single_include/nlohmann/json.hpp
 
 The Hedley macros by Evan Nemerson are dedicated to the public domain (CC0 1.0).
 A fragment of Google Abseil, Copyright 2018 The Abseil Authors, under the Apache
-License 2.0, is used only by compilers older than C++14. FreeBirth is built as
+License 2.0, is used only by compilers older than C++14. Natterjack is built as
 C++20, so it is in the source but not in the app.

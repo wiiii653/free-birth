@@ -53,12 +53,12 @@ void replayTarget(Target target, const char* name, const std::vector<fbfuzz::fs:
 }
 
 TEST_CASE("committed fuzz corpus and fixture projects replay cleanly") {
-    const fbfuzz::fs::path corpus = FREEBIRTH_FUZZ_CORPUS_DIR;
+    const fbfuzz::fs::path corpus = NATTERJACK_FUZZ_CORPUS_DIR;
     replayTarget(fuzzProject, "project",
-                 {corpus / "project", fbfuzz::fs::path(FREEBIRTH_FIXTURE_DIR)}, true);
+                 {corpus / "project", fbfuzz::fs::path(NATTERJACK_FIXTURE_DIR)}, true);
     replayTarget(fuzzKit, "kit", {corpus / "kit"});
     replayTarget(fuzzWav, "wav",
-                 {corpus / "wav", fbfuzz::fs::path(FREEBIRTH_FIXTURE_DIR) / "FreeBirth Samples"});
+                 {corpus / "wav", fbfuzz::fs::path(NATTERJACK_FIXTURE_DIR) / "FreeBirth Samples"});
     replayTarget(fuzzMidi, "midi", {corpus / "midi"});
     replayTarget(fuzzRouting, "routing", {corpus / "routing"});
 }
