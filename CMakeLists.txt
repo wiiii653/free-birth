@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(Natterjack VERSION 1.2.0 LANGUAGES C CXX)
 # CMake and native bundle version fields use the numeric version.
-set(NATTERJACK_PRERELEASE "-dev")
+set(NATTERJACK_PRERELEASE "")
 set(NATTERJACK_RELEASE_VERSION "${PROJECT_VERSION}${NATTERJACK_PRERELEASE}")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

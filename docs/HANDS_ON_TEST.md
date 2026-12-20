@@ -1,17 +1,17 @@
 # Hands-on test checklist
 
-Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). It is written for a Natterjack 1.2 build and decides whether 1.2.0 can be released. The parts are independent, so do them in any order.
+Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). It covers Natterjack 1.2.0. The parts are independent, so do them in any order.
 
 Mark each line **pass**, **fail** or **skipped**. For a failure, note what you did, what you saw and the exact message. A screenshot helps.
 
 ## Get ready
 
-- [ ] Sign in to GitHub in a browser on each test computer. Open the newest green [Build and test run on `main`](https://github.com/wiiii653/natterjack/actions/workflows/build.yml?query=branch%3Amain) and download the artifact for that system: `Natterjack-windows-2022`, `Natterjack-macos-15` or `Natterjack-ubuntu-24.04`. Copying files from a USB stick or network share can skip the security warnings you want to see.
-- [ ] Extract the downloaded ZIP, then the whole archive inside it.
+- [ ] On each test computer, open the [1.2.0 release](https://github.com/wiiii653/natterjack/releases/tag/1.2.0) in a browser, download the archive for that system and its `.sig` file, and [verify the signature](../packaging/README.md). Until it is published, sign in to GitHub, open the newest green [Build and test run on `main`](https://github.com/wiiii653/natterjack/actions/workflows/build.yml?query=branch%3Amain) and download the artifact for that system: `Natterjack-windows-2022`, `Natterjack-macos-15` or `Natterjack-ubuntu-24.04`. Copying files from a USB stick or network share can skip the security warnings you want to see.
+- [ ] Extract the whole archive. A build from the Actions page is a ZIP with the archive inside.
 - [ ] Download and extract the whole [1.1.0-beta.1 demo pack](https://github.com/wiiii653/natterjack/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip). It still has the old name, which also tests that older songs open.
 - [ ] Write down the commit from `BUILD.txt`.
 
-These development builds have no detached signature. Use them only from this repository's own page.
+Builds from the Actions page have no detached signature. Use them only from this repository's own page.
 
 ## 1. Listen
 

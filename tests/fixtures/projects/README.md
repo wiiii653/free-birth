@@ -17,8 +17,8 @@ only `appVersion` with `"0.0.0"`.
 | `schema7.fbproj` | tag `0.12.0` | 7 | Four-lane synth voicings and sample assignments |
 | `schema7-rc1.fbproj` | tag `1.0.0-rc.1` | 7 | The 1.0 release candidate with different values |
 | `schema8.fbproj` | this branch before C1 | 8 | 16 banks with null defaults, patterns on pages 2-4, 23 scenes, long and short lock steps and track sends |
-| `schema9.fbproj` | this branch E1 encoder | 9 | Provisional: Crunch on Acid A and Acid B (Acid B with mix 0), inherited sample assignments and page-4 patterns |
-| `schema9-chip.fbproj` | this branch E2 encoder | 9 | Provisional: varied chip voice settings on Acid A and Acid B plus the E1 Crunch, sample and page-4 content |
+| `schema9.fbproj` | this branch E1 encoder | 9 | Crunch on Acid A and Acid B (Acid B with mix 0), inherited sample assignments and page-4 patterns |
+| `schema9-chip.fbproj` | this branch E2 encoder | 9 | Varied chip voice settings on Acid A and Acid B plus the E1 Crunch, sample and page-4 content |
 
 To make a fixture, the tag was checked out in a temporary `git worktree`
 outside the repository and built as an engine-only Release library. A small
@@ -26,10 +26,9 @@ scratch generator linked to that library filled every field available in the
 schema with non-default, varied values (including every lane, bank and step),
 assigned original short generated WAVs where the version supports samples, and
 called that release's `Project::save`. The schema 8 fixture was made the same
-way against this branch before the decoder changed. The schema 9 fixture is
-provisional: it was written by this branch's E1 encoder; E2 and E3 may extend
-schema 9, so regenerate it and its expected file only for a deliberate schema
-change. The temporary worktrees and
+way against this branch before the decoder changed. The schema 9 fixtures were
+written by the E1 and E2 encoders. Schema 9 is frozen since 1.2.0, so do not
+regenerate them. The temporary worktrees and
 build trees were removed after generation.
 
 Each schema 6, 7, 8 and 9 fixture shares the `FreeBirth Samples` folder beside the
