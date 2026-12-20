@@ -9,10 +9,10 @@ const Colour base{0xff121417}, surface{0xff202328}, mint{0xff63ebc1}, amber{0xff
 class Guide final : public ui::Group, private Timer {
 public:
     explicit Guide(Device& d) : device(d) {
-        setTitle("FreeBirth keyboard and audio guide");
+        setTitle("Natterjack keyboard and audio guide");
         setSize(670, 516);
         label(title, "Keyboard shortcuts", 24, 16, 390, 34, 23, bright);
-        label(version, "FreeBirth " FREEBIRTH_VERSION, 420, 18, 225, 30, 16, mint);
+        label(version, "Natterjack " NATTERJACK_VERSION, 420, 18, 225, 30, 16, mint);
         const char* keys[]{"F6 / Shift + F6", "Tab / Shift + Tab", "Enter", "Arrows / Backspace",
                            "1 through 4", "[  ]    /    G", "A / S       Z / X", "L/T/F/V/R/B/P/C", "Space / M",
                            "I  (narrow window)", "Ctrl + Z", "Ctrl + Alt + Z", "Ctrl + N / O / S / E",
@@ -102,7 +102,7 @@ void Panel::showGuide() {
     }
     DialogWindow::LaunchOptions options;
     options.content.setOwned(new Guide(device));
-    options.dialogTitle = "FreeBirth help";
+    options.dialogTitle = "Natterjack help";
     options.dialogBackgroundColour = base;
     options.componentToCentreAround = this;
     options.resizable = false;

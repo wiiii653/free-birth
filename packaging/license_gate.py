@@ -30,7 +30,7 @@ TEXTS = {
     "json-LICENSE.MIT": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
     "doctest-LICENSE.txt": "0fe0b331fa1513dcce8604ff1fa925f32d1cea17d8aeb1c2471fad40d291adc5",
     # Single files in HarfBuzz and JSON for Modern C++ that carry their own notice.
-    "notices/Additional.txt": "13731e4dba6d651ee1944a522a7c2c75f74cea519ee9fc2598abe6ed9748d3bf",
+    "notices/Additional.txt": "addf6e895041f9f16a267176449cd4fccd2c5950f95de7e3854ec719cc38dba4",
 }
 # Notices of code that JUCE compiles into the app, copied from the JUCE sources.
 JUCE_NOTICES = {
@@ -49,17 +49,26 @@ UPSTREAM = {
     "json": ("LICENSE.MIT", "9e8fb5fe0fc3e7054de57a5aac5b451d7f51f6091828b8ddc9b1116ced66e5ca"),
     "doctest": ("LICENSE.txt", "d0bbc990c581c0f9ad9e812f85932183c4cd44e0b5037692df53e14286ed1020"),
 }
-TARGETS = {
-    "Linux-x64": "FreeBirth",
-    "Windows-x64": "FreeBirth.exe",
-    "macOS-universal": "FreeBirth.app/Contents/MacOS/FreeBirth",
-    "macOS-arm64": "FreeBirth.app/Contents/MacOS/FreeBirth",
-}
+PRODUCT = "Natterjack"
+# Releases up to 1.1.0-beta.1 are published under the earlier name.
+PRODUCTS = (PRODUCT, "FreeBirth")
+OLD_ADDITIONAL_NOTICES = "13731e4dba6d651ee1944a522a7c2c75f74cea519ee9fc2598abe6ed9748d3bf"
+TARGETS = ("Linux-x64", "Windows-x64", "macOS-universal", "macOS-arm64")
 RELEASE_TARGETS = ("Linux-x64", "Windows-x64", "macOS-universal")
-OWN_SOURCE = "source/FreeBirth.tar.gz"
-REQUIRED = (*TEXTS, "NOTICE.md", "README.md", *JUCE_NOTICES, OWN_SOURCE,
-            *(f"source/{dep}.tar.gz" for dep in UPSTREAM), "BUILD.txt", "MANIFEST.json")
+COMMON = (*TEXTS, "NOTICE.md", "README.md", *JUCE_NOTICES,
+          *(f"source/{dep}.tar.gz" for dep in UPSTREAM), "BUILD.txt", "MANIFEST.json")
 VERSION = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+
+
+def program(product, target):
+    """Return the path of the executable in an archive."""
+    if target.startswith("macOS"):
+        return f"{product}.app/Contents/MacOS/{product}"
+    return product + (".exe" if target.startswith("Windows") else "")
+
+
+def own_source(product):
+    return f"source/{product}.tar.gz"
 
 
 def require(ok, message):
@@ -119,11 +128,12 @@ def load(path):
 
 def inspect(name, files):
     """Check one package and return its version, target and commit."""
-    label = re.fullmatch(rf"FreeBirth-({VERSION})-({'|'.join(TARGETS)})", name)
+    label = re.fullmatch(rf"({'|'.join(PRODUCTS)})-({VERSION})-({'|'.join(TARGETS)})", name)
     require(label, "Unexpected archive name: " + name)
-    version, target = label.groups()
+    product, version, target = label.groups()
+    executable, own_name = program(product, target), own_source(product)
 
-    for item in (*REQUIRED, TARGETS[target]):
+    for item in (*COMMON, own_name, executable):
         require(files.get(item), "Missing or empty " + item)
 
     # The manifest must list every file, with the right hash, and nothing else.
@@ -137,33 +147,36 @@ def inspect(name, files):
     wrong = sorted(item for item in set(actual) | set(listed) if actual.get(item) != listed.get(item))
     require(not wrong, "MANIFEST.json does not match: " + ", ".join(wrong))
 
-    for item, expected in TEXTS.items():
+    texts = dict(TEXTS)
+    if product != PRODUCT:
+        texts["notices/Additional.txt"] = OLD_ADDITIONAL_NOTICES
+    for item, expected in texts.items():
         require(digest(normalized(files[item])) == expected, "Changed license text: " + item)
 
-    # Every FreeBirth version in the notice must be the version of this archive.
+    # Every product version in the notice must be the version of this archive.
     notice = files["NOTICE.md"].decode("utf-8")
-    stated = set(re.findall(rf"FreeBirth ({VERSION})", notice))
+    stated = set(re.findall(rf"{product} ({VERSION})", notice))
     require(stated == {version}, f"NOTICE.md names {sorted(stated) or 'no version'}, expected {version}")
-    require(f"The combined FreeBirth {version} desktop binaries are distributed under GNU AGPL version 3" in notice,
+    require(f"The combined {product} {version} desktop binaries are distributed under GNU AGPL version 3" in notice,
             "NOTICE.md does not put the binaries under GNU AGPL version 3")
     require("Independent JPEG Group" in notice, "NOTICE.md lacks the JPEG acknowledgment")
 
     build = files["BUILD.txt"].decode("utf-8")
-    for text in (f"FreeBirth {version} ", "/commit/" + commit, "GNU AGPL version 3", "without warranty",
-                 "cmake -S FreeBirth -B build", "cmake --build build", *(f"PATH/{dep}" for dep in UPSTREAM)):
+    for text in (f"{product} {version} ", "/commit/" + commit, "GNU AGPL version 3", "without warranty",
+                 f"cmake -S {product} -B build", "cmake --build build", *(f"PATH/{dep}" for dep in UPSTREAM)):
         require(text in build, "BUILD.txt lacks: " + text.strip())
-    require(version.encode("ascii") in files[TARGETS[target]], "The executable names another version")
+    require(version.encode("ascii") in files[executable], "The executable names another version")
 
-    # The corresponding source: this revision of FreeBirth and unmodified dependencies.
-    own, recorded = read_tar(files[OWN_SOURCE], OWN_SOURCE)
-    require(recorded == commit, "FreeBirth source is from another commit")
+    # The corresponding source: this revision of the app and unmodified dependencies.
+    own, recorded = read_tar(files[own_name], own_name)
+    require(recorded == commit, "The app source is from another commit")
     for item in ("CMakeLists.txt", "LICENSE", "LICENSE-AGPL", "NOTICE.md", "packaging/desktop.py", "src/app/Main.cpp"):
-        require(own.get(item), "FreeBirth source lacks " + item)
+        require(own.get(item), "The app source lacks " + item)
     cmake = own["CMakeLists.txt"].decode("utf-8")
     number, _, suffix = version.partition("-")
-    require(f"project(FreeBirth VERSION {number} " in cmake
-            and f'set(FREEBIRTH_PRERELEASE "{"-" + suffix if suffix else ""}")' in cmake,
-            "FreeBirth source has another version")
+    require(f"project({product} VERSION {number} " in cmake
+            and f'set({product.upper()}_PRERELEASE "{"-" + suffix if suffix else ""}")' in cmake,
+            "The app source has another version")
     for dep, (license_file, expected) in UPSTREAM.items():
         source = f"source/{dep}.tar.gz"
         tree, _ = read_tar(files[source], source)
@@ -189,7 +202,7 @@ def check_notes(notes, version, commit):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check the license compliance of FreeBirth desktop archives.")
+    parser = argparse.ArgumentParser(description="Check the license compliance of Natterjack desktop archives.")
     parser.add_argument("archives", nargs="+", type=Path)
     parser.add_argument("--release", action="store_true", help="require every desktop target from one commit")
     parser.add_argument("--notes", type=Path, help="release notes to check, or a folder with VERSION.md")

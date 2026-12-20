@@ -43,6 +43,9 @@ def repack(data, change, comment=None):
 def main():
     name, good = gate.load(Path(sys.argv[1]))
     version, target, commit = gate.inspect(name, good)
+    product = name.split("-", 1)[0]
+    executable, own_source = gate.program(product, target), gate.own_source(product)
+    other = next(p for p in gate.PRODUCTS if p != product)
     passed = 0
 
     def rejects(title, change, expected, seal=True, package=name):
@@ -66,7 +69,7 @@ def main():
             files[item] = files[item].replace(old, new)
         return change
 
-    for item in (*gate.REQUIRED, gate.TARGETS[target]):
+    for item in (*gate.COMMON, own_source, executable):
         rejects("missing " + item, lambda f, i=item: f.pop(i), "Missing or empty " + item)
         rejects("empty " + item, lambda f, i=item: f.update({i: b""}), "Missing or empty " + item)
     for item in gate.TEXTS:
@@ -78,15 +81,16 @@ def main():
     rejects("unlisted file", lambda f: f.update({"extra.txt": b"x"}), "MANIFEST.json does not match: extra.txt", seal=False)
 
     current = version.encode()
-    rejects("old notice version", edit("NOTICE.md", b"FreeBirth " + current, b"FreeBirth 0.6.0"), "NOTICE.md names")
-    rejects("second notice version", lambda f: f.update({"NOTICE.md": f["NOTICE.md"] + b"FreeBirth 0.6.0"}), "NOTICE.md names")
-    rejects("no notice version", edit("NOTICE.md", b"FreeBirth " + current, b"FreeBirth"), "NOTICE.md names")
+    rejects("old notice version", edit("NOTICE.md", product.encode() + b" " + current, product.encode() + b" 0.6.0"), "NOTICE.md names")
+    rejects("second notice version", lambda f: f.update({"NOTICE.md": f["NOTICE.md"] + product.encode() + b" 0.6.0"}), "NOTICE.md names")
+    rejects("no notice version", edit("NOTICE.md", product.encode() + b" " + current, product.encode()), "NOTICE.md names")
     rejects("notice without AGPL", edit("NOTICE.md", b"under GNU AGPL version 3", b"under the MIT license"), "GNU AGPL")
     rejects("notice without JPEG", edit("NOTICE.md", b"Independent JPEG Group", b"others"), "JPEG")
     rejects("build note of another commit", edit("BUILD.txt", commit.encode(), b"0" * 40), "BUILD.txt lacks")
     rejects("build note without recipe", edit("BUILD.txt", b"cmake --build build", b"make"), "BUILD.txt lacks")
-    rejects("renamed archive", lambda f: None, "another version or target", package=f"FreeBirth-9.9.9-{target}")
-    rejects("unknown target", lambda f: None, "Unexpected archive name", package=f"FreeBirth-{version}-BeOS")
+    rejects("renamed archive", lambda f: None, "another version or target", package=f"{product}-9.9.9-{target}")
+    rejects("unknown target", lambda f: None, "Unexpected archive name", package=f"{product}-{version}-BeOS")
+    rejects("other product name", lambda f: None, "Missing or empty", package=f"{other}-{version}-{target}")
 
     def source(item, change, comment=None):
         return lambda f: f.update({item: repack(f[item], change, comment)})
@@ -94,8 +98,8 @@ def main():
         item = f"source/{dep}.tar.gz"
         rejects("changed " + item, source(item, lambda n, d: d + b" " if n == "CMakeLists.txt" else d), "not the unmodified upstream")
         rejects("incomplete " + item, source(item, lambda n, d: None if n == license_file else d), "not the unmodified upstream")
-    rejects("source of another commit", source(gate.OWN_SOURCE, lambda n, d: d, "0" * 40), "another commit")
-    rejects("source without a license", source(gate.OWN_SOURCE, lambda n, d: None if n == "LICENSE-AGPL" else d), "lacks LICENSE-AGPL")
+    rejects("source of another commit", source(own_source, lambda n, d: d, "0" * 40), "another commit")
+    rejects("source without a license", source(own_source, lambda n, d: None if n == "LICENSE-AGPL" else d), "lacks LICENSE-AGPL")
 
     notes = f"{version}: GNU AGPL version 3, without warranty. Complete corresponding source in `source/`. {commit}"
     gate.check_notes(notes, version, commit)

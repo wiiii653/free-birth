@@ -12,7 +12,7 @@ sleep .4
 click 191 695
 sleep .7
 grep -qx "connected $pid" "$tmp/primary"
-"$tmp/receiver" "FreeBirth drums" >> "$tmp/secondary" &
+"$tmp/receiver" "Natterjack drums" >> "$tmp/secondary" &
 other=$!
 sleep .5
 grep -q '^destination ' "$tmp/secondary"
@@ -64,7 +64,7 @@ sleep .5
 grep -qx "connected $pid" "$tmp/secondary"
 # Stage a third candidate, then remove it before Apply. The working pair
 # must remain unchanged, and the dialog must stay open to report the error.
-"$tmp/receiver" "FreeBirth temporary" >> "$tmp/temporary" &
+"$tmp/receiver" "Natterjack temporary" >> "$tmp/temporary" &
 candidate=$!
 sleep .5
 grep -q '^destination ' "$tmp/temporary"

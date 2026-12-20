@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Published FreeBirth release tag
+        description: Published Natterjack release tag
         required: true
         type: string
 
@@ -32,12 +32,19 @@ jobs:
           set -euo pipefail
           [[ "$(uname -m)" == arm64 ]]
           [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
-          suffix=macOS-universal
-          if ! gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' \
-              | grep -qx "FreeBirth-$RELEASE_TAG-$suffix.tar.gz"; then
-            suffix=macOS-arm64
-          fi
-          archive="FreeBirth-$RELEASE_TAG-$suffix.tar.gz"
+          # Releases up to 1.1.0-beta.1 are named FreeBirth. The oldest are Apple Silicon only.
+          archive=
+          names=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          for product in Natterjack FreeBirth; do
+            for suffix in macOS-universal macOS-arm64; do
+              if grep -qx "$product-$RELEASE_TAG-$suffix.tar.gz" <<< "$names"; then
+                archive="$product-$RELEASE_TAG-$suffix.tar.gz"
+                break 2
+              fi
+            done
+          done
+          [[ -n "$archive" ]]
+          echo "PRODUCT=$product" >> "$GITHUB_ENV"
           echo "MACOS_BUNDLE=${archive%.tar.gz}" >> "$GITHUB_ENV"
           gh release download "$RELEASE_TAG" --pattern "$archive" --pattern "$archive.sig" --dir incoming
           cp packaging/notarize_macos.py "$RUNNER_TEMP/notarize_macos.py"
@@ -51,25 +58,25 @@ jobs:
           extract=$(mktemp -d)
           bundle="$MACOS_BUNDLE"
           tar -xzf "outgoing/$bundle.tar.gz" -C "$extract"
-          app="$extract/$bundle/FreeBirth.app"
+          app="$extract/$bundle/$PRODUCT.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           open -n "$app"
           for attempt in {1..15}; do
-            pid=$(pgrep -x FreeBirth || true)
+            pid=$(pgrep -x "$PRODUCT" || true)
             if [[ "$pid" =~ ^[0-9]+$ ]]; then
               sleep 3
               kill -0 "$pid"
               kill -TERM "$pid"
-              echo "FreeBirth launched and stayed running on macOS"
+              echo "$PRODUCT launched and stayed running on macOS"
               exit 0
             fi
             sleep 1
           done
-          echo "FreeBirth exited or never started" >&2
+          echo "$PRODUCT exited or never started" >&2
           exit 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: FreeBirth-macOS-community
-          path: outgoing/FreeBirth-*.tar.gz
+          name: Natterjack-macOS-community
+          path: outgoing/*.tar.gz
           if-no-files-found: error
           compression-level: 0

@@ -30,26 +30,21 @@ BUNDLED = {
     "SheenBidi.txt": "juce_graphics/unicode/sheenbidi/LICENSE",
     "SheenBidi-changes.txt": "juce_graphics/unicode/sheenbidi/JUCE_CHANGES.txt",
 }
-PROGRAM = {
-    "Linux-x64": "FreeBirth",
-    "Windows-x64": "FreeBirth.exe",
-    "macOS-universal": "FreeBirth.app/Contents/MacOS/FreeBirth",
-    "macOS-arm64": "FreeBirth.app/Contents/MacOS/FreeBirth",
-}
+PROGRAM = {target: license_gate.program(license_gate.PRODUCT, target) for target in license_gate.TARGETS}
 # Documents shipped for readers, as repository path: archive path. Guides keep
 # their repository layout so relative links and screenshots work offline.
 DOCS = {
     **{name: name for name in ("LICENSE", "NOTICE.md", "README.md", "docs/GUIDE.md", "docs/MIDI.md",
                                "docs/RELEASE.md", "docs/ACCESSIBILITY.md", "examples/Stage.fbroutes")},
     **{"docs/images/" + p.name: "docs/images/" + p.name for p in sorted((ROOT / "docs/images").glob("*.png"))},
-    "packaging/FreeBirth.svg": "FreeBirth.svg",
-    "packaging/FreeBirth.icns": "FreeBirth.icns",
+    "packaging/Natterjack.svg": "Natterjack.svg",
+    "packaging/Natterjack.icns": "Natterjack.icns",
     **{"packaging/icons/" + p.name: "icons/" + p.name
        for p in sorted((ROOT / "packaging/icons").glob("*.png"))},
     "LICENSE-AGPL": "AGPL-3.0.txt",
     "packaging/ADDITIONAL-NOTICES.txt": "notices/Additional.txt",
 }
-REPOSITORY = "https://github.com/wiiii653/free-birth"
+REPOSITORY = "https://github.com/wiiii653/natterjack"
 CPU_ARM64 = 0x0100000C
 CPU_X86_64 = 0x01000007
 
@@ -109,9 +104,9 @@ def packaged_docs(commit):
 
 def release_version():
     cmake = (ROOT / "CMakeLists.txt").read_text()
-    project = re.search(r"^project\(FreeBirth VERSION (\d+\.\d+\.\d+) ", cmake, re.M)
-    suffix = re.search(r'^set\(FREEBIRTH_PRERELEASE "([^"]*)"\)$', cmake, re.M)
-    require(project and suffix, "Missing FreeBirth release version")
+    project = re.search(r"^project\(Natterjack VERSION (\d+\.\d+\.\d+) ", cmake, re.M)
+    suffix = re.search(r'^set\(NATTERJACK_PRERELEASE "([^"]*)"\)$', cmake, re.M)
+    require(project and suffix, "Missing Natterjack release version")
     require(re.fullmatch(r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", suffix[1]),
             "Invalid prerelease suffix")
     return project[1] + suffix[1]
@@ -140,7 +135,7 @@ def check_source(data, commit):
     expected = {}
     for entry in tree.rstrip(b"\0").split(b"\0"):
         meta, name = entry.split(b"\t", 1)
-        expected["FreeBirth/" + name.decode()] = meta.split()[2].decode()
+        expected["Natterjack/" + name.decode()] = meta.split()[2].decode()
     count = len(expected)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as src:
         for member in src:
@@ -159,7 +154,7 @@ def check(path):
     license_gate.inspect(*license_gate.load(path))
     name = path.name.removesuffix(".tar.gz").removesuffix(".zip")
     version = release_version()
-    prefix = f"FreeBirth-{version}-"
+    prefix = f"Natterjack-{version}-"
     require(name.startswith(prefix), "Version mismatch")
     target = name.removeprefix(prefix)
     require(target in PROGRAM, "Unexpected desktop target")
@@ -196,7 +191,7 @@ def check(path):
             if dep == "juce":
                 for filename, rel in BUNDLED.items():
                     require(files["notices/" + filename] == src.extractfile("juce/modules/" + rel).read(), filename)
-    count = check_source(files["source/FreeBirth.tar.gz"], commit)
+    count = check_source(files["source/Natterjack.tar.gz"], commit)
     validate_profile(files["profile.csv"], version, system == "Linux")
     exe = files[PROGRAM[target]]
     require(version.encode("ascii") in exe, "Missing release version in executable")

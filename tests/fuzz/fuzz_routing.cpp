@@ -93,7 +93,7 @@ int fuzzRouting(const std::uint8_t* data, size_t count) {
     return 0;
 }
 
-#ifdef FREEBIRTH_FUZZ
+#ifdef NATTERJACK_FUZZ
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, size_t count) {
     return fuzzRouting(data, count);
 }

@@ -181,7 +181,7 @@ bool profile(std::ostream& out, int rate, int frames, bool sendsActive) {
             }
     }
     std::sort(times.begin(), times.end());
-    out << FREEBIRTH_VERSION << ',' << rate << ',' << frames << ',' << blocks << ',' << budget
+    out << NATTERJACK_VERSION << ',' << rate << ',' << frames << ',' << blocks << ',' << budget
         << ',' << times[blocks / 2 - 1] << ',' << times[(99 * blocks + 99) / 100 - 1] << ','
         << times.back() << ',' << late << ',' << heapCalls << ',';
 #ifdef FB_WRAP

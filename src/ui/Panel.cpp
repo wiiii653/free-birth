@@ -8,7 +8,7 @@ using namespace ui;
 Panel::Panel(Device& d, juce::File recoveryFolder) : device(d),
     editors{PatternEditor(d.engine.bass[0]), PatternEditor(d.engine.bass[1])} {
     recoveryRoot = std::move(recoveryFolder);
-    setTitle("FreeBirth groovebox");
+    setTitle("Natterjack groovebox");
     setSize(1260, 726);
     setOpaque(true);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);

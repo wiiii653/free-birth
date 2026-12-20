@@ -1,3 +1,4 @@
+#include "project/Settings.h"
 #include "Panel.h"
 #include "sequencer/BankEdit.h"
 #include <filesystem>
@@ -95,10 +96,10 @@ void Panel::setupRecovery() {
     const bool custom = recoveryRoot != File{};
     const auto dir = custom
         ? recoveryRoot
-        : File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile("FreeBirth");
+        : File::getSpecialLocation(File::userApplicationDataDirectory).getChildFile(settingsFolder);
     const auto folder = pathOf(dir);
-    const auto lockName = custom ? "FreeBirth-Recovery-" + std::to_string(std::hash<std::string>{}(folder.string()))
-                                 : std::string("FreeBirth-Recovery-0.5");
+    const auto lockName = custom ? "Natterjack-Recovery-" + std::to_string(std::hash<std::string>{}(folder.string()))
+                                 : std::string("Natterjack-Recovery-1");
     recoveryStore = std::make_unique<RecoveryStore>(folder, lockName);
     std::optional<Project> loaded;
     switch (recoveryStore->open(loaded)) {
@@ -209,7 +210,7 @@ void Panel::requestClose() {
 void Panel::showError(const String& error) {
     announce(error);
     if (getPeer() != nullptr)
-        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "FreeBirth", error);
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "Natterjack", error);
 }
 
 void Panel::chooseFile(Action action) {

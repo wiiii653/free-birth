@@ -1,7 +1,7 @@
-FreeBirth {version}   /   Original songs and kits by Ognjen
+Natterjack {version}   /   Original songs and kits by Ognjen
 
 Extract this entire folder before opening either .fbproj file.
-Keep FreeBirth Samples next to the projects and kits.
+Keep Natterjack Samples next to the projects and kits.
 
 01 Glass Harbor      125 BPM   16 bars
 02 Velvet Circuit    112 BPM    8 bars
@@ -17,7 +17,7 @@ Press B to open Sampler and select Drum 08 or Drum 09. Load kit restores
 the matching sounds without changing your patterns:
   Ember 08.fbkit for Drum 08
   Prism 09.fbkit for Drum 09
-To use the sounds in another sampler, open the FreeBirth Samples folder.
+To use the sounds in another sampler, open the Natterjack Samples folder.
 They are mono, 48 kHz, 32-bit float WAVs. The .mid files contain note and
 tempo data.
 
@@ -34,7 +34,7 @@ click the parts to switch destinations. Try the synths on output 1 and both
 kits on output 2. For different timing, click Linked to make the offsets
 independent, delay output 2 by 10 ms and click Apply. Choose Both only if both
 devices should receive clock, and enable Clock only if the receiver should
-follow FreeBirth.
+follow Natterjack.
 
 ROUTING PRESETS
 Open Routing presets, choose Import and open Stage.fbroutes. Check the setups
@@ -43,9 +43,9 @@ Add saves the checked rows. Choose a saved setup and press Recall. Clock and
 device choices remain separate. Save new stores your own setup, Export
 selected saves one to a file and Export all saves your library.
 
-User guide   https://github.com/wiiii653/free-birth/blob/{version}/docs/GUIDE.md
-MIDI guide   https://github.com/wiiii653/free-birth/blob/{version}/docs/MIDI.md
-Downloads    https://github.com/wiiii653/free-birth/releases/tag/{version}
+User guide   https://github.com/wiiii653/natterjack/blob/{version}/docs/GUIDE.md
+MIDI guide   https://github.com/wiiii653/natterjack/blob/{version}/docs/MIDI.md
+Downloads    https://github.com/wiiii653/natterjack/releases/tag/{version}
 
 Original demo projects, kits and sounds are provided under the accompanying
 MIT license.

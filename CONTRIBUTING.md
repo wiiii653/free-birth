@@ -1,4 +1,4 @@
-# Contributing to FreeBirth
+# Contributing to Natterjack
 
 Start with the [build instructions](README.md#build-from-source) and [current milestone](IMPLEMENTATION_STATUS.md). Open an issue before a major change to the musical workflow or dependency set. Small bug fixes can go straight to a pull request.
 
@@ -10,19 +10,19 @@ Start with the [build instructions](README.md#build-from-source) and [current mi
 
 ## Sanitizers and warnings
 
-Sanitizer builds are engine-only and use separate build directories. `FREEBIRTH_SANITIZE` accepts a comma-separated GCC/Clang sanitizer list and applies `-fsanitize=... -fno-omit-frame-pointer -fno-sanitize-recover=all` to first-party sources only. CTest sets `ASAN_OPTIONS`, `UBSAN_OPTIONS` and `TSAN_OPTIONS` with `halt_on_error=1`.
+Sanitizer builds are engine-only and use separate build directories. `NATTERJACK_SANITIZE` accepts a comma-separated GCC/Clang sanitizer list and applies `-fsanitize=... -fno-omit-frame-pointer -fno-sanitize-recover=all` to first-party sources only. CTest sets `ASAN_OPTIONS`, `UBSAN_OPTIONS` and `TSAN_OPTIONS` with `halt_on_error=1`.
 
 ```sh
-cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF -DFREEBIRTH_SANITIZE=address,undefined
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF -DNATTERJACK_SANITIZE=address,undefined
 cmake --build build-asan --config Debug
 ctest --test-dir build-asan --output-on-failure
 
-cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF -DFREEBIRTH_SANITIZE=thread
+cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DBUILD_APP=OFF -DNATTERJACK_SANITIZE=thread
 cmake --build build-tsan --config Debug --target engine_threads
 ctest --test-dir build-tsan -R '^engine_threads$' --output-on-failure
 ```
 
-`FREEBIRTH_WERROR=ON` turns `-Wall -Wextra -Wshadow` into errors for first-party engine, test and app sources. It is off by default locally and on in CI. `-Wconversion` remains off, and MSVC warning flags are not enabled until they are verified on Windows. Add `-DFREEBIRTH_WERROR=ON` to reproduce the CI warning settings locally. The Linux Xvfb smoke test and CI jobs are described in [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
+`NATTERJACK_WERROR=ON` turns `-Wall -Wextra -Wshadow` into errors for first-party engine, test and app sources. It is off by default locally and on in CI. `-Wconversion` remains off, and MSVC warning flags are not enabled until they are verified on Windows. Add `-DNATTERJACK_WERROR=ON` to reproduce the CI warning settings locally. The Linux Xvfb smoke test and CI jobs are described in [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
 
 Never wait, allocate, perform I/O or call the GUI in the application render path. Review the [architecture](docs/ARCHITECTURE.md) before touching transport or audio state.
 

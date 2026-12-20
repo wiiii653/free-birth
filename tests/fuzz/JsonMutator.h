@@ -91,7 +91,7 @@ inline Json randomString(std::mt19937& rng) {
     switch (rng() % 8) {
         case 0: return std::string();
         case 1: return std::string("x");
-        case 2: return std::string("FreeBirth");
+        case 2: return std::string("Natterjack");
         case 3: return std::string("../escape");
         case 4: return std::string("line\nbreak");
         case 5: return std::string("\xC3\xA9\xF0\x9F\x8E\xB9");
@@ -419,7 +419,7 @@ inline bool depthOkay(const uint8_t* data, size_t count, int limit = 24) noexcep
 }
 }
 
-#if defined(FREEBIRTH_FUZZ) && !defined(FB_FUZZ_PROJECT_MUTATOR)
+#if defined(NATTERJACK_FUZZ) && !defined(FB_FUZZ_PROJECT_MUTATOR)
 extern "C" size_t LLVMFuzzerMutate(uint8_t* data, size_t size, size_t maxSize);
 
 inline size_t fbfuzzJsonMutator(uint8_t* data, size_t size, size_t maxSize, unsigned seed) {

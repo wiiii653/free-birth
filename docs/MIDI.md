@@ -1,4 +1,4 @@
-# FreeBirth MIDI guide
+# Natterjack MIDI guide
 
 This guide covers MIDI output, routing, timing, MIDI files and input controllers. For patterns, sound and the song editor, see the [user guide](GUIDE.md) and the [quick start](../README.md).
 
@@ -6,8 +6,8 @@ This guide covers MIDI output, routing, timing, MIDI files and input controllers
 
 1. Press **T** and stop playback. Check the volume on both devices. In **MIDI out**, select the receiving device. The lower **Scan** disconnects the current output immediately, even during playback, and refreshes the list. If you have enabled **Follow clock**, press Stop first.
 2. Enable the parts you want to send. Choose a channel from **1–16** below each track. Picking an occupied channel swaps the two assignments, even if one part is off. For example, give the Drum 08 track channel 2 and Acid B moves to 10. Turn all four off for clock alone. The local mix still plays.
-3. Enable **Clock** if FreeBirth should start and stop the other device. Set that device to receive MIDI clock. Press **Space**. Notes follow your groove, while the clock ticks evenly at 24 pulses per quarter. Count-in stays local.
-4. To align a synth, play matching short notes on both devices. If the external synth sounds late, stop and try **Offset** at −3 ms. If it sounds early, try +3 ms. Repeat in small steps. By default this moves notes and clock together on both outputs. **Lead** estimates how far ahead FreeBirth schedules events. **Min lead** means you have reached the 1 ms floor.
+3. Enable **Clock** if Natterjack should start and stop the other device. Set that device to receive MIDI clock. Press **Space**. Notes follow your groove, while the clock ticks evenly at 24 pulses per quarter. Count-in stays local.
+4. To align a synth, play matching short notes on both devices. If the external synth sounds late, stop and try **Offset** at −3 ms. If it sounds early, try +3 ms. Repeat in small steps. By default this moves notes and clock together on both outputs. **Lead** estimates how far ahead Natterjack schedules events. **Min lead** means you have reached the 1 ms floor.
 5. Use **Mute** and **Solo** to silence outgoing parts. The clock keeps running. **Panic** stops playback and releases outgoing notes. To change routes, stop first. **Reset** restores channels 1, 2, 10 and 11 and links both offsets at zero while keeping the track and clock switches. Choose **Output off** to disconnect.
 
 Only the sequencer and Live drum fills send notes. Playing Keys or connecting an input does not echo your notes back to your controller. Recorded edits can play on the next pass. The output follows gates, shifts, ratchets and same-pitch ties. Synth patches, continuous glide, effects, mixer levels and step locks stay local. In particular, a drum Level lock scales the local hit without changing the velocity sent to external MIDI. Drum hits have 30 ms gates. If a cable is unplugged mid-note, you may need to stop notes at the receiver.
@@ -51,7 +51,7 @@ The graph shows how each pulse pair differs from the median gap. **Jitter p95** 
 
 Stop playback, use internal tempo and press **T**. Set up your four tracks, then choose **Routing presets**. You can do this with the output disconnected.
 
-- Type a name and click **Save new**. FreeBirth remembers up to 32 setups on this computer, including the channel of each disabled track and the primary timing offset.
+- Type a name and click **Save new**. Natterjack remembers up to 32 setups on this computer, including the channel of each disabled track and the primary timing offset.
 - Select a setup to compare **Selected** with **Current**. Click **Recall** to apply it. Your devices, split and **Clock** settings stay as they are.
 - **Rename** only changes the name. **Update** replaces the selected setup with the current settings. **Delete** removes it. Both Update and Delete ask for confirmation.
 
@@ -61,7 +61,7 @@ Saved setups survive a restart. Choose one manually when you need it. The [local
 
 ## Move presets between computers
 
-1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](../examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/free-birth/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip).
+1. On the first computer, open **Routing presets**. Use **Export selected** for one saved setup or **Export all** for the whole library. Copy the resulting `.fbroutes` file to the other computer. To try it now, use [Stage.fbroutes](../examples/Stage.fbroutes) from the [demo pack](https://github.com/wiiii653/natterjack/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip).
 2. On the receiving computer, press **T** while stopped, then choose **Routing presets → Import**. Pick a file. Compare each incoming setup with your current routing. Matching copies are skipped. Conflicting names get a number.
 3. Check the setups you want. **Previous** and **Next** preserve your choices. **Select all** and **Clear all** affect every page. When all the new setups fit, they start checked. If there are too few slots, they start unchecked.
 4. Choose **Add** to save the checked setups in file order. **Cancel** leaves your library untouched. Select a saved setup and click **Recall** to use it. If needed, choose your MIDI destination separately.

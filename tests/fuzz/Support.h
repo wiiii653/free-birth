@@ -24,7 +24,7 @@ inline int processId() {
 
 inline fs::path privateDirectory(const char* target) {
     std::error_code error;
-    const auto name = std::string("freebirth-fuzz-") + target + "-" + std::to_string(processId());
+    const auto name = std::string("natterjack-fuzz-") + target + "-" + std::to_string(processId());
 #ifdef __linux__
     if (fs::is_directory("/dev/shm", error)) {
         const auto candidate = fs::path("/dev/shm") / name;
@@ -47,7 +47,7 @@ inline fs::path privateDirectory(const char* target) {
 }
 
 inline void installFixtureSamples(const fs::path& root) {
-    const auto source = fs::path(FREEBIRTH_FIXTURE_DIR) / "FreeBirth Samples";
+    const auto source = fs::path(NATTERJACK_FIXTURE_DIR) / "FreeBirth Samples";
     const auto target = root / "FreeBirth Samples";
     std::error_code error;
     fs::create_directories(target, error);

@@ -34,7 +34,7 @@ def strings(value):
 
 def check_pack(folder, version):
     files = {p.relative_to(folder).as_posix(): p for p in folder.rglob("*") if p.is_file()}
-    samples = {name for name in files if name.startswith("FreeBirth Samples/")}
+    samples = {name for name in files if name.startswith("Natterjack Samples/")}
     expected = {"README.txt", "LICENSE", "Stage.fbroutes", "Ember 08.fbkit", "Prism 09.fbkit"}
     expected |= {song + suffix for song in SONGS for suffix in (".fbproj", ".wav", ".mid")}
     require(set(files) - samples == expected, "Unexpected pack contents: " + ", ".join(sorted(set(files) - samples)))
@@ -45,7 +45,7 @@ def check_pack(folder, version):
             document = json.loads(path.read_bytes())
             for text in strings(document):
                 require(not LEGACY.search(text), f"Legacy name in {name}: {text}")
-            used |= {f"FreeBirth Samples/{asset['id']}.wav" for asset in document.get("assetReferences", [])}
+            used |= {f"Natterjack Samples/{asset['id']}.wav" for asset in document.get("assetReferences", [])}
             if path.suffix == ".fbproj":
                 require(document["appVersion"] == version, "Version mismatch in " + name)
         elif path.suffix == ".mid":
@@ -64,7 +64,7 @@ def main(earlier):
     destination = ROOT / "build" / "downloads"
     destination.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
-        pack = Path(work) / f"FreeBirth {version}"
+        pack = Path(work) / f"Natterjack {version}"
         pack.mkdir()
         subprocess.run([tool, earlier, pack], check=True)
         shutil.copyfile(ROOT / "LICENSE", pack / "LICENSE")
@@ -73,7 +73,7 @@ def main(earlier):
         (pack / "README.txt").write_text(text.replace("{version}", version), encoding="utf-8")
         count = check_pack(pack, version)
 
-        prefix = f"FreeBirth-{version}-Demo"
+        prefix = f"Natterjack-{version}-Demo"
         archive = destination / (prefix + "Pack.zip")
         # Commit time and a fixed order make repeated builds of one revision byte-identical.
         stamp = int(subprocess.check_output(["git", "log", "-1", "--format=%ct"], cwd=ROOT, text=True))

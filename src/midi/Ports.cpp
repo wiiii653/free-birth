@@ -118,11 +118,11 @@ bool Ports::ensureWorkers() {
 bool Ports::open(const DeviceInfo& primary, unsigned selection, const Routing& routing) {
     close();
     if (workers.holds(primary.id)) {
-        addError(label(0,primary) + " is still busy after a previous stall. Wait or restart FreeBirth.");
+        addError(label(0,primary) + " is still busy after a previous stall. Wait or restart Natterjack.");
         return false;
     }
     if (!workers.canStart(1)) {
-        addError(label(0,primary) + " not opened: too many MIDI outputs have stopped responding. Restart FreeBirth.");
+        addError(label(0,primary) + " not opened: too many MIDI outputs have stopped responding. Restart Natterjack.");
         return false;
     }
     auto candidate = factory.open(primary);
@@ -145,11 +145,11 @@ bool Ports::setSplit(const DeviceInfo* port, Split next, unsigned selection, con
     std::unique_ptr<OutputDevice> candidate;
     if (port && !reuse) {
         if (workers.holds(port->id)) {
-            addError(label(1,*port) + " is still busy after a previous stall. Wait or restart FreeBirth.");
+            addError(label(1,*port) + " is still busy after a previous stall. Wait or restart Natterjack.");
             return false;
         }
         if (!workers.canStart(1)) {
-            addError(label(1,*port) + " not opened: too many MIDI outputs have stopped responding. Restart FreeBirth.");
+            addError(label(1,*port) + " not opened: too many MIDI outputs have stopped responding. Restart Natterjack.");
             return false;
         }
         candidate = factory.open(*port);
