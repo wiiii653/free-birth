@@ -143,9 +143,7 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-Phases A to E are built and merged into `main` ([PR #32](https://github.com/wiiii653/natterjack/pull/32)). What is left before Natterjack 1.2.0:
+Phases A to E are built, and Natterjack 1.2.0 was [published](https://github.com/wiiii653/natterjack/releases/tag/1.2.0) on 2026-12-20. Still open:
 
-1. The owner tests a 1.2 build by hand with the [checklist](HANDS_ON_TEST.md). Fix what it finds.
+1. The owner tests 1.2.0 by hand with the [checklist](HANDS_ON_TEST.md). Fixes go into 1.2.1.
 2. The owner has the name Natterjack searched as a trademark. Nobody has done this yet.
-3. **Done on `release/1.2.0`:** the version, screenshots, demo pack and release notes. Schema 9 is now fixed.
-4. Run the [release checklist](RELEASE.md#maintainer-checklist). The owner approves the release and it is signed with the owner's key.

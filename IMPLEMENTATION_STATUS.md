@@ -2,7 +2,7 @@
 
 ## Implemented
 
-- Version 1.2.0, prepared as the first stable release. It is not published, tagged or signed until the owner approves it. Nobody has reported a hands-on test of it yet.
+- Version 1.2.0, the first stable release, was published on 2026-12-20 from commit `94fb266`. Nobody has reported a hands-on test of it yet.
 
 - The product is now called Natterjack. The window, executables, packages, guides, build options and bundle ID use the name. Settings are copied from the old folder once on start, and samples are read from the old folder when the new one lacks them. Published downloads keep their FreeBirth names and the license gate accepts both. Entries below this one keep the name that was current when they were written. See [ADR 039](docs/ADR/039-product-name.md).
 
@@ -45,6 +45,8 @@
 - Updated the build, notices, documentation, screenshots and [Linux tests](tests/integration/midi-loopback.sh). The demo pack includes Glass Harbor, Velvet Circuit, kits, samples, WAV and MIDI exports and the eight [Stage setups](examples/Stage.fbroutes).
 
 ## Tested
+
+- 1.2.0 was published with the archives of [run 50591221269](https://github.com/wiiii653/natterjack/actions/runs/50591221269), which passed all eight jobs. The license gate, the checksums and all seven SSH signatures passed on the local files and again on the public downloads, and the [public release check](https://github.com/wiiii653/natterjack/actions/runs/50592844892) passed. The packaged Linux app passed the keyboard-only smoke test. The status entry inside these archives still says the version is unpublished.
 
 - 1.2.0 preparation on Linux x86-64 (Ubuntu 26.04): `ctest` passed 4/4 with the final version number. All 19 guide pictures were retaken and inspected. The rebuilt demo pack renders both songs and MIDI files byte-identically to the 1.1.0-beta.1 pack. All eight jobs of run 50587663087 passed on `main` after PR #32.
 
@@ -205,6 +207,6 @@ No new E2 blocker. Schema 8 is intentionally unsupported by versions before 1.1;
 
 ## Not started
 
-- Natterjack 1.2.0, the first stable version. The owner skipped 1.0.0 on 2026-12-20. It needs the [hands-on test](docs/HANDS_ON_TEST.md), a trademark search, the final version number with new screenshots and demo pack, and the owner's approval and signature.
+- The [hands-on test](docs/HANDS_ON_TEST.md) of 1.2.0 and a trademark search for Natterjack.
 
 Phase B slices B1–B4 make up 1.1.0-beta.1. Phase C (C1–C4), Phase D (D1–D3), Phase E (E1–E3) and the rename make up 1.2 and are merged into `main` (PR #32). Schema 9 is frozen with 1.2.0. Other validation work includes physical loopback comparison across offsets and buffer sizes with the two cable paths swapped; streaming long samples remains future work.
