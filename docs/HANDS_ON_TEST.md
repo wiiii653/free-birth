@@ -1,16 +1,17 @@
 # Hands-on test checklist
 
-Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). Test the published 1.1.0-beta.1 for parts 1–5; builds from `main` also carry the later 1.2 chip work, including part 6. Both include all of the 1.0 work, so parts 1–4 apply to both lines; part 5 covers what is new in 1.1 and part 6 covers the 1.2 chip sound. The parts are independent, so do them in any order.
+Automated tests cannot hear the output, click through Windows and macOS dialogs or measure real MIDI cables. This list covers those gaps (item A6 in the [improvement plan](IMPROVEMENT_PLAN.md)). It is written for a Natterjack 1.2 build and decides whether 1.2.0 can be released. The parts are independent, so do them in any order.
 
 Mark each line **pass**, **fail** or **skipped**. For a failure, note what you did, what you saw and the exact message. A screenshot helps.
 
 ## Get ready
 
-- [ ] On each test computer, open the [1.1.0-beta.1 release](https://github.com/wiiii653/natterjack/releases/tag/1.1.0-beta.1) in a browser and download the archive for that system, its `.sig` file and the demo pack. Copying them from a USB stick or network share can skip the security warnings you want to see.
-- [ ] [Verify the signature](../packaging/README.md) and extract the whole archive and the whole demo pack.
+- [ ] Sign in to GitHub in a browser on each test computer. Open the newest green [Build and test run on `main`](https://github.com/wiiii653/natterjack/actions/workflows/build.yml?query=branch%3Amain) and download the artifact for that system: `Natterjack-windows-2022`, `Natterjack-macos-15` or `Natterjack-ubuntu-24.04`. Copying files from a USB stick or network share can skip the security warnings you want to see.
+- [ ] Extract the downloaded ZIP, then the whole archive inside it.
+- [ ] Download and extract the whole [1.1.0-beta.1 demo pack](https://github.com/wiiii653/natterjack/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip). It still has the old name, which also tests that older songs open.
 - [ ] Write down the commit from `BUILD.txt`.
 
-Builds from the Actions page are newer but have no detached signature. Use them only from this repository's own page.
+These development builds have no detached signature. Use them only from this repository's own page.
 
 ## 1. Listen
 
@@ -29,7 +30,7 @@ Use speakers or headphones you know well. **Start with the volume low.**
 
 ## 2. Windows
 
-- [ ] Open `FreeBirth.exe` (the name of the published test version). If SmartScreen appears, choose **More info**, then **Run anyway**. Note the wording.
+- [ ] Open `Natterjack.exe`. If SmartScreen appears, choose **More info**, then **Run anyway**. Note the wording.
 - [ ] If Windows says `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, record a **fail** and stop. Current builds should not need them.
 - [ ] Run the checks under [Both systems](#both-systems).
 
@@ -38,7 +39,7 @@ Use a PC without developer tools or many games installed if you can. Those often
 ## 3. macOS
 
 - [ ] Note the macOS version and whether the Mac is Apple Silicon or Intel. One of each is ideal.
-- [ ] Open `FreeBirth.app` (the name of the published test version). If macOS blocks it, go to **System Settings → Privacy & Security**, choose **Open Anyway** and confirm. Note the wording.
+- [ ] Open `Natterjack.app`. If macOS blocks it, go to **System Settings → Privacy & Security**, choose **Open Anyway** and confirm. Note the wording.
 - [ ] If macOS says the app is **damaged**, stop and record a **fail**. Do not work around it.
 - [ ] Quit and open it again. There is no second warning.
 - [ ] Run the checks under [Both systems](#both-systems).
@@ -74,7 +75,7 @@ If you own a synth with MIDI in, connect it, enable one track and play. Notes st
 
 ## 5. New in 1.1
 
-Work on a copy of a project. 1.0 cannot open a project saved with these features.
+Work on a copy of a project. 1.0.0-rc.1 cannot open a project saved with these features.
 
 - [ ] Use **<** and **>** beside the pattern letters to open page 2. Pick **A2**, program a few steps and play it. Page 1 still plays as before.
 - [ ] In **Song**, use the **Scenes** button left of the scene numbers to reach 17–32. Set the song to more than 16 scenes with clips from pages 1 and 2, and listen across the 16 to 17 boundary. There is no gap or click.
@@ -107,6 +108,22 @@ Work on a copy of a project. Keep playback stopped until you have checked the ou
 - [ ] On a HiDPI display at 150% or 200% scaling, inspect the window icon, transport and mixer meters, one-pixel separators, focus outline and Sampler waveform. They should stay sharp and visible. On Linux, test a private display with Xft.dpi 192 (desktop scale 2).
 - [ ] Open **Help** (F1) and confirm the new **I** row is readable and the dialog fits the smallest window. Open **License**, **Audio** setup, MIDI routing, Split MIDI and Timing check at the minimum window size and check their text and controls fit.
 
+## 8. Coming from FreeBirth (1.2)
+
+Do this on a computer where FreeBirth was used before. Close FreeBirth first.
+
+- [ ] Start Natterjack for the first time. Your starred samples (**B**, then **Stars**) and MIDI routing presets (**T**, then **Routing presets**) are there.
+- [ ] Open a song you saved in FreeBirth that uses your own samples. It plays with all its sounds.
+- [ ] **Save as** into a new folder. A **Natterjack Samples** folder appears beside it. Close the app, reopen the song and check that its sounds are there.
+- [ ] Start FreeBirth again. Its own stars and presets are unchanged.
+
+## 9. Keyboard and screen reader (1.2)
+
+1. Plug in or choose a known audio output, lower the volume and keep playback stopped. Start with a blank project. Use Tab and Shift+Tab around the window and F6 in both directions. Shrink to 880 × 600, open Panels with I, visit Project, Pattern bank and Mixer, then close with Escape. Check for a clear outline on each stop and after closing Help and Audio setup.
+2. Select Acid A with 1. Use brackets to move to step 5 and G, A and S to turn it on, accent it and slide it. Tab to Cutoff and use arrows, Enter to type a value, then Backspace to reset. Select a preset. Select Drum 08 with 3. Use arrows to find the snare and Enter to add a hit. Open all eight views from the shortcut table. In Song, duplicate a scene, move it left, add a clip and enable Song mode. Adjust a mixer fader, start and stop with Space, undo and redo, save, reopen and export. Open Audio and check the output. In Song choose a known MIDI output with Clock off. Open Help with F1.
+3. On Windows, repeat with Narrator or NVDA. In Acid A, check that the focused step says the track, number and kind, with On or Off after toggling. In the header and pattern bank, check that the chosen track and slot are selected. On Cutoff check that the numeric value includes Hz. In the drum grid expect the drum, step and hit or rest. Check that the mixer mute has On and Off states and that a disabled control is skipped.
+4. On macOS, repeat those steps with VoiceOver. For each reader, also open and close Piano roll and Panels, save, then export. Expect one brief notice per transition, and silence from the playhead and meters during playback. Record the reader and operating system versions, what was heard, and any missing, repeated or unclear feedback.
+
 ## Results
 
 Copy this for each computer and send it back, or add it to the Tested section of [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md). Remove device names you prefer to keep private.
@@ -124,6 +141,9 @@ MIDI interface:
 4 MIDI timing:     pass / fail / skipped
 5 New in 1.1:      pass / fail / skipped
 6 New chip sounds: pass / fail / skipped
+7 Layout, scaling: pass / fail / skipped
+8 From FreeBirth:  pass / fail / skipped
+9 Keyboard:        pass / fail / skipped
 Security message at first launch:
 CPU load and xruns after 30 minutes:
 Timing reports:
@@ -131,11 +151,3 @@ Problems:
 ```
 
 Fix these before a release: the app does not start, crashes, loses saved work, or produces clicks, dropouts or a wrong export. Anything else can be listed as a known limitation and fixed later.
-
-
-## Keyboard and screen reader check
-
-1. Plug in or choose a known audio output, lower the volume and keep playback stopped. Start with a blank project. Use Tab and Shift+Tab around the window and F6 in both directions. Shrink to 880 × 600, open Panels with I, visit Project, Pattern bank and Mixer, then close with Escape. Check for a clear outline on each stop and after closing Help and Audio setup.
-2. Select Acid A with 1. Use brackets to move to step 5 and G, A and S to turn it on, accent it and slide it. Tab to Cutoff and use arrows, Enter to type a value, then Backspace to reset. Select a preset. Select Drum 08 with 3. Use arrows to find the snare and Enter to add a hit. Open all eight views from the shortcut table. In Song, duplicate a scene, move it left, add a clip and enable Song mode. Adjust a mixer fader, start and stop with Space, undo and redo, save, reopen and export. Open Audio and check the output. In Song choose a known MIDI output with Clock off. Open Help with F1.
-3. On Windows, repeat with Narrator or NVDA. In Acid A, check that the focused step says the track, number and kind, with On or Off after toggling. In the header and pattern bank, check that the chosen track and slot are selected. On Cutoff check that the numeric value includes Hz. In the drum grid expect the drum, step and hit or rest. Check that the mixer mute has On and Off states and that a disabled control is skipped.
-4. On macOS, repeat those steps with VoiceOver. For each reader, also open and close Piano roll and Panels, save, then export. Expect one brief notice per transition, and silence from the playhead and meters during playback. Record the reader and operating system versions, what was heard, and any missing, repeated or unclear feedback.

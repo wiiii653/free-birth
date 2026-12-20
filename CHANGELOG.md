@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The next stable version will be 1.2.0. There will be no 1.0.0; 1.0.0-rc.1 stays available.
+
 - **The app is now called Natterjack** instead of FreeBirth. On first start it copies your favorites, MIDI routing presets and recovery copy from the old settings folder, which stays as it was. Projects and kits keep their file types and open as before. Saving collects samples in **Natterjack Samples**; the old **FreeBirth Samples** folder is still read. FreeBirth 1.1.0-beta.1 does not look in the new folder, so it shows those samples as missing. See [ADR 039](docs/ADR/039-product-name.md).
 
 - Fix **C** in Live, which closed Live and opened Chip instead of launching pattern C.

@@ -75,7 +75,7 @@ Each phase is a small, demonstrable slice with its own exit evidence, following 
 
 Status: A1 is implemented on `improve/a1-macos-packaging` (automatic ad-hoc seal, macOS launch check, universal2 build and archive suffix). A2 is implemented on `improve/a2-ci-hardening` (ASan/UBSan, ThreadSanitizer stress test, Xvfb UI smoke and warnings-as-errors CI jobs plus `FREEBIRTH_SANITIZE` and `FREEBIRTH_WERROR` options). Both are verified in GitHub CI: A1 in [PR #1](https://github.com/wiiii653/natterjack/pull/1) and A2 in [PR #2](https://github.com/wiiii653/natterjack/pull/2), [run 49938126062](https://github.com/wiiii653/natterjack/actions/runs/49938126062). A3 is merged in [PR #3](https://github.com/wiiii653/natterjack/pull/3) and verified in [run 49943112390](https://github.com/wiiii653/natterjack/actions/runs/49943112390): the product keeps the name "FreeBirth", projects use `.fbproj` with legacy `.rbnext` compatibility and visible drum tracks are Drum 08 and Drum 09. Public name clearance for "FreeBirth" itself remains open and is the user's call; see [ADR 023](ADR/023-project-extension.md). A4 is merged in [PR #5](https://github.com/wiiii653/natterjack/pull/5) and verified in [run 49956201914](https://github.com/wiiii653/natterjack/actions/runs/49956201914) (one clamped integer quantizer, optional 16-bit TPDF dither, optional effect tail up to 30 seconds with matching stems, UI options and tests); see [ADR 024](ADR/024-export-quality.md). A5 is merged in [PR #6](https://github.com/wiiii653/natterjack/pull/6) and verified in [run 49963154720](https://github.com/wiiii653/natterjack/actions/runs/49963154720): README split into the landing page plus `docs/GUIDE.md` and `docs/MIDI.md`, both guides packaged and verified, all 15 screenshots retaken from the 1.0.0-rc.1 Release build with `packaging/screenshots.sh`, and macOS signing and release checks documented in `docs/RELEASE.md`. Local checks passed: Markdown links/anchors, `bash -n`, full 15-image capture from a clean output folder, 10-image partial capture with MIDI skip exit 3, Release build, `ctest` 3/3, local Linux package and `check.py`. The Developer ID/notarization path with a real certificate and hands-on macOS first launch remain untested here; A6 needs real hardware.
 
-Then tag `1.0.0`. `main` moved on to 1.1 before this tag. The 1.0 candidate is commit `c5a49d2`, so 1.0.0 needs a short branch from there with the final version number and screenshots, not the tip of `main`. The public name, the signing key and the release itself are the owner's decisions.
+The owner decided on 2026-12-20 to skip `1.0.0`. Its candidate, commit `c5a49d2`, carries the old name. The first stable version will be Natterjack 1.2.0, from `main`. 1.0.0-rc.1 stays published as it is. The signing key and the release itself remain the owner's decisions.
 
 ### Phase B: M21 groove depth (1.1)
 
@@ -123,7 +123,7 @@ Status: D1 is merged in [PR #28](https://github.com/wiiii653/natterjack/pull/28)
 
 D3 adds one section order for Tab and F6, compact navigation in the step editor, contextual control names and values, status notices and a keyboard-only Linux smoke pass. See [Accessibility](ACCESSIBILITY.md) and [ADR 038](ADR/038-accessibility.md). The review made F6 and opened views land on the control in use, kept focus on the selected synth step and reported cursor moves. Native screen reader checks are pending. D3 is merged in [PR #30](https://github.com/wiiii653/natterjack/pull/30), verified by all eight jobs of [run 50554560171](https://github.com/wiiii653/natterjack/actions/runs/50554560171).
 
-The owner chose the name **Natterjack** and renamed the repository. The app, packages and guides follow on `improve/natterjack-name`; see [ADR 039](ADR/039-product-name.md). Earlier entries in this plan keep the old name.
+The owner chose the name **Natterjack** and renamed the repository. The app, packages and guides followed in [PR #31](https://github.com/wiiii653/natterjack/pull/31), merged into `develop/1.2` after all eight jobs of [run 50559048246](https://github.com/wiiii653/natterjack/actions/runs/50559048246) passed; see [ADR 039](ADR/039-product-name.md). Earlier entries in this plan keep the old name.
 
 ### Phase E: M24 chip sound (1.2)
 
@@ -143,4 +143,9 @@ FLAC export, a polyphonic synth (P2), VST3/CLAP plugins (check the JUCE AGPL ter
 
 ## Recommended next task
 
-After D3 verification and review, the next decision is whether the owner merges `develop/1.2` into `main`. Phase E (M24 chip sound) is complete and merged into `develop/1.2`; `main` does not have it yet. Test 1.1.0-beta.1 by hand with the [checklist](HANDS_ON_TEST.md) when hardware is available.
+Phases A to E are built. The owner approved merging `develop/1.2` into `main` on 2026-12-20. What is left before Natterjack 1.2.0:
+
+1. The owner tests a 1.2 build by hand with the [checklist](HANDS_ON_TEST.md). Fix what it finds.
+2. The owner has the name Natterjack searched as a trademark. Nobody has done this yet.
+3. Set the version to 1.2.0, retake the screenshots, rebuild the demo pack and write the release notes. From then on schema 9 is fixed.
+4. Run the [release checklist](RELEASE.md#maintainer-checklist). The owner approves the release and it is signed with the owner's key.

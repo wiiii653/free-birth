@@ -44,6 +44,8 @@
 
 ## Tested
 
+- PR #31 (Natterjack rename) was merged into `develop/1.2` after all eight jobs of run 50559048246 passed.
+
 - Natterjack rename on Linux x86-64 (Ubuntu 26.04): `ctest` passed 4/4. All 50 UI cases passed with normal and wide fonts, with Clang 21, and under ASan and UBSan with leak detection. GCC and Clang built with warnings as errors. The demo pack rebuilt from the published 1.1.0-beta.1 pack read its samples from the old folder and rendered both songs byte-identically. The license gate accepted the new Linux archive and the three published 1.1.0-beta.1 archives. The full Xvfb test with MIDI and loopback, which now checks that old settings are copied, passed on its second run. The first run stopped at a check that both MIDI outputs had sent equally many clock pulses. A separate probe of 1,200 random stops found a one-pulse difference in 29 and never more, because each output has its own worker. The check now allows one pulse. Settings have not been carried over on a real Windows or macOS machine.
 
 - PR #30 (D3) was merged into `develop/1.2` after all eight jobs of run 50554560171 passed. The complete local app test with MIDI and loopback passed on the same code.
@@ -195,10 +197,10 @@ Physical listening, sustained hardware runs, two-cable hardware loopback, physic
 
 - JUCE 8.0.6 has no Linux screen reader bridge. The Linux app says nothing to a screen reader.
 
-No new E2 blocker. Schema 8 is intentionally unsupported by versions before 1.1; they report their existing unsupported-version message. Native publisher signing, Apple notarization and public name clearance remain open. Public name clearance for "FreeBirth" itself remains open and is the user's call; A3 kept the name, bundle ID and application name. Downloads use [detached SSH signatures](packaging/README.md).
+No new E2 blocker. Schema 8 is intentionally unsupported by versions before 1.1; they report their existing unsupported-version message. Native publisher signing, Apple notarization and public name clearance remain open. Nobody has searched for Natterjack as a trademark yet; that is the owner's to arrange before a stable release. Downloads use [detached SSH signatures](packaging/README.md).
 
 ## Not started
 
-- The owner decides whether to merge `develop/1.2` into `main`.
+- Natterjack 1.2.0, the first stable version. The owner skipped 1.0.0 on 2026-12-20. It needs the [hands-on test](docs/HANDS_ON_TEST.md), a trademark search, the final version number with new screenshots and demo pack, and the owner's approval and signature.
 
-Phase B slices B1–B4 make up 1.1.0-beta.1. Phase C slices C1–C4 are merged into `develop/1.2` and `main`. Phase E slices E1–E3 are merged into `develop/1.2` only. No 1.2 release has been made; schema 9 stays open until a 1.2 build is published. D1 and D2 are merged into `develop/1.2`. D3 (accessibility and keyboard) is merged in PR #30. Other validation work includes physical loopback comparison across offsets and buffer sizes with the two cable paths swapped; streaming long samples remains future work.
+Phase B slices B1–B4 make up 1.1.0-beta.1. Phase C (C1–C4), Phase D (D1–D3), Phase E (E1–E3) and the rename make up 1.2 and go to `main` together with this entry. No 1.2 release has been made; schema 9 stays open until a 1.2 build is published. Other validation work includes physical loopback comparison across offsets and buffer sizes with the two cable paths swapped; streaming long samples remains future work.
