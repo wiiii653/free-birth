@@ -124,8 +124,8 @@ gain/tanh relationship), as the track inserts are independent.
 
 ## Schema 9
 
-Schema 8 was published in 1.1.0-beta.1 and is frozen. Schema 9 stays open until
-a 1.2 build is published. Schema 9 has the same rules as schema 8 for every
+Schema 8 was published in 1.1.0-beta.1 and is frozen. Schema 9 was frozen
+with 1.2.0. Schema 9 has the same rules as schema 8 for every
 field except `crunch`, so `migrateV8toV9` only removes stray `crunch` keys that
 schema 8 ignored like other later fields (tolerating wrong mixer-track
 container types) and bumps the version; the single schema 9 decoder then

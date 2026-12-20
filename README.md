@@ -21,17 +21,17 @@ Natterjack was called FreeBirth until December 2026. Your projects, kits and set
 
 Natterjack is a standalone groovebox built in C++20 with JUCE. It opens on a four-track loop with two acid synths and two drum machines. Play four notes at once on each synth, build chords in the piano roll, program up to 64 steps in each of 16 patterns per track, arrange songs of up to 64 scenes, record notes, share MIDI routing presets, send notes and clock to two independently timed MIDI outputs, measure their clock gap, follow an incoming clock and export MIDI, a stereo mix or aligned stems. It also has a chip sound mode on both synths with six chip presets, a per-track Crunch insert and a third original factory kit called Pixel. The app runs offline without a DAW or sample library.
 
-This branch is the development version **1.2.0-dev**. It contains the published test version 1.1.0-beta.1 and later unreleased changes; builds made from it are not releases. There will be no 1.0.0: the first stable version will be Natterjack 1.2.0. See the [changelog](CHANGELOG.md) for what changed.
+Natterjack 1.2.0 is the first stable version; there was no 1.0.0. The [changelog](CHANGELOG.md) lists what changed.
 
 ## Desktop downloads
 
-The published downloads still use the earlier name, FreeBirth. [Download FreeBirth 1.1.0-beta.1](https://github.com/wiiii653/natterjack/releases/tag/1.1.0-beta.1), the newest test version, for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS (Apple Silicon and Intel). Projects that use its new features do not open in 1.0.0-rc.1. [FreeBirth 1.0.0-rc.1](https://github.com/wiiii653/natterjack/releases/tag/1.0.0-rc.1) is also available; its macOS archive is Apple Silicon only. Extract the archive and open the app. The downloads include the app, corresponding source and notices. No installer is needed.
+[Download Natterjack 1.2.0](https://github.com/wiiii653/natterjack/releases/tag/1.2.0) for Windows x64, Linux x64 (Ubuntu 24.04 build) or macOS (Apple Silicon and Intel). Extract the archive and open the app. The downloads include the app, corresponding source and notices. No installer is needed. Earlier versions, up to [1.1.0-beta.1](https://github.com/wiiii653/natterjack/releases/tag/1.1.0-beta.1), are named FreeBirth and cannot open projects that use newer features.
 
 [Verify the SSH signatures](packaging/README.md) before opening. These are community builds without Windows Authenticode or Apple Developer ID notarization. Your OS may warn or block launch. The GitHub-generated source archives do not include executables.
 
-[Listen to the demo](https://github.com/wiiii653/natterjack/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/natterjack/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-DemoPack.zip)
+[Listen to the demo](https://github.com/wiiii653/natterjack/releases/download/1.2.0/Natterjack-1.2.0-Demo.wav) · [Get both editable songs and kits](https://github.com/wiiii653/natterjack/releases/download/1.2.0/Natterjack-1.2.0-DemoPack.zip)
 
-[Download the four-track MIDI demo](https://github.com/wiiii653/natterjack/releases/download/1.1.0-beta.1/FreeBirth-1.1.0-beta.1-Demo.mid)
+[Download the four-track MIDI demo](https://github.com/wiiii653/natterjack/releases/download/1.2.0/Natterjack-1.2.0-Demo.mid)
 
 ## Play your first pattern
 

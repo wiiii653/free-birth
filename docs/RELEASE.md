@@ -1,4 +1,4 @@
-# Natterjack 1.2.0-dev • Desktop release checks
+# Natterjack 1.2.0 • Desktop release checks
 
 The three supported download targets are Windows x64 (Windows Server 2022 runner), Ubuntu 24.04 x64 and macOS 15 universal2 (Apple Silicon and Intel). The published 1.0.0-rc.1 macOS archive was Apple Silicon only; archives built from this revision contain both slices. Extract the entire archive before launching. The Windows application is Natterjack.exe, the macOS bundle is Natterjack.app and the Linux executable is Natterjack. These portable community builds have detached SSH signatures. The macOS bundle also carries an automatic ad-hoc seal, which is not a Developer ID signature. They lack Windows Authenticode and Apple notarization. Operating systems may warn or block startup.
 
@@ -55,7 +55,7 @@ On Linux, the virtual-output regression exercises keyboard navigation, numeric e
 
 - Windows and macOS interactive behavior, assistive technology compatibility, physical audio and MIDI devices, long hardware runs, hot unplug and end-to-end latency still need hands-on testing. No claims of universal dropout-free playback or screen reader certification. The macOS bundle is ad-hoc signed and not notarized, so Gatekeeper may still ask for approval. See [macOS signing and first launch](#macos-signing-and-first-launch).
 - JUCE may lock or grow buffers before entering the application callback. The device selector's test signal bypasses the app's mute and master gain. Check output routing and speaker level before playback.
-- Recovery is periodic and belongs to the first instance. Edits since the previous checkpoint can be lost. Save explicitly. Poly requires schema 7, including after switching back to Mono. Projects with 1.1 features use schema 8, which 1.0 cannot open. Other sessions use schema 6 with samples and schema 5 without. Move the adjacent Natterjack Samples folder with each sample project. Versions before 0.8 cannot open upgraded files. Recording uses the internal clock and captures bank launches for up to 64 scenes. Live hold gestures and mix movements do not create automation.
+- Recovery is periodic and belongs to the first instance. Edits since the previous checkpoint can be lost. Save explicitly. Poly requires schema 7, including after switching back to Mono. Projects with Crunch or the chip voice use schema 9, which 1.1.0-beta.1 cannot open. Projects with 1.1 features use schema 8, which 1.0.0-rc.1 cannot open. Other sessions use schema 6 with samples and schema 5 without. Move the adjacent Natterjack Samples folder with each sample project. Versions before 0.8 cannot open upgraded files. Recording uses the internal clock and captures bank launches for up to 64 scenes. Live hold gestures and mix movements do not create automation.
 - Releases up to 1.1.0-beta.1 are named FreeBirth. The Natterjack name has no trademark clearance yet, and no publisher certificates are included.
 
 ## Checking two MIDI returns
