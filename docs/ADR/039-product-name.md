@@ -1,6 +1,6 @@
 # ADR 039 — Product name
 
-Call the product Natterjack. FreeBirth pointed at another company's product and is also the name of an existing Linux synthesizer package. The owner chose the new name and renamed the repository in December 2026. No trademark clearance has been done for it.
+Call the product Natterjack. The earlier name, FreeBirth, is also the name of an existing Linux synthesizer package. The owner chose the new name and renamed the repository in December 2026. No trademark clearance has been done for it.
 
 The window, executables, packages, guides, build options and bundle ID (`local.natterjack.standalone`) use the new name. Earlier decision records, reviews and release notes keep the name that was current when they were written.
 

@@ -44,6 +44,8 @@
 
 ## Tested
 
+- Natterjack rename on Linux x86-64 (Ubuntu 26.04): `ctest` passed 4/4. All 50 UI cases passed with normal and wide fonts, with Clang 21, and under ASan and UBSan with leak detection. GCC and Clang built with warnings as errors. The demo pack rebuilt from the published 1.1.0-beta.1 pack read its samples from the old folder and rendered both songs byte-identically. The license gate accepted the new Linux archive and the three published 1.1.0-beta.1 archives. The full Xvfb test with MIDI and loopback, which now checks that old settings are copied, passed on its second run. The first run stopped at a check that both MIDI outputs had sent equally many clock pulses. A separate probe of 1,200 random stops found a one-pulse difference in 29 and never more, because each output has its own worker. The check now allows one pulse. Settings have not been carried over on a real Windows or macOS machine.
+
 - PR #30 (D3) was merged into `develop/1.2` after all eight jobs of run 50554560171 passed. The complete local app test with MIDI and loopback passed on the same code.
 
 - D3 headless Release UI tests exercise forward and backward navigation, all tracks, views and layouts, resize with a view open, step editing, numeric entry, state changes, the announcement boundary and rendered text contrast. The Linux keyboard-only pass verifies synth and drum step flags, a two-scene song, mixer gain, saving, reopening and stereo WAV export on an isolated virtual output.
